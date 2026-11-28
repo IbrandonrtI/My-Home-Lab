@@ -136,16 +136,28 @@ class EditMode(unittest.TestCase):
             def log_message(self, *a):
                 pass
 
+            def reply(self, code, body):
+                data = json.dumps(body).encode() if not isinstance(body, bytes) else body
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
             def do_GET(self):
                 if self.path.startswith("/api/services"):
-                    body = services.encode()
-                    self.send_response(200)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Content-Length", str(len(body)))
-                    self.end_headers()
-                    self.wfile.write(body)
-                    return
-                super().do_GET()
+                    self.reply(200, services.encode())
+                elif self.path.startswith("/api/hash"):
+                    self.reply(200, {"hash": "current-hash"})
+                elif self.path.startswith("/api/revalidate"):
+                    cls.events.append("revalidate-start")
+                    time.sleep(cls.revalidate_delay)
+                    cls.events.append("revalidate-done")
+                    self.reply(cls.revalidate_status, {"revalidated": cls.revalidate_status == 200})
+                else:
+                    if self.path.split("?")[0] in ("/", "/index.html"):
+                        cls.events.append("page")
+                    super().do_GET()
 
         cls.httpd = http.server.ThreadingHTTPServer(("127.0.0.1", cls.web_port), Quiet)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -177,6 +189,9 @@ class EditMode(unittest.TestCase):
     def setUp(self):
         self.reset()
         self.errors = []
+        type(self).events = []
+        type(self).revalidate_delay = 0
+        type(self).revalidate_status = 200
 
     def open(self, width=1200):
         ctx = self.browser.new_context(viewport={"width": width, "height": 900})
@@ -398,22 +413,42 @@ class EditMode(unittest.TestCase):
         self.drag(page, "#nextcloud-card", "#immich-card")
         self.assertEqual(names(), ["Immich", "Nextcloud"])
 
-    def test_after_saving_the_page_waits_until_homepage_lists_the_new_arrangement_before_it_reloads(self):
-        page = self.open()
-        self.edit(page)
-        stale = [{"name": "Network & DNS", "services": [{"name": "Tailscale"}, {"name": "AdGuard Home"}]}, {"name": "Files & Photos", "services": [{"name": "Immich"}, {"name": "Nextcloud"}]}]
-        fresh = [{"name": "Network & DNS", "services": [{"name": "AdGuard Home"}]}, {"name": "Files & Photos", "services": [{"name": "Immich"}, {"name": "Tailscale"}, {"name": "Nextcloud"}]}]
-        calls, loads = [], []
-        page.route("**/api/services*", lambda route: (calls.append(1), route.fulfill(json=stale if len(calls) <= 3 else fresh)))
-        page.on("load", lambda *_: loads.append(len(calls)))
+    def save_and_wait_for_the_reload(self, page, seconds=20):
+        loads = []
+        page.on("load", lambda *_: loads.append(1))
         self.drag(page, "#tailscale-card", "#nextcloud-card")
         self.btn(page, "Save").click()
-        for _ in range(100):
+        for _ in range(seconds * 5):
             if loads:
                 break
             page.wait_for_timeout(200)
         self.assertTrue(loads, "the page did not reload")
-        self.assertGreaterEqual(loads[0], 4, "it reloaded while Homepage still listed the old arrangement")
+        return loads
+
+    def test_after_saving_the_page_reloads_only_once_homepage_has_rebuilt_its_saved_copy(self):
+        type(self).revalidate_delay = 1.2
+        page = self.open()
+        self.edit(page)
+        before = len(self.events)
+        self.save_and_wait_for_the_reload(page)
+        self.assertEqual(self.events[before:before + 3], ["revalidate-start", "revalidate-done", "page"])
+        self.assertEqual(self.errors, [])
+
+    def test_after_saving_the_new_homepage_hash_is_stored_so_the_page_does_not_reload_a_second_time(self):
+        page = self.open()
+        self.edit(page)
+        self.save_and_wait_for_the_reload(page)
+        page.wait_for_selector("#hl-editbtn", state="attached")
+        self.assertEqual(page.evaluate("window.localStorage.getItem('hash')"), "current-hash")
+        self.assertEqual(self.errors, [])
+
+    def test_after_saving_the_page_still_reloads_when_homepage_cannot_rebuild_its_saved_copy(self):
+        type(self).revalidate_status = 500
+        page = self.open()
+        self.edit(page)
+        before = len(self.events)
+        self.save_and_wait_for_the_reload(page)
+        self.assertEqual(self.events[before:].count("revalidate-start"), 3)
         self.assertEqual(self.errors, [])
 
     def test_a_group_dragged_past_another_changes_the_order_on_its_tab(self):

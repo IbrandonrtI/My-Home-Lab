@@ -391,21 +391,23 @@
     refresh();
   }
 
-  // Homepage keeps its own copy of the card list for a moment after the files change. The page reloads only once that list shows what was saved, or after about six seconds.
-  function listShows(saved) {
-    return fetch("/api/services", { cache: "no-store" }).then(function (r) { return r.ok ? r.json() : null; }).then(function (list) {
-      if (!Array.isArray(list)) return true;
-      return saved.every(function (g) {
-        var hit = list.filter(function (x) { return x.name === g.name; })[0];
-        return !hit || (hit.services || []).map(function (s) { return s.name; }).join("\n") === g.cards.join("\n");
-      });
-    }).catch(function () { return true; });
-  }
-  function reloadWhenListIsFresh(saved, tries) {
-    listShows(saved).then(function (ok) {
-      if (ok || tries >= 12) { window.location.reload(); return; }
-      setTimeout(function () { reloadWhenListIsFresh(saved, tries + 1); }, 500);
+  // Homepage serves a saved copy of the page until it is told the files changed. The page asks it to rebuild that copy and reloads once it has, or after about six seconds.
+  function refreshHomepage(tries) {
+    return fetch("/api/revalidate", { cache: "no-store" }).then(function (r) {
+      if (!r.ok) throw new Error("revalidate");
+      return fetch("/api/hash", { cache: "no-store" });
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      try { if (j && j.hash) window.localStorage.setItem("hash", j.hash); } catch (e) {  }
+    }).catch(function () {
+      if (tries >= 2) return null;
+      return new Promise(function (ok) { setTimeout(ok, 500); }).then(function () { return refreshHomepage(tries + 1); });
     });
+  }
+  function reloadOnFreshPage() {
+    var gone = false;
+    function go() { if (!gone) { gone = true; window.location.reload(); } }
+    setTimeout(go, 6000);
+    refreshHomepage(0).then(go, go);
   }
   function save() {
     if (!mode || !dirty || busy) return;
@@ -416,7 +418,7 @@
     call("arrange", { tab: activeTab(), groups: sent }).then(function () {
       say("Saved. The page reloads in a moment.");
       leaving = true;
-      setTimeout(function () { reloadWhenListIsFresh(sent, 0); }, 900);
+      setTimeout(reloadOnFreshPage, 900);
     }).catch(function (err) {
       busy = false;
       say(err.message, true);

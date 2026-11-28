@@ -70,8 +70,11 @@ class RefusedPostsKeepTheConnectionUsable(unittest.TestCase):
 
     def test_a_refusal_of_a_big_body_closes_the_connection_instead(self):
         conn = self.connection()
-        raw = json.dumps({"pad": "x" * (2 << 20)})
-        conn.request("POST", "/api/arrange", body=raw, headers={"X-Panel": "1", "Content-Type": "application/json"})
+        raw = json.dumps({"pad": "x" * ((1 << 20) + 100)})
+        try:
+            conn.request("POST", "/api/arrange", body=raw, headers={"X-Panel": "1", "Content-Type": "application/json"})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
         res = conn.getresponse()
         res.read()
         self.assertEqual(res.status, 401)
