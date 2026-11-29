@@ -359,7 +359,7 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator(".services-group > .hl-ggrip").count(), 2, "the group with Navidrome stays at the top and has no handle")
         self.assertEqual(self.errors, [])
 
-    def test_a_group_handle_never_covers_the_fold_arrow_or_the_group_name(self):
+    def test_a_group_handle_keeps_a_small_gap_from_the_fold_arrow_and_the_group_name(self):
         page = self.open()
         self.edit(page)
         covered = page.evaluate("""() => {
@@ -369,7 +369,13 @@ class EditMode(unittest.TestCase):
                 const grip = g.querySelector(":scope > .hl-ggrip");
                 if (!grip) return;
                 const r = grip.getBoundingClientRect();
-                ["h2", ".hl-gfold", ".hl-gheight"].forEach((sel) => { const el = g.querySelector(sel); if (el && hit(r, el.getBoundingClientRect())) out.push(g.querySelector("h2").textContent + " " + sel); });
+                ["h2", ".hl-gfold", ".hl-gheight"].forEach((sel) => {
+                    const el = g.querySelector(sel);
+                    if (!el) return;
+                    const b = el.getBoundingClientRect();
+                    const close = { left: b.left - 2, right: b.right + 2, top: b.top - 2, bottom: b.bottom + 2 };
+                    if (hit(r, close)) out.push(g.querySelector("h2").textContent + " " + sel);
+                });
             });
             return out;
         }""")

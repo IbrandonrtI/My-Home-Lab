@@ -1631,7 +1631,7 @@ html.hl-editing .services-group[data-hl-move="1"] { outline: 1.5px dashed rgba(v
 }
 .hl-grip:hover, .hl-grip:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
 .hl-cgrip { top: -10px; left: 50%; transform: translateX(-50%); }
-.hl-ggrip { top: -8px; right: 14px; height: 6px; padding: 3px 8px; }
+.hl-ggrip { top: -12px; right: 14px; height: 6px; padding: 3px 8px; }
 html.hl-dragmode, html.hl-dragmode * { cursor: grabbing !important; }
 .hl-dragging { opacity: 0.4; }
 .hl-ghost {
