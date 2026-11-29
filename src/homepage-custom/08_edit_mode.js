@@ -2,10 +2,13 @@
 (function () {
   if (window.parent !== window) return;
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
-  var HINT = "Drag a card or a group to move it, or focus its handle and use the arrow keys. Nothing changes until you press Save.";
+  var HINT = "Drag a card or a group to move it, and drag a corner or an edge to resize it. With the keyboard, use the arrow keys on a handle. The pencil on a card changes or removes it, and Add card adds one. Moves and sizes are saved with Save. Card changes are saved at once.";
+  var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0] };
+  // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
+  var NOSIZE = { "downloaders-card": 1 };
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
   var mode = false, busy = false, leaving = false, info = null, locked = {}, start = "", dirty = false;
-  var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0;
+  var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null, gbase = {}, gneed = {};
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -183,7 +186,7 @@
     parts.cancel.textContent = discard ? "Discard changes?" : "Cancel";
   }
   function refresh() {
-    dirty = mode && JSON.stringify(read()) !== start;
+    dirty = mode && (JSON.stringify(read()) !== start || Object.keys(sized).length > 0);
     draw();
   }
   function place() {
@@ -196,7 +199,7 @@
     wrap.id = "hl-editbtn";
     parts.edit = el("button", "", "Edit");
     parts.edit.type = "button";
-    parts.edit.title = "Move the cards and groups on this page";
+    parts.edit.title = "Move, resize and change the cards and groups on this page";
     parts.edit.addEventListener("click", begin);
     wrap.appendChild(parts.edit);
     bar = el("div", "hl-editbar");
@@ -212,17 +215,10 @@
     parts.cancel.addEventListener("click", cancel);
     [parts.msg, parts.save, parts.cancel].forEach(function (n) { bar.appendChild(n); });
     place();
-    var inner = document.getElementById("inner_wrapper");
-    if (inner) {
-      var cs = window.getComputedStyle(inner);
-      ["--lk-accent", "--lk-glass", "--lk-glass-a", "--lk-text", "--lk-muted", "--lk-ink", "--lk-hi", "--lk-radius", "--lk-font"].forEach(function (k) {
-        var v = cs.getPropertyValue(k);
-        if (v && v.trim()) bar.style.setProperty(k, v.trim());
-      });
-    }
+    copyVars(bar);
   }
 
-  function begin() {
+  function begin(note) {
     if (mode || busy) return;
     busy = true;
     say("Connecting to the control panel...");
@@ -237,7 +233,7 @@
       start = JSON.stringify(read());
       dirty = false;
       decorate();
-      say(HINT);
+      say(typeof note === "string" && note ? note : HINT);
       draw();
     }).catch(function (err) {
       busy = false;
@@ -254,6 +250,7 @@
       var moves = open && window.getComputedStyle(g).order === "0";
       g.setAttribute("data-hl-drop", open ? "1" : "0");
       g.setAttribute("data-hl-move", moves ? "1" : "0");
+      groupButton(g, n, open, moves);
       var gg = g.querySelector(":scope > .hl-ggrip");
       if (moves && !gg) {
         gg = el("span", "hl-grip hl-ggrip");
@@ -264,6 +261,7 @@
       }
       if (!moves && gg) gg.remove();
       if (gg) gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
+      sizable(g, moves ? "group:" + n : "", "Resize the group " + n, true);
       cardsOf(g).forEach(function (c) {
         var name = c.getAttribute("data-name"), can = open && !locked[name];
         c.setAttribute("data-hl-move", can ? "1" : "0");
@@ -277,7 +275,48 @@
         }
         if (!can && cg) cg.remove();
         if (cg) cg.setAttribute("aria-label", "Move " + name + ". Drag it, or press an arrow key.");
+        cardButtons(c, n, name, open && editable(n, name));
+        sizable(c, can && c.id && !NOSIZE[c.id] ? "card:" + c.id : "", "Resize " + name, true);
       });
+    });
+    var tops = topCells(), keep = tops.map(function (t) { return t.el; });
+    Array.prototype.forEach.call(document.querySelectorAll('#widgets-wrap [data-hl-size^="top:"]'), function (n) {
+      if (keep.indexOf(n) < 0) { sizable(n, "", "", false); clearSize(n); }
+    });
+    tops.forEach(function (t) {
+      sizable(t.el, t.key, "Resize " + t.label, false);
+      var cur = sized[t.key];
+      if (cur && cur.w && !t.el.style.getPropertyValue("width")) showSize(t.el, cur.w, 0);
+    });
+  }
+  // The clock and the weather of the top bar, in a window from 1181 to 1479 px wide, where they sit in their own row. From 1480 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
+  function topCells() {
+    var out = [];
+    if (!window.matchMedia("(min-width: 1181px) and (max-width: 1479px)").matches) return out;
+    [["datetime", 'information-widget-datetime', "the clock"], ["weather", 'information-widget-openmeteo', "the weather"]].forEach(function (w) {
+      var n = document.querySelector('#widgets-wrap [class*="' + w[1] + '"]');
+      if (n) out.push({ el: n, key: "top:" + w[0], label: w[2] });
+    });
+    return out;
+  }
+  // The three places to take hold of an element for resizing: its right edge, its bottom edge and its corner. The top bar has the right edge only.
+  function sizable(n, key, label, both) {
+    var have = n.getAttribute("data-hl-size") || "";
+    if (!key) {
+      if (have) { n.removeAttribute("data-hl-size"); Array.prototype.forEach.call(n.querySelectorAll(":scope > .hl-rz"), function (z) { z.remove(); }); }
+      return;
+    }
+    if (have !== key) n.setAttribute("data-hl-size", key);
+    (both ? ["e", "s", "se"] : ["e"]).forEach(function (side) {
+      var z = n.querySelector(":scope > .hl-rz-" + side);
+      if (!z) {
+        z = el("span", "hl-rz hl-rz-" + side);
+        z.setAttribute("role", "button");
+        z.tabIndex = 0;
+        z.setAttribute("data-hl-side", side);
+        n.appendChild(z);
+      }
+      z.setAttribute("aria-label", label + ". " + (side === "e" ? "Press the left or right arrow key to change the width." : side === "s" ? "Press the up or down arrow key to change the height." : "Press an arrow key to change the size."));
     });
   }
   function soon() {
@@ -319,8 +358,165 @@
     // Past the last group that can move means right after it, so a group that stays at the top by itself keeps its place in the list.
     box.insertBefore(d.el, ref || (others.length ? others[others.length - 1].nextSibling : null));
   }
+  function snap(v) { return Math.round(v / STEP) * STEP; }
+  function kindOf(n) { return (n.getAttribute("data-hl-size") || "").split(":")[0]; }
+  function firstBox(n) { return kindOf(n) === "card" ? n.firstElementChild : null; }
+  // Sets a size on the page the same way the saved rules do (see the sizes block the control panel writes into custom.css).
+  function showSize(n, w, h) {
+    var s = n.style, k = kindOf(n), f = firstBox(n);
+    n.removeAttribute("data-hl-reset");
+    if (w) {
+      s.setProperty("width", w + "px", "important");
+      s.setProperty("max-width", "100%", "important");
+      if (k !== "card") s.setProperty("flex", "0 0 auto", "important");
+    }
+    if (h) {
+      s.setProperty("min-height", h + "px", "important");
+      if (f) { f.style.setProperty("box-sizing", "border-box", "important"); f.style.setProperty("min-height", h + "px", "important"); }
+    }
+  }
+  function clearSize(n) {
+    var f = firstBox(n);
+    ["width", "max-width", "flex", "min-height"].forEach(function (p) { n.style.removeProperty(p); });
+    if (f) { f.style.removeProperty("min-height"); f.style.removeProperty("box-sizing"); }
+  }
+  // The shortest height the content allows, so a card or group is never made smaller than what it holds.
+  function naturalHeight(n) {
+    var f = firstBox(n), keep = n.style.getPropertyValue("min-height"), keepKid = f ? f.style.getPropertyValue("min-height") : "";
+    n.style.setProperty("min-height", "0", "important");
+    if (f) f.style.setProperty("min-height", "0", "important");
+    var h = n.getBoundingClientRect().height;
+    if (keep) n.style.setProperty("min-height", keep, "important"); else n.style.removeProperty("min-height");
+    if (f) { if (keepKid) f.style.setProperty("min-height", keepKid, "important"); else f.style.removeProperty("min-height"); }
+    return h;
+  }
+  // Puts a width on an element and reads back what the page really gives it. A width below what the content needs is raised to it, and a width the page cannot give (the window or the group is the limit) is replaced by what is shown (a card then keeps no width of its own, as it fills its group), so a size is never saved that cannot be seen.
+  function settleWidth(n, w) {
+    showSize(n, w, 0);
+    var a = n.getBoundingClientRect().width;
+    if (a > w + 1) { w = Math.ceil(a / STEP - 0.01) * STEP; showSize(n, w, 0); a = n.getBoundingClientRect().width; }
+    return { w: w, full: a < w - 1, shown: a };
+  }
+  // A card in a one-column group that can be resized: a card wider than the group makes the group wider. The group is remembered as it was before the first card pull (`gbase`), so pulling the card back gives the group its old width again, and `gneed` remembers the width each card asked for, so a group never gets narrower than another card in it needs.
+  function groupOf(n) {
+    var g = kindOf(n) === "card" ? n.closest(".services-group") : null, ul = n.parentNode, cs;
+    if (!g || kindOf(g) !== "group" || !ul) return null;
+    cs = window.getComputedStyle(ul);
+    if (cs.display === "grid" && cs.gridTemplateColumns.split(" ").length > 1) return null;
+    var key = g.getAttribute("data-hl-size"), base = gbase[key];
+    if (!base) {
+      var gr = g.getBoundingClientRect(), ur = ul.getBoundingClientRect();
+      base = gbase[key] = { style: g.getAttribute("style"), w0: gr.width, over: gr.width - ur.width, avail: ur.width, grown: false, prev: undefined };
+    }
+    return { el: g, key: key, base: base };
+  }
+  function putWidth(n, want, grp) {
+    var out = { g: undefined, gshown: 0 };
+    if (grp) {
+      var b = grp.base, ckey = n.getAttribute("data-hl-size"), needs = gneed[grp.key] || (gneed[grp.key] = {}), top = want;
+      Object.keys(needs).forEach(function (k) { if (k !== ckey && needs[k] > top) top = needs[k]; });
+      if (top > b.avail + 1) {
+        var gs = settleWidth(grp.el, Math.ceil((b.over + top) / STEP - 0.01) * STEP);
+        out.g = gs.full ? Math.floor(gs.shown / STEP) * STEP : gs.w;
+        out.gshown = gs.shown;
+        if (want > b.avail + 1) {
+          // The card asked for more room than its group had: it fills the group, so it ends level with the other cards.
+          needs[ckey] = want;
+          n.style.setProperty("width", "auto", "important");
+          n.style.setProperty("max-width", "100%", "important");
+          out.w = null;
+          out.shown = n.getBoundingClientRect().width;
+          return out;
+        }
+      } else if (b.style === null) grp.el.removeAttribute("style"); else grp.el.setAttribute("style", b.style);
+      delete needs[ckey];
+    }
+    var s = settleWidth(n, want);
+    out.w = s.full ? (kindOf(n) === "card" ? null : Math.floor(s.shown / STEP) * STEP) : s.w;
+    out.shown = s.shown;
+    return out;
+  }
+  // Records what the group has to be after a card pull: wider when the card needed room, or back to what it was.
+  function noteGroup(grp, put) {
+    if (!grp || !put) return;
+    var b = grp.base;
+    if (put.g !== undefined) {
+      if (!b.grown) { b.grown = true; b.prev = sized[grp.key] ? { w: sized[grp.key].w, h: sized[grp.key].h } : sized[grp.key]; }
+      noteSize(grp.el, put.g, undefined, b.w0, 0, put.gshown);
+    } else if (b.grown) {
+      b.grown = false;
+      if (b.prev === undefined) delete sized[grp.key]; else sized[grp.key] = b.prev;
+    }
+  }
+  // The group was resized by hand or reset, so what it was before the card pulls no longer applies.
+  function forgetGroup(n) {
+    var key = n.getAttribute("data-hl-size");
+    delete gbase[key];
+    delete gneed[key];
+  }
+  function visibleH(n) { var f = firstBox(n); return Math.round((f || n).getBoundingClientRect().height); }
+  function noteSize(n, w, h, startW, startH, shownW) {
+    var key = n.getAttribute("data-hl-size"), cur = sized[key];
+    if (cur === null || (cur && cur.reset)) cur = { w: null, h: null };
+    cur = cur || {};
+    if (w !== undefined) { if (Math.abs((w === null ? shownW : w) - startW) < STEP / 2 && cur.w === undefined) { /* no real change */ } else cur.w = w; }
+    if (h !== undefined) { if (Math.abs(h - startH) < STEP / 2 && cur.h === undefined) { /* no real change */ } else cur.h = h; }
+    if (cur.w === undefined && cur.h === undefined) delete sized[key]; else sized[key] = cur;
+  }
+  function sizeText(w, h, k) {
+    var ws = w === null ? "full width" : w + (k === "top" ? " px wide" : "");
+    return k === "top" ? ws : ws + " × " + h;
+  }
+  function startResize(e, z) {
+    var n = z.parentNode, side = z.getAttribute("data-hl-side"), r = n.getBoundingClientRect(), k = kindOf(n), fl = FLOOR[k] || FLOOR.card;
+    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, w: side !== "s", h: side !== "e" && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: side === "s" ? null : groupOf(n), put: null };
+    e.preventDefault();
+  }
+  function moveResize(e) {
+    if (!rz.on) {
+      if (Math.abs(e.clientX - rz.x) + Math.abs(e.clientY - rz.y) < 4) return;
+      rz.on = true;
+      rz.ghost = el("div", "hl-ghost", "");
+      document.body.appendChild(rz.ghost);
+      document.documentElement.classList.add("hl-dragmode");
+    }
+    var k = kindOf(rz.el);
+    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, snap(rz.sh + e.clientY - rz.y))); showSize(rz.el, 0, rz.nh); }
+    if (rz.w) {
+      rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + e.clientX - rz.x))), rz.grp);
+      rz.nw = rz.put.w;
+    }
+    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh : visibleH(rz.el), k);
+    rz.ghost.style.transform = "translate(" + (e.clientX + 14) + "px," + (e.clientY + 14) + "px)";
+  }
+  function endResize() {
+    var d = rz;
+    rz = null;
+    if (!d.on) return;
+    d.ghost.remove();
+    document.documentElement.classList.remove("hl-dragmode");
+    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh, d.put ? d.put.shown : 0);
+    noteGroup(d.grp, d.put);
+    if (kindOf(d.el) === "group") forgetGroup(d.el);
+    discard = 0;
+    refresh();
+  }
+  // A double click on a handle takes the size back to automatic. The saved size stays on the page until Save, so the element is marked and the saved rule steps aside.
+  function resetSize(z) {
+    var n = z.parentNode, key = n.getAttribute("data-hl-size");
+    clearSize(n);
+    n.setAttribute("data-hl-reset", "1");
+    sized[key] = null;
+    if (kindOf(n) === "group") forgetGroup(n);
+    else { var gp = n.closest(".services-group"), gk = gp && gp.getAttribute("data-hl-size"); if (gk && gneed[gk]) delete gneed[gk][key]; }
+    discard = 0;
+    refresh();
+  }
   function onDown(e) {
-    if (!mode || busy || drag || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
+    if (!mode || busy || drag || rz || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
+    if (e.target.closest(".hl-cedit, .hl-gadd")) return;
+    var rzone = e.target.closest(".hl-rz");
+    if (rzone) { startResize(e, rzone); return; }
     var item = null, kind = "", gg = e.target.closest(".hl-ggrip");
     if (gg) { item = gg.parentNode; kind = "group"; }
     else {
@@ -332,6 +528,7 @@
     e.preventDefault();
   }
   function onMove(e) {
+    if (rz && e.pointerId === rz.id) { moveResize(e); return; }
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.on) {
       if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
@@ -362,6 +559,7 @@
     drag.raf = window.requestAnimationFrame(edgeScroll);
   }
   function onUp(e) {
+    if (rz && e.pointerId === rz.id) { endResize(); return; }
     if (!drag || e.pointerId !== drag.id) return;
     var d = drag;
     drag = null;
@@ -372,8 +570,30 @@
     discard = 0;
     refresh();
   }
+  function keySize(e, z) {
+    var side = z.getAttribute("data-hl-side"), n = z.parentNode, k = kindOf(n), fl = FLOOR[k] || FLOOR.card, r = n.getBoundingClientRect();
+    var dx = e.key === "ArrowRight" ? STEP : e.key === "ArrowLeft" ? -STEP : 0, dy = e.key === "ArrowDown" ? STEP : e.key === "ArrowUp" ? -STEP : 0;
+    if (!dx && !dy) return;
+    e.preventDefault();
+    var useW = dx && side !== "s", useH = dy && side !== "e" && k !== "top";
+    if (!useW && !useH) return;
+    var grp = useW ? groupOf(n) : null, known = grp && gneed[grp.key] && gneed[grp.key][n.getAttribute("data-hl-size")];
+    var w = useW ? Math.min(MAXW, Math.max(fl[0], (known || snap(r.width)) + dx)) : undefined;
+    var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), snap(r.height) + dy)) : undefined;
+    var put = null;
+    if (h) showSize(n, 0, h);
+    if (w) put = putWidth(n, w, grp);
+    noteSize(n, put ? put.w : undefined, h, -1000, -1000, put ? put.shown : 0);
+    noteGroup(grp, put);
+    if (k === "group") forgetGroup(n);
+    discard = 0;
+    refresh();
+    say(sizeText(put ? put.w : Math.round(r.width), h || visibleH(n), k));
+  }
   function onKey(e) {
     if (!mode || !e.target.closest) return;
+    var zone = e.target.closest(".hl-rz");
+    if (zone) { keySize(e, zone); return; }
     var gp = e.target.closest(".hl-grip");
     if (!gp) return;
     var up = e.key === "ArrowUp" || e.key === "ArrowLeft", down = e.key === "ArrowDown" || e.key === "ArrowRight";
@@ -414,8 +634,9 @@
     busy = true;
     say("Saving...");
     draw();
-    var sent = read();
-    call("arrange", { tab: activeTab(), groups: sent }).then(function () {
+    var sent = read(), data = { tab: activeTab(), groups: sent };
+    if (Object.keys(sized).length) data.sizes = sized;
+    call("arrange", data).then(function () {
       say("Saved. The page reloads in a moment.");
       leaving = true;
       setTimeout(reloadOnFreshPage, 900);
@@ -436,20 +657,23 @@
     window.location.reload();
   }
 
+@@include edit_cards.js@@
   function init() {
     buildBar();
     draw();
+    again();
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("pointermove", onMove);
     document.addEventListener("pointerup", onUp);
     document.addEventListener("pointercancel", onUp);
     document.addEventListener("keydown", onKey);
+    document.addEventListener("dblclick", function (e) { var z = mode && e.target.closest && e.target.closest(".hl-rz"); if (z && !busy) resetSize(z); });
     document.addEventListener("click", function (e) {
-      if (mode && e.target.closest && e.target.closest("li.service")) { e.preventDefault(); e.stopPropagation(); }
+      if (mode && e.target.closest && e.target.closest("li.service") && !e.target.closest(".hl-cedit")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("dragstart", function (e) { if (mode) e.preventDefault(); }, true);
     window.addEventListener("beforeunload", function (e) { if (mode && dirty && !leaving) { e.preventDefault(); e.returnValue = ""; } });
-    window.addEventListener("resize", draw);
+    window.addEventListener("resize", function () { draw(); soon(); });
     watch = new MutationObserver(soon);
     watch.observe(document.body, { childList: true, subtree: true });
   }

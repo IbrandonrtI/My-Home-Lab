@@ -3,13 +3,31 @@ function dashboardOrigin() {
   try { if (location.ancestorOrigins && location.ancestorOrigins.length) return location.ancestorOrigins[0]; } catch (e) {  }
   try { return new URL(document.referrer).origin; } catch (e) { return ""; }
 }
+// The card dialogs of Edit mode send only these fields to the panel, which checks them again.
+const EDIT_CARD_OPS = ["add", "edit", "remove", "add-list"];
+const EDIT_CARD_FIELDS = ["op", "group", "old", "name", "href", "icon", "description", "dot", "tab", "ids"];
 const EDIT_OPS = {
   state: async () => {
     S = await api("GET", "/api/state");
-    return { services: S.services.map(g => ({ group: g.group, locked: !!g.locked, automatic: !!g.automatic, cards: g.cards.map(c => ({ name: c.name, locked: !!c.locked, fixed: !!c.fixed })) })), undo: S.undo || "" };
+    return {
+      services: S.services.map(g => ({ group: g.group, locked: !!g.locked, automatic: !!g.automatic,
+        cards: g.cards.map(c => ({ name: c.name, id: c.id || "", href: c.href || "", icon: c.icon || "", description: c.description || "", dot: !!c.siteMonitor,
+          managed: !!c.managed, hl: !!c.hl, locked: !!c.locked, fixed: !!c.fixed })) })),
+      hlcards: (S.hlcards || []).map(c => ({ id: c.id, name: c.name, group: c.group, icon: c.icon || "", description: c.description || "", extra: !!c.extra, in: c.in || "" })),
+      undo: S.undo || ""
+    };
+  },
+  icons: async () => { const l = await loadIcons(); return { apps: l.apps || [], mdi: (l.mdi && l.mdi.length) ? l.mdi : MDI }; },
+  card: async d => {
+    if (!EDIT_CARD_OPS.includes(d.card && d.card.op)) throw new Error("Unknown action.");
+    const body = {};
+    for (const k of EDIT_CARD_FIELDS) if (d.card[k] !== undefined) body[k] = d.card[k];
+    await api("POST", "/api/card", body);
+    S = await api("GET", "/api/state");
+    return { undo: S.undo || "" };
   },
   arrange: async d => {
-    await api("POST", "/api/arrange", { tab: d.tab, groups: d.groups });
+    await api("POST", "/api/arrange", { tab: d.tab, groups: d.groups, sizes: d.sizes });
     S = await api("GET", "/api/state");
     return { undo: S.undo || "" };
   }

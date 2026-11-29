@@ -1632,6 +1632,64 @@ html.hl-editing .services-group[data-hl-move="1"] { outline: 1.5px dashed rgba(v
 .hl-grip:hover, .hl-grip:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
 .hl-cgrip { top: -10px; left: 50%; transform: translateX(-50%); }
 .hl-ggrip { top: -12px; right: 14px; height: 6px; padding: 3px 8px; }
+/* Card editing: a pencil beside the handle of a card, an Add card button beside the handle of a group, and the windows they open. */
+.hl-cedit, .hl-gadd {
+  position: absolute; z-index: 6; box-sizing: border-box; cursor: pointer; color: #eef2f9; background: rgba(13, 18, 30, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.28); font: 600 12px/1 system-ui, sans-serif;
+}
+.hl-cedit { top: -10px; left: calc(50% + 28px); width: 28px; height: 24px; padding: 0; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
+.hl-gadd { top: -14px; right: 62px; height: 24px; padding: 0 10px; border-radius: 9px; white-space: nowrap; }
+.hl-gadd.hl-gadd-solo { right: 14px; }
+.hl-cedit:hover, .hl-cedit:focus-visible, .hl-gadd:hover, .hl-gadd:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
+html.hl-editing li.service[data-hl-move="1"] > .hl-cedit { cursor: pointer; }
+.hl-dlg-back { position: fixed; inset: 0; z-index: 2300; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: rgba(0, 0, 0, 0.6); }
+.hl-dlg {
+  box-sizing: border-box; width: min(520px, 100%); max-height: min(720px, 100%); overflow: auto; padding: 18px 20px; border-radius: var(--lk-radius, 16px);
+  border: 1px solid rgba(var(--lk-accent, 138, 180, 255), 0.4); background: rgb(var(--lk-glass, 13, 18, 30)); color: var(--lk-text, #eef2f9);
+  font: 400 14px/1.4 var(--lk-font, system-ui, sans-serif); box-shadow: 0 24px 64px -20px rgba(0, 0, 0, 0.9);
+}
+.hl-dlg h2 { margin: 0 0 12px; font-size: 18px; font-weight: 650; }
+.hl-dlg h3 { margin: 10px 0 4px; font-size: 13px; font-weight: 650; color: var(--lk-muted, #a9b4c7); }
+.hl-dlg .hl-fld { display: flex; flex-direction: column; gap: 4px; margin: 0 0 12px; }
+.hl-dlg .hl-fld-l { font-size: 13px; font-weight: 600; }
+.hl-dlg .hl-fld-h, .hl-dlg .hl-note { font-size: 12px; color: var(--lk-muted, #a9b4c7); margin: 0; }
+.hl-dlg input[type="text"], .hl-dlg input[type="url"], .hl-dlg input[type="search"], .hl-dlg select {
+  box-sizing: border-box; width: 100%; min-width: 0; padding: 8px 10px; border-radius: 10px; font: inherit; color: inherit;
+  border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.22); background: rgba(var(--lk-ink, 255, 255, 255), 0.06);
+}
+.hl-dlg input:disabled { opacity: 0.55; }
+.hl-dlg input:focus-visible, .hl-dlg select:focus-visible, .hl-dlg .hl-btn:focus-visible { outline: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.9); outline-offset: 1px; }
+.hl-dlg .hl-row { display: flex; align-items: center; gap: 8px; }
+.hl-dlg .hl-ico, .hl-dlg .hl-ico-prev { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; flex: 0 0 auto; }
+.hl-dlg .hl-ico img { width: 24px; height: 24px; object-fit: contain; }
+.hl-dlg .hl-ico img.mdi { filter: invert(1); }
+.hl-dlg .hl-btn {
+  font: inherit; cursor: pointer; padding: 7px 14px; border-radius: 999px; color: inherit;
+  border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.18); background: rgba(var(--lk-ink, 255, 255, 255), 0.06);
+}
+.hl-dlg .hl-btn:hover:not(:disabled) { background: rgba(var(--lk-ink, 255, 255, 255), 0.14); }
+.hl-dlg .hl-btn:disabled { opacity: 0.45; cursor: default; }
+.hl-dlg .hl-btn.hl-main { background: rgba(var(--lk-accent, 138, 180, 255), 0.85); border-color: transparent; color: #0b101c; font-weight: 600; }
+.hl-dlg .hl-btn.hl-bad { color: #fca5a5; }
+.hl-dlg .hl-actions { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.hl-dlg .hl-actions[hidden], .hl-dlg .hl-confirm[hidden], .hl-dlg .hl-pane[hidden], .hl-dlg .hl-pick[hidden], .hl-dlg .hl-btn[hidden] { display: none; }
+.hl-dlg .hl-grow { flex: 1 1 auto; }
+.hl-dlg .hl-err { color: #fca5a5; min-height: 18px; font-size: 13px; }
+.hl-dlg .hl-confirm p { margin: 0 0 8px; }
+.hl-dlg .hl-confirm .hl-actions { justify-content: flex-end; }
+.hl-dlg .hl-pick { margin: 6px 0 0; padding: 10px; border-radius: 10px; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.14); }
+.hl-dlg .hl-pick-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.hl-dlg .hl-chip[aria-pressed="true"] { background: rgba(var(--lk-accent, 138, 180, 255), 0.35); border-color: rgba(var(--lk-accent, 138, 180, 255), 0.8); }
+.hl-dlg .hl-pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; max-height: 200px; overflow: auto; }
+.hl-dlg .hl-pick-grid > .hl-note { grid-column: 1 / -1; }
+.hl-dlg .hl-pick-it { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 4px; border-radius: 10px; font-size: 11px; overflow: hidden; }
+.hl-dlg .hl-pick-it span:last-child { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-dlg .hl-cat { margin: 0 0 6px; }
+.hl-dlg .hl-item { display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: 8px; cursor: pointer; }
+.hl-dlg .hl-item:has(input:disabled) { cursor: default; opacity: 0.7; }
+.hl-dlg .hl-item-t { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
+.hl-dlg .hl-item-t span { font-size: 12px; color: var(--lk-muted, #a9b4c7); }
+.hl-dlg .hl-badge { flex: 0 0 auto; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(var(--lk-ink, 255, 255, 255), 0.1); }
 /* Resizing: the right edge, the bottom edge and the corner of a card, a group or a widget of the top bar. A group's handles sit just outside it, so they never share a spot with the handles of the cards inside. */
 html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz { position: absolute; z-index: 7; box-sizing: border-box; touch-action: none; border-radius: 6px; }

@@ -166,11 +166,41 @@ class PageScripts(unittest.TestCase):
             self.assertIn('"%s"' % word, ui)
         self.assertIn("hle: 1", js)
         self.assertIn("d.hle !== 1", ui)
-        for op in ("state", "arrange"):
+        for op in ("state", "arrange", "icons", "card"):
             self.assertIn('call("%s"' % op, js)
             self.assertRegex(ui, r"\b%s: async" % op)
         self.assertIn('"/api/arrange"', ui)
         self.assertIn('"/api/arrange": api_arrange', panel)
+
+    def test_card_editing_on_the_page_uses_the_actions_fields_and_class_names_the_panel_and_the_stylesheet_know(self):
+        """The card windows of Edit mode send card actions through the bridge. The bridge only passes the actions and fields of its own list, so a field the page sends but the list lacks would be dropped without an error."""
+        js, css, ui, panel = read("homepage-config/custom.js"), read("homepage-config/custom.css"), read("panel/ui/app.js"), read("scripts/homelab-panel")
+        ops = re.search(r"EDIT_CARD_OPS = \[([^\]]*)\]", ui)
+        fields = re.search(r"EDIT_CARD_FIELDS = \[([^\]]*)\]", ui)
+        self.assertIsNotNone(ops)
+        self.assertIsNotNone(fields)
+        ops, fields = re.findall(r'"([^"]+)"', ops.group(1)), re.findall(r'"([^"]+)"', fields.group(1))
+        sent_ops = set(re.findall(r'applyCard\(\{ op: "([a-z-]+)"', js))
+        self.assertEqual(sent_ops, {"add", "edit", "remove", "add-list"})
+        self.assertTrue(sent_ops <= set(ops), "every action the page sends is in the bridge list")
+        for op in ops:
+            self.assertIn('op == "%s"' % op, panel, "the panel knows the action %s" % op)
+        sent_fields = set()
+        for m in re.finditer(r"applyCard\(\{([^}]*)\}", js):
+            sent_fields |= set(re.findall(r"\b([a-z]+):", m.group(1)))
+        self.assertTrue(sent_fields <= set(fields), "fields sent by the page but not passed by the bridge: %s" % sorted(sent_fields - set(fields)))
+        for field in fields:
+            self.assertIn('body.get("%s"' % field, panel, "the panel reads the field %s" % field)
+        self.assertNotIn("secrets", fields, "keys of widgets are never set from the page")
+        for cls in ("hl-cedit", "hl-gadd", "hl-dlg-back", "hl-dlg", "hl-gadd-solo", "hl-pick-grid", "hl-confirm", "hl-actions", "hl-err", "hl-badge"):
+            self.assertIn(cls, js)
+            self.assertIn("." + cls, css)
+        self.assertIn("sessionStorage", js)
+        state = ui[ui.index("const EDIT_OPS"):ui.index("icons: async")]
+        for key in re.findall(r"\bc\.([a-z]+)\b", js[js.index("function editCard"):js.index("function addCard")]):
+            self.assertIn("%s:" % key, state, "the bridge reports %s of a card, which the card window reads" % key)
+        for key in ("locked", "fixed", "managed", "hl", "dot"):
+            self.assertIn("%s:" % key, state)
 
     def test_resizing_uses_the_same_names_in_the_page_script_the_stylesheet_and_the_panel(self):
         """The page script marks what can be resized, the panel writes the rules, and the stylesheet draws the handles. A name that differs in one place makes resizing stop without any error."""

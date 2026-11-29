@@ -73,6 +73,15 @@ layout:
     icon: mdi-tune
 """
 
+SHIPPED_LIST = """- Calendar:
+
+    - This Month:
+        id: cal-month
+        icon: mdi-calendar-month
+        description: The days of the month
+        href: http://192.168.X.X:1
+"""
+
 GROUPS = [("Network & DNS", [("tailscale", "Tailscale"), ("adguard", "AdGuard Home")]),
           ("Files & Photos", [("immich", "Immich"), ("nextcloud", "Nextcloud")]),
           ("Media & Entertainment", [("navidrome", "Navidrome"), ("jellyfin", "Jellyfin")])]
@@ -115,9 +124,11 @@ class EditMode(unittest.TestCase):
         with open(os.path.join(cls.web, "index.html"), "w", encoding="utf-8") as f:
             f.write(page_html())
         cls.panel_port, cls.web_port = free_port(), free_port()
+        with open(os.path.join(cls.dir, "shipped.yaml"), "w", encoding="utf-8") as f:
+            f.write(SHIPPED_LIST)
         cls.reset()
         env = dict(os.environ, HLP_HOME=cls.dir, HOMELAB_HOMEPAGE_DIR=hp, HLP_STATE=os.path.join(cls.dir, "state"), HLP_UI=os.path.join(helpers.ROOT, "panel", "ui"),
-                   HLP_PORT=str(cls.panel_port), HLP_NO_DOCKER="1", HLP_COOKIE_PLAIN="1", HLP_SHIPPED=os.devnull, HLP_DRIVES=os.path.join(helpers.ROOT, "scripts", "drives"),
+                   HLP_PORT=str(cls.panel_port), HLP_NO_DOCKER="1", HLP_COOKIE_PLAIN="1", HLP_SHIPPED=os.path.join(cls.dir, "shipped.yaml"), HLP_DRIVES=os.path.join(helpers.ROOT, "scripts", "drives"),
                    HLP_FRAME="http://127.0.0.1:%d" % cls.web_port)
         os.makedirs(env["HLP_STATE"], exist_ok=True)
         script = os.path.join(helpers.ROOT, "scripts", "homelab-panel")
@@ -913,6 +924,279 @@ class EditMode(unittest.TestCase):
             setTimeout(() => resolve(seen), 800);
         })""")
         self.assertIsNone(got)
+
+    def pencil(self, page, name):
+        return page.locator('li.service[data-name="%s"] > .hl-cedit' % name)
+
+    def dlg_in(self, page, label):
+        return page.locator('.hl-dlg input[aria-label="%s"]' % label)
+
+    def wait_again(self, page, note):
+        page.wait_for_function("() => document.documentElement.classList.contains('hl-editing') && document.querySelector('#hl-editbar .hl-edit-msg').textContent.indexOf(%s) === 0 && document.querySelector('#hl-editbar .hl-edit-msg').textContent.indexOf('reloads') < 0" % json.dumps(note), timeout=20000)
+
+    def test_every_card_of_an_open_group_has_a_pencil_and_the_customize_card_does_not(self):
+        page = self.open()
+        page.evaluate("""() => {
+            const g = document.querySelector('.services-group').cloneNode(true);
+            g.querySelector('.service-group-name').textContent = 'Customize';
+            g.querySelector('ul').innerHTML = '<li id="customize-card" class="service" data-name="Control panel"><div class="service-card"><a href="#">Control panel</a></div></li>';
+            document.getElementById('layout-groups').appendChild(g);
+        }""")
+        self.edit(page)
+        names = page.locator('li.service[data-name] > .hl-cedit').evaluate_all("els => els.map(e => e.getAttribute('data-card'))")
+        self.assertEqual(names, ["Tailscale", "AdGuard Home", "Immich", "Nextcloud", "Navidrome", "Jellyfin"])
+        self.assertEqual(page.locator('li.service[data-name="Control panel"] > .hl-cedit').count(), 0, "the Customize card is the panel itself")
+        self.assertEqual(page.locator(".services-group > .hl-gadd").count(), 3, "each open group has Add card, the Customize group does not")
+        self.assertEqual(page.locator("html:not(.hl-editing) .hl-cedit").count(), 0)
+
+    def test_the_customize_card_gets_no_pencil_even_when_it_was_moved_into_an_open_group(self):
+        with open(self.services, encoding="utf-8") as f:
+            text = f.read()
+        card = "    - Control panel:\n        id: customize-card\n        href: http://192.168.1.5:8\n"
+        text = text.replace(card, "").replace("- Files & Photos:\n", "- Files & Photos:\n\n" + card, 1)
+        with open(self.services, "w", encoding="utf-8") as f:
+            f.write(text)
+        page = self.open()
+        page.evaluate("""() => { const ul = document.querySelector('.services-group:nth-child(2) ul'); ul.insertAdjacentHTML('afterbegin', '<li id="customize-card" class="service" data-name="Control panel"><div class="service-card"><a href="#">Control panel</a></div></li>'); }""")
+        self.edit(page)
+        self.assertEqual(page.locator('li.service[data-name="Control panel"] > .hl-cedit').count(), 0)
+        self.assertEqual(self.pencil(page, "Immich").count(), 1)
+
+    def test_enter_in_a_text_box_of_the_card_window_saves_it(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Immich").click()
+        self.dlg_in(page, "Short text").fill("Photos")
+        self.dlg_in(page, "Short text").press("Enter")
+        self.wait_again(page, "Card saved.")
+        with open(self.services, encoding="utf-8") as f:
+            self.assertIn("description: Photos", f.read())
+
+    def test_the_pencil_does_not_start_a_drag_and_a_click_on_it_opens_the_window(self):
+        page = self.open()
+        self.edit(page)
+        box = self.pencil(page, "Tailscale").bounding_box()
+        page.mouse.move(box["x"] + 5, box["y"] + 5)
+        page.mouse.down()
+        page.mouse.move(box["x"] + 5, box["y"] + 200, steps=8)
+        page.mouse.up()
+        self.assertEqual(page.locator(".hl-ghost").count(), 0)
+        self.assertEqual(page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["Tailscale", "AdGuard Home"])
+        self.assertFalse(self.btn(page, "Save").is_enabled(), "nothing was moved")
+        self.pencil(page, "Tailscale").click()
+        self.assertEqual(page.locator(".hl-dlg").count(), 1)
+        self.assertTrue(page.url.endswith("/index.html"))
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+
+    def test_a_card_is_renamed_with_its_icon_and_text_and_edit_mode_opens_again_after_the_reload(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Tailscale").click()
+        self.assertEqual(self.dlg_in(page, "Name").input_value(), "Tailscale")
+        self.assertTrue(self.dlg_in(page, "Address").is_disabled(), "HomeLab fills in the address of its own cards")
+        self.dlg_in(page, "Name").fill("VPN")
+        self.dlg_in(page, "Icon").fill("mdi-vpn")
+        self.dlg_in(page, "Short text").fill("Private network")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Card saved.")
+        self.assertEqual(self.file_cards()["Network & DNS"], ["VPN", "AdGuard Home"])
+        with open(self.services, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("icon: mdi-vpn", text)
+        self.assertIn("description: Private network", text)
+        self.assertIn("id: tailscale-card", text, "the card keeps its id, so its saved size stays")
+        self.assertIn("href: http://192.168.1.5:1", text)
+        self.assertEqual(self.errors, [])
+
+    def test_the_address_and_the_status_dot_of_a_card_you_made_are_kept_and_changed_together(self):
+        with open(self.services, encoding="utf-8") as f:
+            text = f.read()
+        text = text.replace("- Files & Photos:\n", "- Files & Photos:\n\n    - Wiki:\n        href: http://192.168.1.5:9\n        siteMonitor: http://192.168.1.5:9\n", 1)
+        with open(self.services, "w", encoding="utf-8") as f:
+            f.write(text)
+        page = self.open()
+        page.evaluate("""() => { const ul = document.querySelector('.services-group:nth-child(2) ul'); ul.insertAdjacentHTML('afterbegin', '<li class="service" data-name="Wiki"><div class="service-card"><a href="#">Wiki</a></div></li>'); }""")
+        self.edit(page)
+        self.pencil(page, "Wiki").click()
+        self.assertFalse(self.dlg_in(page, "Address").is_disabled())
+        self.dlg_in(page, "Address").fill("http://192.168.1.5:10")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Card saved.")
+        with open(self.services, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("href: http://192.168.1.5:10", text)
+        self.assertIn("siteMonitor: http://192.168.1.5:10", text)
+        self.assertNotIn(":9\n", text)
+
+    def test_a_name_that_is_already_used_is_refused_inside_the_window_and_nothing_is_written(self):
+        page = self.open()
+        self.edit(page)
+        before = open(self.services, encoding="utf-8").read()
+        self.pencil(page, "Tailscale").click()
+        self.dlg_in(page, "Name").fill("AdGuard Home")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        page.wait_for_function("() => document.querySelector('.hl-dlg .hl-err').textContent.length > 0")
+        self.assertIn("already a card called", page.locator(".hl-dlg .hl-err").inner_text())
+        self.assertEqual(open(self.services, encoding="utf-8").read(), before)
+        self.assertTrue(page.locator(".hl-dlg").is_visible(), "the window stays open so the name can be changed")
+        self.assertTrue(page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).is_enabled())
+
+    def test_removing_a_card_asks_again_and_keeping_it_changes_nothing(self):
+        page = self.open()
+        self.edit(page)
+        before = open(self.services, encoding="utf-8").read()
+        self.pencil(page, "Jellyfin").click()
+        page.locator(".hl-dlg").get_by_role("button", name="Remove", exact=True).click()
+        self.assertIn("Remove Jellyfin?", page.locator(".hl-confirm").inner_text())
+        page.locator(".hl-dlg").get_by_role("button", name="Keep it", exact=True).click()
+        self.assertEqual(open(self.services, encoding="utf-8").read(), before)
+        page.locator(".hl-dlg").get_by_role("button", name="Remove", exact=True).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Remove it", exact=True).click()
+        self.wait_again(page, "Card removed.")
+        self.assertEqual(self.file_cards()["Media & Entertainment"], ["Navidrome"])
+
+    def test_removing_the_last_card_of_a_group_says_so_and_takes_the_group_away(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Tailscale").click()
+        page.locator(".hl-dlg").get_by_role("button", name="Remove", exact=True).click()
+        self.assertNotIn("last card", page.locator(".hl-confirm").inner_text())
+        page.locator(".hl-dlg").get_by_role("button", name="Remove it", exact=True).click()
+        self.wait_again(page, "Card removed.")
+        self.pencil(page, "AdGuard Home").click()
+        page.locator(".hl-dlg").get_by_role("button", name="Remove", exact=True).click()
+        self.assertIn("last card in the group", page.locator(".hl-confirm").inner_text())
+        page.locator(".hl-dlg").get_by_role("button", name="Remove it", exact=True).click()
+        self.wait_again(page, "Card removed.")
+        self.assertNotIn("Network & DNS", self.file_cards())
+        self.assertNotIn("Network & DNS", self.file_groups())
+
+    def test_the_navidrome_card_can_be_edited_but_has_no_remove_button(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Navidrome").click()
+        self.assertEqual(page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).count(), 1)
+        self.assertEqual(page.locator(".hl-dlg button", has_text="Remove").count(), 0)
+        page.keyboard.press("Escape")
+        self.pencil(page, "Jellyfin").click()
+        self.assertEqual(page.locator(".hl-dlg").get_by_role("button", name="Remove", exact=True).count(), 1, "other cards have it")
+
+    def test_a_card_is_added_to_a_group_with_a_name_an_address_and_an_icon(self):
+        page = self.open()
+        self.edit(page)
+        page.locator('.services-group:has(#immich-card) > .hl-gadd').click()
+        self.dlg_in(page, "Name").fill("Wiki")
+        self.dlg_in(page, "Address").fill("http://192.168.1.5:9")
+        self.dlg_in(page, "Icon").fill("mdi-book")
+        page.locator(".hl-dlg").get_by_role("button", name="Add the card", exact=True).click()
+        self.wait_again(page, "Card added.")
+        self.assertEqual(self.file_cards()["Files & Photos"], ["Immich", "Nextcloud", "Wiki"])
+        with open(self.services, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("href: http://192.168.1.5:9", text)
+        self.assertIn("icon: mdi-book", text)
+
+    def test_adding_a_card_without_a_name_or_with_a_used_name_is_refused(self):
+        page = self.open()
+        self.edit(page)
+        before = open(self.services, encoding="utf-8").read()
+        page.locator('.services-group:has(#immich-card) > .hl-gadd').click()
+        page.locator(".hl-dlg").get_by_role("button", name="Add the card", exact=True).click()
+        self.assertIn("Type a name", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Name").fill("Jellyfin")
+        page.locator(".hl-dlg").get_by_role("button", name="Add the card", exact=True).click()
+        page.wait_for_function("() => document.querySelector('.hl-dlg .hl-err').textContent.indexOf('already') >= 0")
+        self.assertEqual(open(self.services, encoding="utf-8").read(), before)
+
+    def test_cards_from_the_homelab_list_go_to_the_chosen_group(self):
+        page = self.open()
+        self.edit(page)
+        page.locator('.services-group:has(#immich-card) > .hl-gadd').click()
+        page.locator(".hl-dlg").get_by_role("button", name="From HomeLab's list", exact=True).click()
+        page.locator('.hl-dlg input[aria-label="This Month"]').check()
+        page.locator('.hl-dlg select[aria-label="Put them in"]').select_option("Files & Photos")
+        page.locator(".hl-dlg").get_by_role("button", name="Add the ticked cards", exact=True).click()
+        self.wait_again(page, "Cards added.")
+        self.assertEqual(self.file_cards()["Files & Photos"], ["Immich", "Nextcloud", "This Month"])
+
+    def test_cards_from_the_homelab_list_go_to_their_usual_group_unless_another_is_chosen(self):
+        page = self.open()
+        self.edit(page)
+        page.locator('.services-group:has(#immich-card) > .hl-gadd').click()
+        page.locator(".hl-dlg").get_by_role("button", name="From HomeLab's list", exact=True).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Add the ticked cards", exact=True).click()
+        self.assertIn("Tick at least one", page.locator(".hl-dlg .hl-err").inner_text())
+        page.locator('.hl-dlg input[aria-label="This Month"]').check()
+        page.locator(".hl-dlg").get_by_role("button", name="Add the ticked cards", exact=True).click()
+        self.wait_again(page, "Cards added.")
+        self.assertEqual(self.file_cards()["Calendar"], ["This Month"])
+
+    def test_a_card_that_is_already_on_the_dashboard_is_greyed_out_in_the_homelab_list(self):
+        page = self.open()
+        self.edit(page)
+        page.locator('.services-group:has(#immich-card) > .hl-gadd').click()
+        page.locator(".hl-dlg").get_by_role("button", name="From HomeLab's list", exact=True).click()
+        self.assertFalse(page.locator('.hl-dlg input[aria-label="This Month"]').is_disabled())
+        page.keyboard.press("Escape")
+        self.assertEqual(page.locator(".hl-dlg").count(), 0)
+
+    def test_the_pencil_and_add_card_ask_for_save_or_cancel_first_when_cards_were_moved(self):
+        page = self.open()
+        self.edit(page)
+        self.drag(page, "#tailscale-card", "#adguard-card")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.pencil(page, "Immich").click()
+        self.assertEqual(page.locator(".hl-dlg").count(), 0)
+        self.assertIn("Press Save or Cancel first", page.locator("#hl-editbar .hl-edit-msg").inner_text())
+        page.locator('.services-group:has(#immich-card) > .hl-gadd').click()
+        self.assertEqual(page.locator(".hl-dlg").count(), 0)
+
+    def test_the_card_window_closes_with_escape_and_a_click_outside_and_keeps_focus_inside(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Immich").click()
+        self.assertTrue(page.evaluate("document.querySelector('.hl-dlg').contains(document.activeElement)"))
+        for _ in range(12):
+            page.keyboard.press("Tab")
+            self.assertTrue(page.evaluate("document.querySelector('.hl-dlg').contains(document.activeElement)"))
+        page.keyboard.press("Escape")
+        self.assertEqual(page.locator(".hl-dlg").count(), 0)
+        self.pencil(page, "Immich").click()
+        page.mouse.click(5, 5)
+        self.assertEqual(page.locator(".hl-dlg").count(), 0)
+        self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-editing')"))
+
+    def test_the_bridge_only_passes_card_actions_from_its_list_and_only_the_fields_of_the_dialogs(self):
+        page = self.open()
+        self.edit(page)
+        got = page.evaluate("""() => new Promise(resolve => {
+            const f = document.getElementById('hl-edit-bridge');
+            const o = new URL(f.src).origin;
+            window.addEventListener('message', e => { if (e.data && e.data.type === 'edit-reply') resolve(e.data); });
+            f.contentWindow.postMessage({ hle: 1, id: 901, op: 'card', card: { op: 'move', group: 'Network & DNS', name: 'Tailscale', to: 'Files & Photos' } }, o);
+        })""")
+        self.assertFalse(got["ok"])
+        self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
+
+    def test_a_saved_size_stays_with_a_renamed_card(self):
+        page = self.open()
+        self.edit(page)
+        z = page.locator("#tailscale-card > .hl-rz-e").bounding_box()
+        page.mouse.move(z["x"] + 3, z["y"] + z["height"] / 2)
+        page.mouse.down()
+        page.mouse.move(z["x"] + 123, z["y"] + z["height"] / 2, steps=8)
+        page.mouse.up()
+        self.btn(page, "Save").click()
+        page.wait_for_function("() => !document.documentElement.classList.contains('hl-editing')", timeout=20000)
+        page.wait_for_selector("#hl-editbtn", state="attached")
+        self.btn(page, "Edit").click()
+        page.wait_for_selector("html.hl-editing", timeout=15000)
+        self.pencil(page, "Tailscale").click()
+        self.dlg_in(page, "Name").fill("VPN")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Card saved.")
+        with open(os.path.join(os.path.dirname(self.services), "custom.css"), encoding="utf-8") as f:
+            self.assertIn("tailscale-card", f.read())
 
 
 if __name__ == "__main__":

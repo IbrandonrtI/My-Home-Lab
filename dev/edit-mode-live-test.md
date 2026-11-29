@@ -103,6 +103,19 @@ Take a backup of `custom.css` as well as `services.yaml` and `settings.yaml` bef
 - **45.** Survival and phones. Run `sudo homelab-setup refresh` twice: the saved sizes are still there. Load the page at 600 px wide: the saved sizes are not applied (cards are in their normal stacked layout, no sideways scroll). Load it at 701 px and 1024 px and say if anything breaks.
 - **46.** Cancel and errors. Resize two things, press Cancel and *Discard changes?*: nothing is written (`diff` against the backup is empty). Resize one card, then in a second browser context remove that card in the Customize panel, then press Save in the first one: the save is refused with a message that tells you to reload, the page stays in Edit mode, and nothing is written. Then put everything back so `diff` against the backup is empty.
 
+**H. Cards** (added with Stage 3a)
+
+Take a backup of `services.yaml`, `settings.yaml` and `custom.css` first. Press Edit on Home at 1440 px wide. Card changes are written at once, so put everything back at the end (Undo in the Customize panel, one step per change) and compare with the backup.
+
+- **47.** Pencils and Add card. Every card of an open group has a pencil next to its handle, and every open group has an Add card button next to its handle. The Customize card, the cards of Customize, Edit Links and Terminal have none. Say if a pencil or button overlaps a handle, a card's text or the group name, at 1440, 1100 and 1024 px wide. A press on the pencil must not start a drag.
+- **48.** Rename. Open the pencil of a card of your own (add one first in test 51 if there is none) and of a card that HomeLab fills in (Tailscale, for example). Change the name, the icon (use Choose and search for a name) and the short text, and press Save. The page reloads and opens Edit mode again by itself, with a message that the card was saved. Only that card changed in `services.yaml` (`diff` against the backup), its `id` is the same, and a size saved for it before still applies.
+- **49.** Address. The address box of a card that HomeLab fills in is greyed out. For a card of your own it can be changed, and a status dot (siteMonitor) it had follows the new address.
+- **50.** Remove. Remove a card of your own: the window asks once more, *Keep it* changes nothing, *Remove it* removes the card and Edit mode opens again. Remove a card that HomeLab fills in: the question says it can be restored from HomeLab's list. Remove the last card of a group: the question says the group goes too, and the group is gone from `services.yaml` and `settings.yaml`. Navidrome has no Remove button.
+- **51.** Add. Add a card to a group with a name, an address and an icon. Try an empty name and a name that is already used: the window stays open and shows the reason, and nothing is written. Add a card from HomeLab's list into its usual group and, once, into another group. Cards already on the dashboard are greyed out.
+- **52.** Save or Cancel first. Move a card without saving: the pencil and Add card show *Press Save or Cancel first* and open nothing.
+- **53.** Undo and survival. Press Undo in the Customize panel once after each change: only the last change goes back. Remove a card that HomeLab fills in, run `sudo homelab-setup refresh` twice, and check that it is still gone. Put it back from HomeLab's list.
+- **54.** Window. It opens centred, takes the colours of the page, closes with Escape and with a click on the dark area, keeps the Tab key inside, and Enter in a text box saves. It fits a window 700 px wide.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:
