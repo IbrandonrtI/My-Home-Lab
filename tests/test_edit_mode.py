@@ -550,16 +550,16 @@ class EditMode(unittest.TestCase):
         page.wait_for_function("document.querySelectorAll('.information-widget-datetime > .hl-rz').length === 1", timeout=5000)
         self.assertEqual(self.rect(page, clock)["w"], wide)
 
-    def test_the_clock_and_the_weather_only_have_handles_from_1181_to_1499_px_where_they_do_not_share_a_row_with_the_numbers(self):
+    def test_the_clock_and_the_weather_only_have_handles_from_1181_to_1479_px_where_they_do_not_share_a_row_with_the_numbers(self):
         page = self.open(1600)
         self.edit(page)
         self.assertEqual(page.locator("#widgets-wrap .hl-rz").count(), 0)
         self.assertEqual(page.locator("#widgets-wrap [data-hl-size]").count(), 0)
-        for width, handles in ((1499, 1), (1500, 0), (1181, 1), (1180, 0)):
+        for width, handles in ((1479, 1), (1480, 0), (1181, 1), (1180, 0)):
             page.set_viewport_size({"width": width, "height": 900})
             page.wait_for_function("n => document.querySelectorAll('#widgets-wrap .hl-rz').length === n", arg=handles, timeout=5000)
 
-    def test_a_saved_clock_width_applies_up_to_1499_px_and_not_in_the_row_shared_with_the_numbers(self):
+    def test_a_saved_clock_width_applies_up_to_1479_px_and_not_in_the_row_shared_with_the_numbers(self):
         page = self.open(1440)
         self.edit(page)
         self.pull(page, ".information-widget-datetime > .hl-rz-e", 100, 0)
@@ -567,8 +567,8 @@ class EditMode(unittest.TestCase):
         page.wait_for_event("load", timeout=20000)
         want = self.saved_sizes()["top:datetime"]["w"]
         css = self.saved_css()
-        self.assertIn("@media (min-width: 1181px) and (max-width: 1499px)", css)
-        for width, applies in ((1440, True), (1499, True), (1500, False), (1600, False)):
+        self.assertIn("@media (min-width: 1181px) and (max-width: 1479px)", css)
+        for width, applies in ((1440, True), (1479, True), (1480, False), (1499, False), (1600, False)):
             fresh = self.open(width)
             fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
             fresh.add_style_tag(content=css)

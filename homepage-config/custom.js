@@ -2412,10 +2412,10 @@
       if (cur && cur.w && !t.el.style.getPropertyValue("width")) showSize(t.el, cur.w, 0);
     });
   }
-  // The clock and the weather of the top bar, in a window from 1181 to 1499 px wide, where they sit in their own row. From 1500 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
+  // The clock and the weather of the top bar, in a window from 1181 to 1479 px wide, where they sit in their own row. From 1480 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
   function topCells() {
     var out = [];
-    if (!window.matchMedia("(min-width: 1181px) and (max-width: 1499px)").matches) return out;
+    if (!window.matchMedia("(min-width: 1181px) and (max-width: 1479px)").matches) return out;
     [["datetime", 'information-widget-datetime', "the clock"], ["weather", 'information-widget-openmeteo', "the weather"]].forEach(function (w) {
       var n = document.querySelector('#widgets-wrap [class*="' + w[1] + '"]');
       if (n) out.push({ el: n, key: "top:" + w[0], label: w[2] });
