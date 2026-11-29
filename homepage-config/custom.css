@@ -1640,11 +1640,15 @@ html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz-s { left: 14px; right: 14px; bottom: -3px; height: 9px; cursor: ns-resize; }
 .hl-rz-se { right: -3px; bottom: -3px; width: 16px; height: 16px; cursor: nwse-resize; border-right: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-bottom: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-radius: 0 0 8px 0; }
 .hl-rz:hover, .hl-rz:focus-visible { background: rgba(var(--lk-accent, 138, 180, 255), 0.3); }
+.hl-rz-e::after, .hl-rz-s::after { content: ""; position: absolute; border-radius: 3px; background: rgba(var(--lk-accent, 138, 180, 255), 0.55); }
+.hl-rz-e::after { top: 50%; left: 3px; width: 3px; height: min(40px, 60%); transform: translateY(-50%); }
+.hl-rz-s::after { left: 50%; top: 3px; height: 3px; width: min(40px, 60%); transform: translateX(-50%); }
+.hl-rz:hover::after, .hl-rz:focus-visible::after { background: rgba(var(--lk-accent, 138, 180, 255), 0.95); }
 .services-group[data-hl-size] > .hl-rz { z-index: 6; }
 .services-group[data-hl-size] > .hl-rz-e { right: -11px; }
 .services-group[data-hl-size] > .hl-rz-s { bottom: -11px; }
 .services-group[data-hl-size] > .hl-rz-se { right: -11px; bottom: -11px; }
-#hl-stats > .hl-g[data-hl-size] > .hl-rz-e, [data-hl-size^="top:"] > .hl-rz-e { top: 6px; bottom: 6px; right: 0; }
+[data-hl-size^="top:"] > .hl-rz-e { top: 6px; bottom: 6px; right: 0; }
 html.hl-dragmode, html.hl-dragmode * { cursor: grabbing !important; }
 .hl-dragging { opacity: 0.4; }
 .hl-ghost {

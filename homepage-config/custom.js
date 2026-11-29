@@ -2122,6 +2122,8 @@
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
   var HINT = "Drag a card or a group to move it, and drag a corner or an edge to resize it. With the keyboard, use the arrow keys on a handle. Nothing changes until you press Save.";
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0] };
+  // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
+  var NOSIZE = { "downloaders-card": 1 };
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
   var mode = false, busy = false, leaving = false, info = null, locked = {}, start = "", dirty = false;
   var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null;
@@ -2397,26 +2399,19 @@
         }
         if (!can && cg) cg.remove();
         if (cg) cg.setAttribute("aria-label", "Move " + name + ". Drag it, or press an arrow key.");
-        sizable(c, can && c.id ? "card:" + c.id : "", "Resize " + name, true);
+        sizable(c, can && c.id && !NOSIZE[c.id] ? "card:" + c.id : "", "Resize " + name, true);
       });
     });
     topCells().forEach(function (t) { sizable(t.el, t.key, "Resize " + t.label, false); });
   }
-  // The cells of the top bar and its clock and weather. Their sizes only apply where the bar is one row (a window from 1181 px wide), and the clock and weather from 701 px.
+  // The clock and the weather of the top bar, from a window 1181 px wide, where they sit in the top row. The numbers of the bar (CPU, memory and the others) share the row equally, so they keep their size.
   function topCells() {
-    var out = [], wide = window.matchMedia("(min-width: 1181px)").matches, tabs = !window.matchMedia(NARROW).matches;
-    if (wide) {
-      Array.prototype.forEach.call(document.querySelectorAll("#hl-stats > .hl-g"), function (n) {
-        var m = /(?:^|\s)hl-g-([a-z0-9]{2,12})(?:\s|$)/.exec(n.className), label = n.querySelector(".hl-gn");
-        if (m) out.push({ el: n, key: "top:" + m[1], label: label ? label.textContent.trim() : m[1] });
-      });
-    }
-    if (tabs) {
-      [["datetime", 'information-widget-datetime', "the clock"], ["weather", 'information-widget-openmeteo', "the weather"]].forEach(function (w) {
-        var n = document.querySelector('#widgets-wrap [class*="' + w[1] + '"]');
-        if (n) out.push({ el: n, key: "top:" + w[0], label: w[2] });
-      });
-    }
+    var out = [];
+    if (!window.matchMedia("(min-width: 1181px)").matches) return out;
+    [["datetime", 'information-widget-datetime', "the clock"], ["weather", 'information-widget-openmeteo', "the weather"]].forEach(function (w) {
+      var n = document.querySelector('#widgets-wrap [class*="' + w[1] + '"]');
+      if (n) out.push({ el: n, key: "top:" + w[0], label: w[2] });
+    });
     return out;
   }
   // The three places to take hold of an element for resizing: its right edge, its bottom edge and its corner. The top bar has the right edge only.
@@ -2510,18 +2505,52 @@
     if (f) { if (keepKid) f.style.setProperty("min-height", keepKid, "important"); else f.style.removeProperty("min-height"); }
     return h;
   }
-  function noteSize(n, w, h, startW, startH) {
+  // Puts a width on an element and reads back what the page really gives it. A width below what the content needs is raised to it, and a width the page cannot give (the window or the group is the limit) is replaced by what is shown (a card then keeps no width of its own, as it fills its group), so a size is never saved that cannot be seen.
+  function settleWidth(n, w) {
+    showSize(n, w, 0);
+    var a = n.getBoundingClientRect().width;
+    if (a > w + 1) { w = Math.ceil(a / STEP - 0.01) * STEP; showSize(n, w, 0); a = n.getBoundingClientRect().width; }
+    return { w: w, full: a < w - 1, shown: a };
+  }
+  // A card in a one-column group that can be resized: a card wider than the group makes the group wider.
+  function groupOf(n) {
+    var g = kindOf(n) === "card" ? n.closest(".services-group") : null, ul = n.parentNode, cs;
+    if (!g || kindOf(g) !== "group" || !ul) return null;
+    cs = window.getComputedStyle(ul);
+    if (cs.display === "grid" && cs.gridTemplateColumns.split(" ").length > 1) return null;
+    var gr = g.getBoundingClientRect(), ur = ul.getBoundingClientRect();
+    return { el: g, style: g.getAttribute("style"), w0: gr.width, over: gr.width - ur.width, avail: ur.width };
+  }
+  function putWidth(n, want, grp) {
+    var out = { g: undefined, gshown: 0 };
+    if (grp) {
+      if (want > grp.avail + 1) {
+        var gs = settleWidth(grp.el, Math.ceil((grp.over + want) / STEP - 0.01) * STEP);
+        out.g = gs.full ? Math.floor(gs.shown / STEP) * STEP : gs.w;
+        out.gshown = gs.shown;
+      } else if (grp.style === null) grp.el.removeAttribute("style"); else grp.el.setAttribute("style", grp.style);
+    }
+    var s = settleWidth(n, want);
+    out.w = s.full ? (kindOf(n) === "card" ? null : Math.floor(s.shown / STEP) * STEP) : s.w;
+    out.shown = s.shown;
+    out.num = s.w;
+    return out;
+  }
+  function noteSize(n, w, h, startW, startH, shownW) {
     var key = n.getAttribute("data-hl-size"), cur = sized[key];
     if (cur === null || (cur && cur.reset)) cur = { w: null, h: null };
     cur = cur || {};
-    if (w !== undefined) { if (Math.abs(w - startW) < STEP / 2 && cur.w === undefined) { /* no real change */ } else cur.w = w; }
+    if (w !== undefined) { if (Math.abs((w === null ? shownW : w) - startW) < STEP / 2 && cur.w === undefined) { /* no real change */ } else cur.w = w; }
     if (h !== undefined) { if (Math.abs(h - startH) < STEP / 2 && cur.h === undefined) { /* no real change */ } else cur.h = h; }
     if (cur.w === undefined && cur.h === undefined) delete sized[key]; else sized[key] = cur;
   }
-  function sizeText(w, h, k) { return k === "top" ? w + " px wide" : w + " × " + h; }
+  function sizeText(w, h, k) {
+    var ws = w === null ? "full width" : w + (k === "top" ? " px wide" : "");
+    return k === "top" ? ws : ws + " × " + h;
+  }
   function startResize(e, z) {
     var n = z.parentNode, side = z.getAttribute("data-hl-side"), r = n.getBoundingClientRect(), k = kindOf(n), fl = FLOOR[k] || FLOOR.card;
-    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, w: side !== "s", h: side !== "e" && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0 };
+    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, w: side !== "s", h: side !== "e" && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: side === "s" ? null : groupOf(n), put: null };
     e.preventDefault();
   }
   function moveResize(e) {
@@ -2533,9 +2562,11 @@
       document.documentElement.classList.add("hl-dragmode");
     }
     var k = kindOf(rz.el);
-    if (rz.w) rz.nw = Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + e.clientX - rz.x)));
-    if (rz.h) rz.nh = Math.min(MAXH, Math.max(rz.fh, snap(rz.sh + e.clientY - rz.y)));
-    showSize(rz.el, rz.w ? rz.nw : 0, rz.h ? rz.nh : 0);
+    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, snap(rz.sh + e.clientY - rz.y))); showSize(rz.el, 0, rz.nh); }
+    if (rz.w) {
+      rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + e.clientX - rz.x))), rz.grp);
+      rz.nw = rz.put.w;
+    }
     rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh : Math.round(rz.sh), k);
     rz.ghost.style.transform = "translate(" + (e.clientX + 14) + "px," + (e.clientY + 14) + "px)";
   }
@@ -2545,7 +2576,8 @@
     if (!d.on) return;
     d.ghost.remove();
     document.documentElement.classList.remove("hl-dragmode");
-    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh);
+    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh, d.put ? d.put.shown : 0);
+    if (d.put && d.put.g !== undefined) noteSize(d.grp.el, d.put.g, undefined, d.grp.w0, 0, d.put.gshown);
     discard = 0;
     refresh();
   }
@@ -2624,11 +2656,14 @@
     if (!useW && !useH) return;
     var w = useW ? Math.min(MAXW, Math.max(fl[0], snap(r.width) + dx)) : undefined;
     var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), snap(r.height) + dy)) : undefined;
-    showSize(n, w || 0, h || 0);
-    noteSize(n, w, h, -1000, -1000);
+    var grp = useW ? groupOf(n) : null, put = null;
+    if (h) showSize(n, 0, h);
+    if (w) put = putWidth(n, w, grp);
+    noteSize(n, put ? put.w : undefined, h, -1000, -1000, put ? put.shown : 0);
+    if (put && put.g !== undefined) noteSize(grp.el, put.g, undefined, -1000, 0, put.gshown);
     discard = 0;
     refresh();
-    say(sizeText(w || Math.round(r.width), h || Math.round(r.height), k));
+    say(sizeText(put ? put.w : Math.round(r.width), h || Math.round(r.height), k));
   }
   function onKey(e) {
     if (!mode || !e.target.closest) return;

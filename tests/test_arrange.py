@@ -279,29 +279,31 @@ class Sizes(unittest.TestCase):
         self.assertEqual((self.p.read(self.p.CSS), self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS)), before)
 
     def test_a_card_a_group_and_a_top_bar_widget_are_saved_and_read_back(self):
-        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:cpu": {"w": 180}})
-        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600, "h": None}, "top:cpu": {"w": 180, "h": None}})
+        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:datetime": {"w": 180}})
+        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600, "h": None}, "top:datetime": {"w": 180, "h": None}})
 
     def test_the_rules_only_apply_to_a_window_wider_than_a_phone(self):
-        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:cpu": {"w": 180}})
+        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:datetime": {"w": 180}})
         css = self.p.read(self.p.CSS)
         for line in css.split("\n"):
             if line.endswith("*/") and "|" in line:
                 self.assertTrue(line.startswith("@media (min-width: 701px)") or line.startswith("@media (min-width: 1181px)"), line)
+            if "datetime" in line:
+                self.assertTrue(line.startswith("@media (min-width: 1181px)"), "the clock and the weather only change size where they sit in the top row")
         self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; min-height: 120px !important; }", css)
         self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: 600px !important;', css)
-        self.assertIn("#hl-stats .hl-g-cpu:not([data-hl-reset]) { width: 180px !important;", css)
+        self.assertIn('[class*="information-widget-datetime"]:not([data-hl-reset]) { width: 180px !important;', css)
 
     def test_a_second_save_changes_only_what_it_sends(self):
-        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "top:cpu": {"w": 180}})
-        self.size({"card:tailscale-card": {"h": 160}, "top:mem": {"w": 200}})
-        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 160}, "top:cpu": {"w": 180, "h": None}, "top:mem": {"w": 200, "h": None}})
+        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "top:datetime": {"w": 180}})
+        self.size({"card:tailscale-card": {"h": 160}, "top:weather": {"w": 200}})
+        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 160}, "top:datetime": {"w": 180, "h": None}, "top:weather": {"w": 200, "h": None}})
 
     def test_none_takes_a_size_away_and_the_block_goes_when_nothing_is_left(self):
-        self.size({"card:tailscale-card": {"w": 440}, "top:cpu": {"w": 180}})
+        self.size({"card:tailscale-card": {"w": 440}, "top:datetime": {"w": 180}})
         self.size({"card:tailscale-card": None})
-        self.assertEqual(list(self.saved()), ["top:cpu"])
-        self.size({"top:cpu": None})
+        self.assertEqual(list(self.saved()), ["top:datetime"])
+        self.size({"top:datetime": None})
         self.assertNotIn("homelab sizes", self.p.read(self.p.CSS))
 
     def test_a_save_without_sizes_leaves_the_saved_sizes_and_the_css_alone(self):

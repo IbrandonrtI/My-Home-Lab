@@ -151,7 +151,7 @@ Each tab that shows groups of cards (Home and Stats) has an **Edit** button at t
 
 1. Press **Edit**. A small window asks for the Customize panel password the first time, and again whenever that login has run out.
 2. Drag a card to move it inside its group or into another group. Drag a group by the handle at its top right corner to change the order of the groups. With the keyboard, focus a handle and press an arrow key.
-3. To resize a card, a group or a widget in the top bar, drag the handle on its right edge, its bottom edge or its bottom right corner. Sizes snap to steps of 20 pixels. With the keyboard, focus a handle and press an arrow key. Double-click a handle to put the item back to its automatic size. The top bar widgets can only change their width.
+3. To resize a card or a group, drag the handle on its right edge, its bottom edge or its bottom right corner. The clock and the weather at the top have a handle on their right edge only. Sizes snap to steps of 20 pixels. With the keyboard, focus a handle and press an arrow key. Double-click a handle to put the item back to its automatic size.
 4. Press **Save** to keep the change. The page reloads with the new arrangement. **Cancel** drops every change; when something was changed it asks once more (*Discard changes?*).
 
 What to know:
@@ -163,7 +163,8 @@ What to know:
 - The group that holds Navidrome and the Calendar group stay where they are on the page, so they have no handle. Cards that belong to the panel itself cannot be moved.
 - A group that has no cards left when you press Save is removed, as on the Cards screen. Moving a card that HomeLab fills in (on the Stats tab) marks its block as customized, the same as on the Cards screen, so `sudo homelab-setup upgrade` stops rewriting it.
 - Save refuses and says so when the cards in the file no longer match the page, for example when the lab added a card while you were editing. Reload the page and arrange it again.
-- Saved sizes are kept in their own block of `homepage-config/custom.css` (`homelab sizes`), which `sudo homelab-setup refresh` leaves alone. They apply on windows wider than a phone (701 px and up); on a phone every card keeps its automatic size. On a very wide window the top bar changes its layout, so check a resized top bar widget at more than one width.
+- A card that is made wider than its group makes the group wider too, and both sizes are saved. This works in groups that have one column and a group handle. Elsewhere (the group with Navidrome, for example) a card cannot be wider than its group, and the size shown says *full width*. The Downloaders row and the numbers in the top bar (CPU, memory and the others) cannot be resized.
+- Saved sizes are kept in their own block of `homepage-config/custom.css` (`homelab sizes`), which `sudo homelab-setup refresh` leaves alone. They apply on windows wider than a phone (701 px and up); the clock and the weather only from 1181 px, where they sit in the top row. On a phone every card keeps its automatic size.
 - Moving a group to another tab, the Links tab, adding, renaming or removing cards and the look stay on the Customize panel for now. The Edit button is not shown on a phone. On a narrow window the tab bar wraps and the Edit button moves to a second row.
 
 ## The Customize panel

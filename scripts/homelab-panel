@@ -1539,8 +1539,7 @@ def size_rule(key, w, h):
     elif kind == "group":
         sel, kids, floor = 'html body #inner_wrapper [data-hl-group="%s"]%s' % (name, SIZE_LIVE), "", 701
     else:
-        sel, kids = ("html body #inner_wrapper %s%s" % (TOP_WIDGETS[name], SIZE_LIVE) if name in TOP_WIDGETS else "html body #inner_wrapper #hl-stats .hl-g-%s%s" % (name, SIZE_LIVE)), ""
-        floor = 701 if name in TOP_WIDGETS else 1181
+        sel, kids, floor = "html body #inner_wrapper %s%s" % (TOP_WIDGETS[name], SIZE_LIVE), "", 1181
     decl = ""
     if w:
         decl += "width: %dpx !important; max-width: 100%% !important; " % w
@@ -1589,7 +1588,7 @@ def size_known(key, lines):
     if kind == "group":
         return bool(name) and len(name) <= 80 and not re.search(r'[|"\\*/<>{};\n]', name) and name in group_kinds()
     if kind == "top":
-        return name in TOP_WIDGETS or bool(re.fullmatch(r"[a-z0-9]{2,12}", name))
+        return name in TOP_WIDGETS
     return False
 
 
