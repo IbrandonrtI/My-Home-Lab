@@ -2126,7 +2126,7 @@
   var NOSIZE = { "downloaders-card": 1 };
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
   var mode = false, busy = false, leaving = false, info = null, locked = {}, start = "", dirty = false;
-  var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null;
+  var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null, gbase = {}, gneed = {};
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -2402,7 +2402,15 @@
         sizable(c, can && c.id && !NOSIZE[c.id] ? "card:" + c.id : "", "Resize " + name, true);
       });
     });
-    topCells().forEach(function (t) { sizable(t.el, t.key, "Resize " + t.label, false); });
+    var tops = topCells(), keep = tops.map(function (t) { return t.el; });
+    Array.prototype.forEach.call(document.querySelectorAll('#widgets-wrap [data-hl-size^="top:"]'), function (n) {
+      if (keep.indexOf(n) < 0) { sizable(n, "", "", false); clearSize(n); }
+    });
+    tops.forEach(function (t) {
+      sizable(t.el, t.key, "Resize " + t.label, false);
+      var cur = sized[t.key];
+      if (cur && cur.w && !t.el.style.getPropertyValue("width")) showSize(t.el, cur.w, 0);
+    });
   }
   // The clock and the weather of the top bar, from a window 1181 px wide, where they sit in the top row. The numbers of the bar (CPU, memory and the others) share the row equally, so they keep their size.
   function topCells() {
@@ -2512,30 +2520,64 @@
     if (a > w + 1) { w = Math.ceil(a / STEP - 0.01) * STEP; showSize(n, w, 0); a = n.getBoundingClientRect().width; }
     return { w: w, full: a < w - 1, shown: a };
   }
-  // A card in a one-column group that can be resized: a card wider than the group makes the group wider.
+  // A card in a one-column group that can be resized: a card wider than the group makes the group wider. The group is remembered as it was before the first card pull (`gbase`), so pulling the card back gives the group its old width again, and `gneed` remembers the width each card asked for, so a group never gets narrower than another card in it needs.
   function groupOf(n) {
     var g = kindOf(n) === "card" ? n.closest(".services-group") : null, ul = n.parentNode, cs;
     if (!g || kindOf(g) !== "group" || !ul) return null;
     cs = window.getComputedStyle(ul);
     if (cs.display === "grid" && cs.gridTemplateColumns.split(" ").length > 1) return null;
-    var gr = g.getBoundingClientRect(), ur = ul.getBoundingClientRect();
-    return { el: g, style: g.getAttribute("style"), w0: gr.width, over: gr.width - ur.width, avail: ur.width };
+    var key = g.getAttribute("data-hl-size"), base = gbase[key];
+    if (!base) {
+      var gr = g.getBoundingClientRect(), ur = ul.getBoundingClientRect();
+      base = gbase[key] = { style: g.getAttribute("style"), w0: gr.width, over: gr.width - ur.width, avail: ur.width, grown: false, prev: undefined };
+    }
+    return { el: g, key: key, base: base };
   }
   function putWidth(n, want, grp) {
     var out = { g: undefined, gshown: 0 };
     if (grp) {
-      if (want > grp.avail + 1) {
-        var gs = settleWidth(grp.el, Math.ceil((grp.over + want) / STEP - 0.01) * STEP);
+      var b = grp.base, ckey = n.getAttribute("data-hl-size"), needs = gneed[grp.key] || (gneed[grp.key] = {}), top = want;
+      Object.keys(needs).forEach(function (k) { if (k !== ckey && needs[k] > top) top = needs[k]; });
+      if (top > b.avail + 1) {
+        var gs = settleWidth(grp.el, Math.ceil((b.over + top) / STEP - 0.01) * STEP);
         out.g = gs.full ? Math.floor(gs.shown / STEP) * STEP : gs.w;
         out.gshown = gs.shown;
-      } else if (grp.style === null) grp.el.removeAttribute("style"); else grp.el.setAttribute("style", grp.style);
+        if (want > b.avail + 1) {
+          // The card asked for more room than its group had: it fills the group, so it ends level with the other cards.
+          needs[ckey] = want;
+          n.style.setProperty("width", "auto", "important");
+          n.style.setProperty("max-width", "100%", "important");
+          out.w = null;
+          out.shown = n.getBoundingClientRect().width;
+          return out;
+        }
+      } else if (b.style === null) grp.el.removeAttribute("style"); else grp.el.setAttribute("style", b.style);
+      delete needs[ckey];
     }
     var s = settleWidth(n, want);
     out.w = s.full ? (kindOf(n) === "card" ? null : Math.floor(s.shown / STEP) * STEP) : s.w;
     out.shown = s.shown;
-    out.num = s.w;
     return out;
   }
+  // Records what the group has to be after a card pull: wider when the card needed room, or back to what it was.
+  function noteGroup(grp, put) {
+    if (!grp || !put) return;
+    var b = grp.base;
+    if (put.g !== undefined) {
+      if (!b.grown) { b.grown = true; b.prev = sized[grp.key] ? { w: sized[grp.key].w, h: sized[grp.key].h } : sized[grp.key]; }
+      noteSize(grp.el, put.g, undefined, b.w0, 0, put.gshown);
+    } else if (b.grown) {
+      b.grown = false;
+      if (b.prev === undefined) delete sized[grp.key]; else sized[grp.key] = b.prev;
+    }
+  }
+  // The group was resized by hand or reset, so what it was before the card pulls no longer applies.
+  function forgetGroup(n) {
+    var key = n.getAttribute("data-hl-size");
+    delete gbase[key];
+    delete gneed[key];
+  }
+  function visibleH(n) { var f = firstBox(n); return Math.round((f || n).getBoundingClientRect().height); }
   function noteSize(n, w, h, startW, startH, shownW) {
     var key = n.getAttribute("data-hl-size"), cur = sized[key];
     if (cur === null || (cur && cur.reset)) cur = { w: null, h: null };
@@ -2567,7 +2609,7 @@
       rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + e.clientX - rz.x))), rz.grp);
       rz.nw = rz.put.w;
     }
-    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh : Math.round(rz.sh), k);
+    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh : visibleH(rz.el), k);
     rz.ghost.style.transform = "translate(" + (e.clientX + 14) + "px," + (e.clientY + 14) + "px)";
   }
   function endResize() {
@@ -2577,7 +2619,8 @@
     d.ghost.remove();
     document.documentElement.classList.remove("hl-dragmode");
     noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh, d.put ? d.put.shown : 0);
-    if (d.put && d.put.g !== undefined) noteSize(d.grp.el, d.put.g, undefined, d.grp.w0, 0, d.put.gshown);
+    noteGroup(d.grp, d.put);
+    if (kindOf(d.el) === "group") forgetGroup(d.el);
     discard = 0;
     refresh();
   }
@@ -2587,6 +2630,8 @@
     clearSize(n);
     n.setAttribute("data-hl-reset", "1");
     sized[key] = null;
+    if (kindOf(n) === "group") forgetGroup(n);
+    else { var gp = n.closest(".services-group"), gk = gp && gp.getAttribute("data-hl-size"); if (gk && gneed[gk]) delete gneed[gk][key]; }
     discard = 0;
     refresh();
   }
@@ -2654,16 +2699,18 @@
     e.preventDefault();
     var useW = dx && side !== "s", useH = dy && side !== "e" && k !== "top";
     if (!useW && !useH) return;
-    var w = useW ? Math.min(MAXW, Math.max(fl[0], snap(r.width) + dx)) : undefined;
+    var grp = useW ? groupOf(n) : null, known = grp && gneed[grp.key] && gneed[grp.key][n.getAttribute("data-hl-size")];
+    var w = useW ? Math.min(MAXW, Math.max(fl[0], (known || snap(r.width)) + dx)) : undefined;
     var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), snap(r.height) + dy)) : undefined;
-    var grp = useW ? groupOf(n) : null, put = null;
+    var put = null;
     if (h) showSize(n, 0, h);
     if (w) put = putWidth(n, w, grp);
     noteSize(n, put ? put.w : undefined, h, -1000, -1000, put ? put.shown : 0);
-    if (put && put.g !== undefined) noteSize(grp.el, put.g, undefined, -1000, 0, put.gshown);
+    noteGroup(grp, put);
+    if (k === "group") forgetGroup(n);
     discard = 0;
     refresh();
-    say(sizeText(put ? put.w : Math.round(r.width), h || Math.round(r.height), k));
+    say(sizeText(put ? put.w : Math.round(r.width), h || visibleH(n), k));
   }
   function onKey(e) {
     if (!mode || !e.target.closest) return;

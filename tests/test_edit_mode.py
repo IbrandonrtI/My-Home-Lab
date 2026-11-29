@@ -460,27 +460,95 @@ class EditMode(unittest.TestCase):
         self.assertEqual(shown, round(box), "the group stops at the width its cards need, and the chip says so")
         self.assertGreater(shown, 240)
 
-    def test_a_card_made_wider_than_its_group_makes_the_group_wider_and_both_are_saved(self):
+    def test_a_card_made_wider_than_its_group_makes_the_group_wider_and_the_card_ends_level_with_the_others(self):
         page = self.open()
         self.edit(page)
-        card0 = self.rect(page, "#tailscale-card")
         group0 = self.rect(page, ".services-group[data-hl-group='Network & DNS']")
         self.pull(page, "#tailscale-card > .hl-rz-e", 200, 0)
-        card = self.rect(page, "#tailscale-card")
         group = self.rect(page, ".services-group[data-hl-group='Network & DNS']")
-        self.assertEqual(card["w"], round((card0["w"] + 200) / 20) * 20)
         self.assertGreater(group["w"], group0["w"])
-        self.assertGreaterEqual(group["w"], card["w"])
+        self.assertEqual(group["w"] % 20, 0)
+        self.assertEqual(self.rect(page, "#tailscale-card")["w"], self.rect(page, "#adguard-card")["w"], "no ragged edge: the cards of the group end level")
+        self.assertGreater(self.rect(page, "#tailscale-card")["w"], group0["w"] - 20)
         self.assertEqual(page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), True)
         self.btn(page, "Save").click()
         page.wait_for_event("load", timeout=20000)
-        saved = self.saved_sizes()
-        self.assertEqual(sorted(saved), ["card:tailscale-card", "group:Network & DNS"])
+        self.assertEqual(list(self.saved_sizes()), ["group:Network & DNS"], "the card keeps no width of its own, it fills the group")
         fresh = self.open()
         fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
         fresh.add_style_tag(content=self.saved_css())
-        self.assertEqual(self.rect(fresh, "#tailscale-card")["w"], card["w"])
         self.assertEqual(self.rect(fresh, ".services-group[data-hl-group='Network & DNS']")["w"], group["w"])
+        self.assertEqual(self.rect(fresh, "#tailscale-card")["w"], self.rect(fresh, "#adguard-card")["w"])
+
+    def test_a_card_that_was_made_narrower_still_fills_the_group_when_it_is_then_pulled_past_the_group(self):
+        page = self.open()
+        self.edit(page)
+        self.pull(page, "#tailscale-card > .hl-rz-e", -100, 0)
+        self.assertLess(self.rect(page, "#tailscale-card")["w"], self.rect(page, "#adguard-card")["w"])
+        self.pull(page, "#tailscale-card > .hl-rz-e", 400, 0)
+        self.assertEqual(self.rect(page, "#tailscale-card")["w"], self.rect(page, "#adguard-card")["w"])
+
+    def test_the_group_follows_the_card_back_and_is_saved_no_wider_than_the_card_needs(self):
+        page = self.open()
+        self.edit(page)
+        name = ".services-group[data-hl-group='Network & DNS']"
+        group0 = self.rect(page, name)
+        self.pull(page, "#tailscale-card > .hl-rz-e", 300, 0)
+        grown = self.rect(page, name)
+        self.assertGreater(grown["w"], group0["w"])
+        self.pull(page, "#tailscale-card > .hl-rz-e", -400, 0)
+        self.assertEqual(self.rect(page, name)["w"], group0["w"], "the group is back to what it was")
+        self.pull(page, "#tailscale-card > .hl-rz-e", 200, 0)
+        again = self.rect(page, name)
+        self.assertGreater(again["w"], group0["w"])
+        self.assertLess(again["w"], grown["w"], "it grew only as far as the card now needs")
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        self.assertEqual(self.saved_sizes()["group:Network & DNS"]["w"], again["w"])
+
+    def test_the_arrow_keys_on_a_card_that_needs_more_room_move_the_group_by_steps_and_back(self):
+        page = self.open()
+        self.edit(page)
+        name = ".services-group[data-hl-group='Network & DNS']"
+        group0 = self.rect(page, name)
+        page.locator("#tailscale-card > .hl-rz-e").focus()
+        for _ in range(3):
+            page.keyboard.press("ArrowRight")
+        wide = self.rect(page, name)
+        self.assertGreater(wide["w"], group0["w"])
+        for _ in range(3):
+            page.keyboard.press("ArrowLeft")
+        self.assertEqual(self.rect(page, name)["w"], group0["w"], "the same number of presses back gives the old width")
+
+    def test_a_group_resized_by_hand_after_a_card_pull_is_not_put_back(self):
+        page = self.open()
+        self.edit(page)
+        name = ".services-group[data-hl-group='Network & DNS']"
+        self.pull(page, "#tailscale-card > .hl-rz-e", 300, 0)
+        self.pull(page, name + " > .hl-rz-e", -60, 0)
+        by_hand = self.rect(page, name)["w"]
+        self.pull(page, "#tailscale-card > .hl-rz-e", -20, 0)
+        self.assertEqual(self.rect(page, name)["w"], by_hand, "the width set by hand stays")
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        self.assertIn("group:Network & DNS", self.saved_sizes())
+
+    def test_the_clock_and_the_weather_lose_their_handles_and_unsaved_width_when_the_window_gets_narrower_and_get_them_back(self):
+        page = self.open()
+        self.edit(page)
+        clock = ".information-widget-datetime"
+        before = self.rect(page, clock)["w"]
+        self.pull(page, clock + " > .hl-rz-e", 100, 0)
+        wide = self.rect(page, clock)["w"]
+        self.assertGreater(wide, before)
+        page.set_viewport_size({"width": 1100, "height": 900})
+        page.wait_for_function("document.querySelectorAll('.information-widget-datetime > .hl-rz').length === 0", timeout=5000)
+        self.assertEqual(page.locator(clock).evaluate("e => e.style.width"), "", "the unsaved width steps aside")
+        self.assertEqual(page.locator("[data-hl-size^='top:']").count(), 0)
+        self.assertTrue(self.btn(page, "Save").is_enabled(), "the change is kept, it applies again in a wide window")
+        page.set_viewport_size({"width": 1440, "height": 900})
+        page.wait_for_function("document.querySelectorAll('.information-widget-datetime > .hl-rz').length === 1", timeout=5000)
+        self.assertEqual(self.rect(page, clock)["w"], wide)
 
     def test_pulling_the_card_back_inside_the_group_gives_the_group_its_old_width_back(self):
         page = self.open()
