@@ -305,6 +305,7 @@
       if (PANEL_GROUPS.indexOf(name) >= 0) h.removeAttribute("data-count");
       else if (n && h.getAttribute("data-count") !== String(n)) h.setAttribute("data-count", String(n));
       g.classList.toggle("hl-folded", isFolded(name));
+      if (g.getAttribute("data-hl-group") !== name) g.setAttribute("data-hl-group", name);
       groupHeight(g, g.querySelector("#navidrome-card") ? "Player" : name);
       if (g.querySelector(":scope > .hl-gfold")) return;
       var b = document.createElement("button");
@@ -2119,10 +2120,11 @@
 (function () {
   if (window.parent !== window) return;
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
-  var HINT = "Drag a card or a group to move it, or focus its handle and use the arrow keys. Nothing changes until you press Save.";
+  var HINT = "Drag a card or a group to move it, and drag a corner or an edge to resize it. With the keyboard, use the arrow keys on a handle. Nothing changes until you press Save.";
+  var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0] };
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
   var mode = false, busy = false, leaving = false, info = null, locked = {}, start = "", dirty = false;
-  var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0;
+  var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -2300,7 +2302,7 @@
     parts.cancel.textContent = discard ? "Discard changes?" : "Cancel";
   }
   function refresh() {
-    dirty = mode && JSON.stringify(read()) !== start;
+    dirty = mode && (JSON.stringify(read()) !== start || Object.keys(sized).length > 0);
     draw();
   }
   function place() {
@@ -2381,6 +2383,7 @@
       }
       if (!moves && gg) gg.remove();
       if (gg) gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
+      sizable(g, moves ? "group:" + n : "", "Resize the group " + n, true);
       cardsOf(g).forEach(function (c) {
         var name = c.getAttribute("data-name"), can = open && !locked[name];
         c.setAttribute("data-hl-move", can ? "1" : "0");
@@ -2394,7 +2397,46 @@
         }
         if (!can && cg) cg.remove();
         if (cg) cg.setAttribute("aria-label", "Move " + name + ". Drag it, or press an arrow key.");
+        sizable(c, can && c.id ? "card:" + c.id : "", "Resize " + name, true);
       });
+    });
+    topCells().forEach(function (t) { sizable(t.el, t.key, "Resize " + t.label, false); });
+  }
+  // The cells of the top bar and its clock and weather. Their sizes only apply where the bar is one row (a window from 1181 px wide), and the clock and weather from 701 px.
+  function topCells() {
+    var out = [], wide = window.matchMedia("(min-width: 1181px)").matches, tabs = !window.matchMedia(NARROW).matches;
+    if (wide) {
+      Array.prototype.forEach.call(document.querySelectorAll("#hl-stats > .hl-g"), function (n) {
+        var m = /(?:^|\s)hl-g-([a-z0-9]{2,12})(?:\s|$)/.exec(n.className), label = n.querySelector(".hl-gn");
+        if (m) out.push({ el: n, key: "top:" + m[1], label: label ? label.textContent.trim() : m[1] });
+      });
+    }
+    if (tabs) {
+      [["datetime", 'information-widget-datetime', "the clock"], ["weather", 'information-widget-openmeteo', "the weather"]].forEach(function (w) {
+        var n = document.querySelector('#widgets-wrap [class*="' + w[1] + '"]');
+        if (n) out.push({ el: n, key: "top:" + w[0], label: w[2] });
+      });
+    }
+    return out;
+  }
+  // The three places to take hold of an element for resizing: its right edge, its bottom edge and its corner. The top bar has the right edge only.
+  function sizable(n, key, label, both) {
+    var have = n.getAttribute("data-hl-size") || "";
+    if (!key) {
+      if (have) { n.removeAttribute("data-hl-size"); Array.prototype.forEach.call(n.querySelectorAll(":scope > .hl-rz"), function (z) { z.remove(); }); }
+      return;
+    }
+    if (have !== key) n.setAttribute("data-hl-size", key);
+    (both ? ["e", "s", "se"] : ["e"]).forEach(function (side) {
+      var z = n.querySelector(":scope > .hl-rz-" + side);
+      if (!z) {
+        z = el("span", "hl-rz hl-rz-" + side);
+        z.setAttribute("role", "button");
+        z.tabIndex = 0;
+        z.setAttribute("data-hl-side", side);
+        n.appendChild(z);
+      }
+      z.setAttribute("aria-label", label + ". " + (side === "e" ? "Press the left or right arrow key to change the width." : side === "s" ? "Press the up or down arrow key to change the height." : "Press an arrow key to change the size."));
     });
   }
   function soon() {
@@ -2436,8 +2478,90 @@
     // Past the last group that can move means right after it, so a group that stays at the top by itself keeps its place in the list.
     box.insertBefore(d.el, ref || (others.length ? others[others.length - 1].nextSibling : null));
   }
+  function snap(v) { return Math.round(v / STEP) * STEP; }
+  function kindOf(n) { return (n.getAttribute("data-hl-size") || "").split(":")[0]; }
+  function firstBox(n) { return kindOf(n) === "card" ? n.firstElementChild : null; }
+  // Sets a size on the page the same way the saved rules do (see the sizes block the control panel writes into custom.css).
+  function showSize(n, w, h) {
+    var s = n.style, k = kindOf(n), f = firstBox(n);
+    n.removeAttribute("data-hl-reset");
+    if (w) {
+      s.setProperty("width", w + "px", "important");
+      s.setProperty("max-width", "100%", "important");
+      if (k !== "card") s.setProperty("flex", "0 0 auto", "important");
+    }
+    if (h) {
+      s.setProperty("min-height", h + "px", "important");
+      if (f) { f.style.setProperty("box-sizing", "border-box", "important"); f.style.setProperty("min-height", h + "px", "important"); }
+    }
+  }
+  function clearSize(n) {
+    var f = firstBox(n);
+    ["width", "max-width", "flex", "min-height"].forEach(function (p) { n.style.removeProperty(p); });
+    if (f) { f.style.removeProperty("min-height"); f.style.removeProperty("box-sizing"); }
+  }
+  // The shortest height the content allows, so a card or group is never made smaller than what it holds.
+  function naturalHeight(n) {
+    var f = firstBox(n), keep = n.style.getPropertyValue("min-height"), keepKid = f ? f.style.getPropertyValue("min-height") : "";
+    n.style.setProperty("min-height", "0", "important");
+    if (f) f.style.setProperty("min-height", "0", "important");
+    var h = n.getBoundingClientRect().height;
+    if (keep) n.style.setProperty("min-height", keep, "important"); else n.style.removeProperty("min-height");
+    if (f) { if (keepKid) f.style.setProperty("min-height", keepKid, "important"); else f.style.removeProperty("min-height"); }
+    return h;
+  }
+  function noteSize(n, w, h, startW, startH) {
+    var key = n.getAttribute("data-hl-size"), cur = sized[key];
+    if (cur === null || (cur && cur.reset)) cur = { w: null, h: null };
+    cur = cur || {};
+    if (w !== undefined) { if (Math.abs(w - startW) < STEP / 2 && cur.w === undefined) { /* no real change */ } else cur.w = w; }
+    if (h !== undefined) { if (Math.abs(h - startH) < STEP / 2 && cur.h === undefined) { /* no real change */ } else cur.h = h; }
+    if (cur.w === undefined && cur.h === undefined) delete sized[key]; else sized[key] = cur;
+  }
+  function sizeText(w, h, k) { return k === "top" ? w + " px wide" : w + " × " + h; }
+  function startResize(e, z) {
+    var n = z.parentNode, side = z.getAttribute("data-hl-side"), r = n.getBoundingClientRect(), k = kindOf(n), fl = FLOOR[k] || FLOOR.card;
+    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, w: side !== "s", h: side !== "e" && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0 };
+    e.preventDefault();
+  }
+  function moveResize(e) {
+    if (!rz.on) {
+      if (Math.abs(e.clientX - rz.x) + Math.abs(e.clientY - rz.y) < 4) return;
+      rz.on = true;
+      rz.ghost = el("div", "hl-ghost", "");
+      document.body.appendChild(rz.ghost);
+      document.documentElement.classList.add("hl-dragmode");
+    }
+    var k = kindOf(rz.el);
+    if (rz.w) rz.nw = Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + e.clientX - rz.x)));
+    if (rz.h) rz.nh = Math.min(MAXH, Math.max(rz.fh, snap(rz.sh + e.clientY - rz.y)));
+    showSize(rz.el, rz.w ? rz.nw : 0, rz.h ? rz.nh : 0);
+    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh : Math.round(rz.sh), k);
+    rz.ghost.style.transform = "translate(" + (e.clientX + 14) + "px," + (e.clientY + 14) + "px)";
+  }
+  function endResize() {
+    var d = rz;
+    rz = null;
+    if (!d.on) return;
+    d.ghost.remove();
+    document.documentElement.classList.remove("hl-dragmode");
+    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh);
+    discard = 0;
+    refresh();
+  }
+  // A double click on a handle takes the size back to automatic. The saved size stays on the page until Save, so the element is marked and the saved rule steps aside.
+  function resetSize(z) {
+    var n = z.parentNode, key = n.getAttribute("data-hl-size");
+    clearSize(n);
+    n.setAttribute("data-hl-reset", "1");
+    sized[key] = null;
+    discard = 0;
+    refresh();
+  }
   function onDown(e) {
-    if (!mode || busy || drag || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
+    if (!mode || busy || drag || rz || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
+    var rzone = e.target.closest(".hl-rz");
+    if (rzone) { startResize(e, rzone); return; }
     var item = null, kind = "", gg = e.target.closest(".hl-ggrip");
     if (gg) { item = gg.parentNode; kind = "group"; }
     else {
@@ -2449,6 +2573,7 @@
     e.preventDefault();
   }
   function onMove(e) {
+    if (rz && e.pointerId === rz.id) { moveResize(e); return; }
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.on) {
       if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
@@ -2479,6 +2604,7 @@
     drag.raf = window.requestAnimationFrame(edgeScroll);
   }
   function onUp(e) {
+    if (rz && e.pointerId === rz.id) { endResize(); return; }
     if (!drag || e.pointerId !== drag.id) return;
     var d = drag;
     drag = null;
@@ -2489,8 +2615,25 @@
     discard = 0;
     refresh();
   }
+  function keySize(e, z) {
+    var side = z.getAttribute("data-hl-side"), n = z.parentNode, k = kindOf(n), fl = FLOOR[k] || FLOOR.card, r = n.getBoundingClientRect();
+    var dx = e.key === "ArrowRight" ? STEP : e.key === "ArrowLeft" ? -STEP : 0, dy = e.key === "ArrowDown" ? STEP : e.key === "ArrowUp" ? -STEP : 0;
+    if (!dx && !dy) return;
+    e.preventDefault();
+    var useW = dx && side !== "s", useH = dy && side !== "e" && k !== "top";
+    if (!useW && !useH) return;
+    var w = useW ? Math.min(MAXW, Math.max(fl[0], snap(r.width) + dx)) : undefined;
+    var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), snap(r.height) + dy)) : undefined;
+    showSize(n, w || 0, h || 0);
+    noteSize(n, w, h, -1000, -1000);
+    discard = 0;
+    refresh();
+    say(sizeText(w || Math.round(r.width), h || Math.round(r.height), k));
+  }
   function onKey(e) {
     if (!mode || !e.target.closest) return;
+    var zone = e.target.closest(".hl-rz");
+    if (zone) { keySize(e, zone); return; }
     var gp = e.target.closest(".hl-grip");
     if (!gp) return;
     var up = e.key === "ArrowUp" || e.key === "ArrowLeft", down = e.key === "ArrowDown" || e.key === "ArrowRight";
@@ -2531,8 +2674,9 @@
     busy = true;
     say("Saving...");
     draw();
-    var sent = read();
-    call("arrange", { tab: activeTab(), groups: sent }).then(function () {
+    var sent = read(), data = { tab: activeTab(), groups: sent };
+    if (Object.keys(sized).length) data.sizes = sized;
+    call("arrange", data).then(function () {
       say("Saved. The page reloads in a moment.");
       leaving = true;
       setTimeout(reloadOnFreshPage, 900);
@@ -2561,12 +2705,13 @@
     document.addEventListener("pointerup", onUp);
     document.addEventListener("pointercancel", onUp);
     document.addEventListener("keydown", onKey);
+    document.addEventListener("dblclick", function (e) { var z = mode && e.target.closest && e.target.closest(".hl-rz"); if (z && !busy) resetSize(z); });
     document.addEventListener("click", function (e) {
       if (mode && e.target.closest && e.target.closest("li.service")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("dragstart", function (e) { if (mode) e.preventDefault(); }, true);
     window.addEventListener("beforeunload", function (e) { if (mode && dirty && !leaving) { e.preventDefault(); e.returnValue = ""; } });
-    window.addEventListener("resize", draw);
+    window.addEventListener("resize", function () { draw(); soon(); });
     watch = new MutationObserver(soon);
     watch.observe(document.body, { childList: true, subtree: true });
   }

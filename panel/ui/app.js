@@ -3125,7 +3125,7 @@ const EDIT_OPS = {
     return { services: S.services.map(g => ({ group: g.group, locked: !!g.locked, automatic: !!g.automatic, cards: g.cards.map(c => ({ name: c.name, locked: !!c.locked, fixed: !!c.fixed })) })), undo: S.undo || "" };
   },
   arrange: async d => {
-    await api("POST", "/api/arrange", { tab: d.tab, groups: d.groups });
+    await api("POST", "/api/arrange", { tab: d.tab, groups: d.groups, sizes: d.sizes });
     S = await api("GET", "/api/state");
     return { undo: S.undo || "" };
   }

@@ -3,6 +3,7 @@ dashboard files. Needs Python Playwright and a Chromium browser, and is skipped 
 import http.server
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -91,8 +92,9 @@ def page_html():
         lis = "".join('<li id="%s-card" class="service" data-name="%s"><div class="service-card"><a class="service-title-text" href="http://x.test/%s">%s</a></div></li>' % (i, n, i, n) for i, n in cards)
         out.append('<div class="services-group"><button><h2 class="service-group-name">%s</h2></button><div><ul class="services-list">%s</ul></div></div>' % (name.replace("&", "&amp;"), lis))
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="custom.css"><style>'
-            'html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group{flex:1 1 30%;min-width:260px;padding:4px}'
-            'ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
+            '*{box-sizing:border-box}html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group{flex:1 1 30%;min-width:260px;padding:4px}'
+            '#inner_wrapper #hl-stats{display:flex!important}ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
+            '<div id="widgets-wrap"><div id="hl-stats"><div class="hl-g hl-g-cpu"><div class="hl-gt"><span class="hl-gn">CPU</span><span class="hl-gv">12%</span></div></div><div class="hl-g hl-g-mem"><div class="hl-gt"><span class="hl-gn">Memory</span><span class="hl-gv">3 GiB free</span></div></div></div><div class="information-widget-datetime">Nov 28, 2026</div></div>'
             '<div id="tabs"><ul id="myTab"><li><button id="Home-tab" aria-selected="true">Home</button></li><li><button id="Customize-tab" aria-selected="false">Customize</button></li></ul></div>'
             '<div id="layout-groups">' + "".join(out) + '</div><div style="height:1500px"></div></div><script src="custom.js"></script></body></html>')
 
@@ -182,7 +184,10 @@ class EditMode(unittest.TestCase):
 
     @classmethod
     def reset(cls):
-        for path, text in ((cls.services, SERVICES), (cls.settings, SETTINGS)):
+        if not hasattr(cls, "css_text"):
+            with open(os.path.join(os.path.dirname(cls.services), "custom.css"), encoding="utf-8") as f:
+                cls.css_text = f.read()
+        for path, text in ((cls.services, SERVICES), (cls.settings, SETTINGS), (os.path.join(os.path.dirname(cls.services), "custom.css"), cls.css_text)):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
 
@@ -380,6 +385,206 @@ class EditMode(unittest.TestCase):
             return out;
         }""")
         self.assertEqual(covered, [])
+
+    # ---- Resizing ----
+
+    def rect(self, page, selector):
+        return page.locator(selector).first.evaluate("e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }")
+
+    def pull(self, page, grip, dx, dy):
+        """Take hold of a resize handle and pull it by dx, dy pixels."""
+        x, y = self.centre(page, grip)
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + dx / 2, y + dy / 2, steps=4)
+        page.mouse.move(x + dx, y + dy, steps=4)
+        page.mouse.up()
+
+    def saved_css(self):
+        with open(os.path.join(os.path.dirname(self.services), "custom.css"), encoding="utf-8") as f:
+            return f.read()
+
+    def saved_sizes(self):
+        """The sizes block of custom.css as {key: {"w": px or None, "h": px or None}}, read from the marks at the end of each rule."""
+        out = {}
+        for key, w, h in re.findall(r"/\* ((?:card|group|top):[^|*]+)\|(\d*)\|(\d*) \*/", self.saved_css()):
+            out[key] = {"w": int(w) if w else None, "h": int(h) if h else None}
+        return out
+
+    def undo_through_the_panel(self):
+        login = urllib.request.Request("http://127.0.0.1:%d/api/login" % self.panel_port, data=json.dumps({"password": PASSWORD}).encode(), method="POST", headers={"X-Panel": "1", "Content-Type": "application/json"})
+        with urllib.request.urlopen(login, timeout=10) as r:
+            cookie = r.headers.get("Set-Cookie", "").split(";")[0]
+        undo = urllib.request.Request("http://127.0.0.1:%d/api/undo" % self.panel_port, data=b"{}", method="POST", headers={"X-Panel": "1", "Content-Type": "application/json", "Cookie": cookie})
+        with urllib.request.urlopen(undo, timeout=10) as r:
+            return json.loads(r.read())
+
+    def test_cards_groups_and_top_bar_widgets_that_can_move_get_resize_handles(self):
+        page = self.open()
+        self.edit(page)
+        self.assertEqual(page.locator("li.service[data-hl-size^='card:'] > .hl-rz").count(), 18, "three handles on each of the 6 cards")
+        self.assertEqual(page.locator(".services-group[data-hl-size^='group:'] > .hl-rz").count(), 6, "three handles on each of the 2 groups that can move")
+        self.assertEqual(page.locator(".services-group:has(#navidrome-card)[data-hl-size]").count(), 0, "the group that stays at the top is not resized")
+        self.assertEqual(page.locator("[data-hl-size^='top:'] > .hl-rz").count(), 3, "the right edge of CPU, Memory and the clock")
+        self.assertEqual(page.locator("[data-hl-size^='top:'] > .hl-rz-s").count(), 0, "the top bar is resized in width only")
+        self.assertEqual(self.errors, [])
+
+    def test_every_group_carries_its_name_so_a_saved_size_can_find_it(self):
+        page = self.open()
+        page.wait_for_selector(".services-group[data-hl-group]", state="attached")
+        self.assertEqual(page.locator(".services-group").evaluate_all("els => els.map(e => e.getAttribute('data-hl-group'))"), ["Network & DNS", "Files & Photos", "Media & Entertainment"])
+
+    def test_pulling_a_corner_snaps_to_the_grid_and_marks_the_page_as_changed(self):
+        page = self.open()
+        self.edit(page)
+        before = self.rect(page, "#tailscale-card")
+        self.assertTrue(self.btn(page, "Save").is_disabled())
+        self.pull(page, "#tailscale-card > .hl-rz-se", -97, 43)
+        after = self.rect(page, "#tailscale-card")
+        self.assertEqual(after["w"] % 20, 0)
+        self.assertAlmostEqual(after["w"], round((before["w"] - 97) / 20) * 20, delta=0.6)
+        self.assertEqual(after["h"], round((before["h"] + 43) / 20) * 20)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.saved_sizes(), {}, "nothing is saved before Save")
+
+    def test_a_card_cannot_be_made_smaller_than_what_it_holds(self):
+        page = self.open()
+        self.edit(page)
+        before = self.rect(page, "#tailscale-card")
+        self.pull(page, "#tailscale-card > .hl-rz-se", -900, -500)
+        after = self.rect(page, "#tailscale-card")
+        self.assertGreaterEqual(after["h"], before["h"] - 1)
+        self.assertGreaterEqual(after["w"], 160)
+
+    def test_the_size_is_shown_while_pulling(self):
+        page = self.open()
+        self.edit(page)
+        x, y = self.centre(page, "#tailscale-card > .hl-rz-se")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - 40, y + 30, steps=5)
+        self.assertRegex(page.locator(".hl-ghost").inner_text(), r"^\d+ × \d+$")
+        page.mouse.up()
+        self.assertEqual(page.locator(".hl-ghost").count(), 0)
+
+    def test_saving_a_size_writes_the_block_and_the_saved_rule_gives_the_same_size_as_the_preview(self):
+        page = self.open()
+        self.edit(page)
+        self.pull(page, "#tailscale-card > .hl-rz-se", -97, 43)
+        preview = self.rect(page, "#tailscale-card")
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        saved = self.saved_sizes()
+        self.assertEqual(list(saved), ["card:tailscale-card"])
+        self.assertEqual((saved["card:tailscale-card"]["w"], saved["card:tailscale-card"]["h"]), (round(preview["w"]), round(preview["h"])))
+        fresh = self.open()
+        fresh.add_style_tag(content=self.saved_css())
+        self.assertEqual(self.rect(fresh, "#tailscale-card"), preview)
+
+    def test_a_group_and_a_top_bar_widget_are_resized_and_saved_in_one_go(self):
+        page = self.open()
+        self.edit(page)
+        group = self.rect(page, ".services-group[data-hl-group='Network & DNS']")
+        cpu = self.rect(page, "#hl-stats .hl-g-cpu")
+        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-se", -80, 60)
+        self.pull(page, "#hl-stats .hl-g-cpu > .hl-rz-e", 70, 0)
+        self.assertEqual(self.rect(page, "#hl-stats .hl-g-cpu")["w"], round((cpu["w"] + 70) / 20) * 20)
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        saved = self.saved_sizes()
+        self.assertEqual(sorted(saved), ["group:Network & DNS", "top:cpu"])
+        self.assertEqual(saved["top:cpu"]["h"], None, "the top bar is resized in width only")
+        self.assertLess(saved["group:Network & DNS"]["w"], group["w"])
+        fresh = self.open()
+        fresh.add_style_tag(content=self.saved_css())
+        self.assertEqual(self.rect(fresh, "#hl-stats .hl-g-cpu")["w"], saved["top:cpu"]["w"])
+        self.assertEqual(self.rect(fresh, ".services-group[data-hl-group='Network & DNS']")["w"], saved["group:Network & DNS"]["w"])
+
+    def test_a_move_and_a_resize_are_saved_together_and_one_undo_takes_both_back(self):
+        page = self.open()
+        self.edit(page)
+        self.drag(page, "#tailscale-card", "#adguard-card")
+        self.pull(page, "#immich-card > .hl-rz-s", 0, 40)
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        self.assertEqual(self.file_cards()["Network & DNS"], ["AdGuard Home", "Tailscale"])
+        self.assertEqual(list(self.saved_sizes()), ["card:immich-card"])
+        self.undo_through_the_panel()
+        self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
+        self.assertEqual(self.saved_sizes(), {})
+
+    def test_cancelling_after_a_resize_saves_nothing(self):
+        page = self.open()
+        self.edit(page)
+        self.pull(page, "#tailscale-card > .hl-rz-se", -80, 40)
+        self.btn(page, "Cancel").click()
+        self.btn(page, "Discard changes?").click()
+        self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
+        self.assertEqual(self.saved_sizes(), {})
+        self.assertEqual(page.locator("#tailscale-card").evaluate("e => e.getAttribute('style')"), None)
+
+    def test_the_arrow_keys_on_a_handle_change_the_size_by_one_step(self):
+        page = self.open()
+        self.edit(page)
+        before = self.rect(page, "#tailscale-card")
+        page.locator("#tailscale-card > .hl-rz-se").focus()
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        after = self.rect(page, "#tailscale-card")
+        self.assertEqual(after["h"], round(before["h"] / 20) * 20 + 40)
+        page.keyboard.press("ArrowLeft")
+        self.assertEqual(self.rect(page, "#tailscale-card")["w"] % 20, 0)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        page.locator("#hl-stats .hl-g-cpu > .hl-rz-e").focus()
+        page.keyboard.press("ArrowDown")
+        self.assertEqual(page.locator("#hl-stats .hl-g-cpu").evaluate("e => e.getAttribute('style')"), None, "the top bar has no height to change")
+        page.keyboard.press("ArrowRight")
+        self.assertEqual(self.rect(page, "#hl-stats .hl-g-cpu")["w"] % 20, 0)
+
+    def test_a_double_click_on_a_handle_takes_the_saved_size_back_to_automatic(self):
+        page = self.open()
+        self.edit(page)
+        self.pull(page, "#tailscale-card > .hl-rz-se", -80, 60)
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        again = self.open()
+        again.add_style_tag(content=self.saved_css())
+        auto = self.rect(self.open(), "#tailscale-card")
+        self.assertNotEqual(self.rect(again, "#tailscale-card"), auto)
+        self.edit(again)
+        again.locator("#tailscale-card > .hl-rz-se").dblclick()
+        self.assertEqual(self.rect(again, "#tailscale-card"), auto, "the saved size steps aside at once")
+        self.btn(again, "Save").click()
+        again.wait_for_event("load", timeout=20000)
+        self.assertEqual(self.saved_sizes(), {})
+        self.assertNotIn("homelab sizes", self.saved_css())
+
+    def test_a_saved_size_does_not_apply_on_a_phone(self):
+        page = self.open()
+        self.edit(page)
+        self.pull(page, "#tailscale-card > .hl-rz-se", -100, 80)
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        css = self.saved_css()
+        phone = self.open(600)
+        natural = self.rect(phone, "#tailscale-card")
+        phone.add_style_tag(content=css)
+        self.assertEqual(self.rect(phone, "#tailscale-card"), natural)
+
+    def test_a_resize_that_the_panel_refuses_is_shown_and_the_page_stays_in_edit_mode(self):
+        page = self.open()
+        self.edit(page)
+        self.pull(page, "#tailscale-card > .hl-rz-se", -80, 40)
+        self.pull(page, "#adguard-card > .hl-rz-se", -40, 20)
+        with open(self.services, encoding="utf-8") as f:
+            text = f.read()
+        with open(self.services, "w", encoding="utf-8") as f:
+            f.write(text.replace("id: adguard-card", "id: renamed-card"))
+        self.btn(page, "Save").click()
+        page.wait_for_function("document.querySelector('#hl-editbar .hl-edit-msg').classList.contains('bad')", timeout=15000)
+        self.assertIn("Reload the dashboard", page.locator("#hl-editbar .hl-edit-msg").inner_text())
+        self.assertEqual(self.saved_sizes(), {})
+        self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-editing')"))
 
     def test_the_login_box_comes_back_when_edit_is_pressed_again_after_cancelling_it(self):
         page = self.open()

@@ -1632,6 +1632,19 @@ html.hl-editing .services-group[data-hl-move="1"] { outline: 1.5px dashed rgba(v
 .hl-grip:hover, .hl-grip:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
 .hl-cgrip { top: -10px; left: 50%; transform: translateX(-50%); }
 .hl-ggrip { top: -12px; right: 14px; height: 6px; padding: 3px 8px; }
+/* Resizing: the right edge, the bottom edge and the corner of a card, a group or a widget of the top bar. A group's handles sit just outside it, so they never share a spot with the handles of the cards inside. */
+html.hl-editing [data-hl-size] { position: relative; }
+.hl-rz { position: absolute; z-index: 7; box-sizing: border-box; touch-action: none; border-radius: 6px; }
+.hl-rz:focus-visible { outline: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.95); outline-offset: 1px; }
+.hl-rz-e { top: 14px; bottom: 14px; right: -3px; width: 9px; cursor: ew-resize; }
+.hl-rz-s { left: 14px; right: 14px; bottom: -3px; height: 9px; cursor: ns-resize; }
+.hl-rz-se { right: -3px; bottom: -3px; width: 16px; height: 16px; cursor: nwse-resize; border-right: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-bottom: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-radius: 0 0 8px 0; }
+.hl-rz:hover, .hl-rz:focus-visible { background: rgba(var(--lk-accent, 138, 180, 255), 0.3); }
+.services-group[data-hl-size] > .hl-rz { z-index: 6; }
+.services-group[data-hl-size] > .hl-rz-e { right: -11px; }
+.services-group[data-hl-size] > .hl-rz-s { bottom: -11px; }
+.services-group[data-hl-size] > .hl-rz-se { right: -11px; bottom: -11px; }
+#hl-stats > .hl-g[data-hl-size] > .hl-rz-e, [data-hl-size^="top:"] > .hl-rz-e { top: 6px; bottom: 6px; right: 0; }
 html.hl-dragmode, html.hl-dragmode * { cursor: grabbing !important; }
 .hl-dragging { opacity: 0.4; }
 .hl-ghost {

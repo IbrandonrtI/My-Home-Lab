@@ -1,5 +1,6 @@
 """Arranging the dashboard on the page itself: cards inside a group, cards between groups and the order of the groups, saved as one change that Undo takes back in one step."""
 import os
+import time
 import unittest
 
 import helpers
@@ -255,6 +256,117 @@ class ArrangeWithSameNamesOnTwoTabs(unittest.TestCase):
         self.p.api_arrange({"tab": "Home", "groups": [g("Files & Photos", "Immich", "Nextcloud"), g("Media & Entertainment", "Jellyfin", "Navidrome", "Downtify")]})
         after = self.p.read(self.p.SERVICES).split("\n")
         self.assertEqual(sorted(l for l in before if l.strip()), sorted(l for l in after if l.strip()))
+
+
+class Sizes(unittest.TestCase):
+    """Sizes of cards, groups and top bar widgets travel with the arrangement. They are kept in one marked block of custom.css, and one Undo takes the whole save back."""
+
+    setUp = Arrange.setUp
+    arrange = Arrange.arrange
+    ALL = (g("Network & DNS", "Tailscale", "AdGuard Home", "Speedtest"), g("Files & Photos", "Immich", "Nextcloud"), g("Media & Entertainment", "Navidrome", "Jellyfin"))
+
+    def size(self, sizes):
+        time.sleep(0.01)  # every save is kept in a folder named after the millisecond
+        return self.p.api_arrange({"tab": "Home", "groups": list(self.ALL), "sizes": sizes})
+
+    def saved(self):
+        return self.p.sizes_get(self.p.read(self.p.CSS))
+
+    def refused_size(self, sizes):
+        before = (self.p.read(self.p.CSS), self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS))
+        with self.assertRaises(self.p.Fail):
+            self.size(sizes)
+        self.assertEqual((self.p.read(self.p.CSS), self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS)), before)
+
+    def test_a_card_a_group_and_a_top_bar_widget_are_saved_and_read_back(self):
+        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:cpu": {"w": 180}})
+        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600, "h": None}, "top:cpu": {"w": 180, "h": None}})
+
+    def test_the_rules_only_apply_to_a_window_wider_than_a_phone(self):
+        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:cpu": {"w": 180}})
+        css = self.p.read(self.p.CSS)
+        for line in css.split("\n"):
+            if line.endswith("*/") and "|" in line:
+                self.assertTrue(line.startswith("@media (min-width: 701px)") or line.startswith("@media (min-width: 1181px)"), line)
+        self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; min-height: 120px !important; }", css)
+        self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: 600px !important;', css)
+        self.assertIn("#hl-stats .hl-g-cpu:not([data-hl-reset]) { width: 180px !important;", css)
+
+    def test_a_second_save_changes_only_what_it_sends(self):
+        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "top:cpu": {"w": 180}})
+        self.size({"card:tailscale-card": {"h": 160}, "top:mem": {"w": 200}})
+        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 160}, "top:cpu": {"w": 180, "h": None}, "top:mem": {"w": 200, "h": None}})
+
+    def test_none_takes_a_size_away_and_the_block_goes_when_nothing_is_left(self):
+        self.size({"card:tailscale-card": {"w": 440}, "top:cpu": {"w": 180}})
+        self.size({"card:tailscale-card": None})
+        self.assertEqual(list(self.saved()), ["top:cpu"])
+        self.size({"top:cpu": None})
+        self.assertNotIn("homelab sizes", self.p.read(self.p.CSS))
+
+    def test_a_save_without_sizes_leaves_the_saved_sizes_and_the_css_alone(self):
+        self.size({"card:tailscale-card": {"w": 440}})
+        before = self.p.read(self.p.CSS)
+        self.arrange(*self.ALL)
+        self.assertEqual(self.p.read(self.p.CSS), before)
+
+    def test_the_same_sizes_again_write_nothing(self):
+        self.size({"card:tailscale-card": {"w": 440}})
+        css = self.p.read(self.p.CSS)
+        self.size({"card:tailscale-card": {"w": 440}})
+        self.assertEqual(self.p.read(self.p.CSS), css)
+
+    def test_the_rest_of_the_css_file_is_not_touched(self):
+        with open(self.p.CSS, "w") as f:
+            f.write("/* mine */\nbody { color: red; }\n")
+        self.size({"card:tailscale-card": {"w": 440}})
+        self.assertTrue(self.p.read(self.p.CSS).startswith("/* mine */\nbody { color: red; }\n"))
+        self.size({"card:tailscale-card": None})
+        self.assertEqual(self.p.read(self.p.CSS), "/* mine */\nbody { color: red; }\n")
+
+    def test_the_groups_per_row_block_and_the_sizes_block_live_side_by_side(self):
+        with open(self.p.CSS, "w") as f:
+            f.write(self.p.rows_put("", {"Links": 3}))
+        self.size({"card:tailscale-card": {"w": 440}})
+        self.assertEqual(self.p.rows_get(self.p.read(self.p.CSS)), {"Links": 3})
+        self.size({"card:tailscale-card": None})
+        self.assertEqual(self.p.rows_get(self.p.read(self.p.CSS)), {"Links": 3})
+
+    def test_one_undo_takes_the_move_and_the_sizes_back_together(self):
+        before = (self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS), self.p.read(self.p.CSS))
+        self.p.api_arrange({"tab": "Home", "groups": [g("Network & DNS", "Speedtest", "Tailscale", "AdGuard Home"), g("Files & Photos", "Immich", "Nextcloud"), g("Media & Entertainment", "Navidrome", "Jellyfin")], "sizes": {"card:speedtest-card": {"h": 100}}})
+        self.assertNotEqual(self.p.read(self.p.CSS), before[2])
+        self.assertEqual(self.p.undo(), "Dashboard arranged")
+        self.assertEqual((self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS), self.p.read(self.p.CSS)), before)
+
+    def test_sizes_that_are_not_on_the_grid_or_out_of_range_are_refused(self):
+        for bad in ({"w": 450}, {"w": 60}, {"w": 2500}, {"h": 20}, {"h": 2020}, {"w": 440.0}, {"w": "440"}, {"w": True}, {"w": -20}):
+            self.refused_size({"card:tailscale-card": bad})
+
+    def test_unknown_keys_and_keys_that_could_break_the_css_are_refused(self):
+        for key in ("card:ghost-card", "card:tailscale-card}", "card:", "group:Nowhere", 'group:Files & Photos"]{}', "group:a|b", "top:", "top:CPU", "top:a b", "top:cpu{}", "page:x", "tailscale-card", 7):
+            self.refused_size({key: {"w": 200}})
+        self.refused_size("card:tailscale-card")
+        self.refused_size({"card:tailscale-card": 5})
+
+    def test_a_refused_size_does_not_move_the_cards(self):
+        before = self.p.read(self.p.SERVICES)
+        with self.assertRaises(self.p.Fail):
+            self.p.api_arrange({"tab": "Home", "groups": [g("Network & DNS", "Speedtest", "Tailscale", "AdGuard Home"), g("Files & Photos", "Immich", "Nextcloud"), g("Media & Entertainment", "Navidrome", "Jellyfin")], "sizes": {"card:ghost-card": {"w": 200}}})
+        self.assertEqual(self.p.read(self.p.SERVICES), before)
+
+    def test_the_panel_copy_passes_the_sizes_on(self):
+        with open(os.path.join(helpers.ROOT, "src", "panel-ui", "09_edit_bridge.js"), encoding="utf-8") as f:
+            self.assertIn("sizes: d.sizes", f.read())
+
+    def test_a_refresh_of_the_installer_keeps_the_sizes_block(self):
+        inst = helpers.installer()
+        self.size({"card:tailscale-card": {"w": 440}})
+        live = self.p.read(self.p.CSS)
+        with open(os.path.join(helpers.ROOT, "homepage-config", "custom.css"), encoding="utf-8") as f:
+            shipped = f.read()
+        merged = inst.css_tabs_block(shipped + "\n\n" + live, shipped)
+        self.assertEqual(self.p.sizes_get(merged), {"card:tailscale-card": {"w": 440, "h": None}})
 
 
 if __name__ == "__main__":

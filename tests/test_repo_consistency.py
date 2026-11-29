@@ -172,6 +172,24 @@ class PageScripts(unittest.TestCase):
         self.assertIn('"/api/arrange"', ui)
         self.assertIn('"/api/arrange": api_arrange', panel)
 
+    def test_resizing_uses_the_same_names_in_the_page_script_the_stylesheet_and_the_panel(self):
+        """The page script marks what can be resized, the panel writes the rules, and the stylesheet draws the handles. A name that differs in one place makes resizing stop without any error."""
+        js, css, ui, panel = read("homepage-config/custom.js"), read("homepage-config/custom.css"), read("panel/ui/app.js"), read("scripts/homelab-panel")
+        for word in ("data-hl-size", "data-hl-reset", "data-hl-group"):
+            self.assertIn(word, js)
+        self.assertIn("data-hl-reset", panel, "the saved rules must step aside while a size is being reset")
+        self.assertIn("data-hl-group", panel + js, "groups are found by name")
+        self.assertIn('"hl-rz hl-rz-" + side', js)
+        for handle in ("hl-rz-e", "hl-rz-s", "hl-rz-se"):
+            self.assertIn("." + handle, css)
+        self.assertIn("[data-hl-size]", css)
+        self.assertIn("sizes: d.sizes", ui)
+        self.assertIn("data.sizes = sized", js)
+        self.assertIn("homelab sizes", panel)
+        step = re.search(r"STEP=(\d+)", js.replace(" ", ""))
+        self.assertIsNotNone(step)
+        self.assertIn("SIZE_STEP = %s" % step.group(1), panel, "the page and the panel snap to the same step")
+
     def test_the_browser_scripts_parse(self):
         for rel in ("homepage-config/custom.js", "panel/ui/app.js"):
             r = subprocess.run(["node", "--check", os.path.join(ROOT, rel)], capture_output=True, text=True)

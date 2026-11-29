@@ -151,17 +151,19 @@ Each tab that shows groups of cards (Home and Stats) has an **Edit** button at t
 
 1. Press **Edit**. A small window asks for the Customize panel password the first time, and again whenever that login has run out.
 2. Drag a card to move it inside its group or into another group. Drag a group by the handle at its top right corner to change the order of the groups. With the keyboard, focus a handle and press an arrow key.
-3. Press **Save** to keep the change. The page reloads with the new arrangement. **Cancel** drops every change; when something was changed it asks once more (*Discard changes?*).
+3. To resize a card, a group or a widget in the top bar, drag the handle on its right edge, its bottom edge or its bottom right corner. Sizes snap to steps of 20 pixels. With the keyboard, focus a handle and press an arrow key. Double-click a handle to put the item back to its automatic size. The top bar widgets can only change their width.
+4. Press **Save** to keep the change. The page reloads with the new arrangement. **Cancel** drops every change; when something was changed it asks once more (*Discard changes?*).
 
 What to know:
 
-- Nothing is written until you press Save. A save is one change, so **Undo** in the Customize panel takes it back in one step.
+- Nothing is written until you press Save. A save is one change, so **Undo** in the Customize panel takes it back in one step. That includes sizes: a move and a resize saved together are taken back together.
 - While you edit, the Edit button reads *Editing* and a Save and Cancel bar stays in the bottom right corner of the window as you scroll. Holding a card close to the top or bottom edge of the window keeps scrolling the page until you move away or let go. Dropping a card exactly on the middle of another card puts it in that card's place.
 - The Jellyfin library that can be open inside its card does not react to the mouse while you edit, so a card can be dropped anywhere, including over it.
 - The tab buttons are locked while you edit. Save or cancel first.
 - The group that holds Navidrome and the Calendar group stay where they are on the page, so they have no handle. Cards that belong to the panel itself cannot be moved.
 - A group that has no cards left when you press Save is removed, as on the Cards screen. Moving a card that HomeLab fills in (on the Stats tab) marks its block as customized, the same as on the Cards screen, so `sudo homelab-setup upgrade` stops rewriting it.
 - Save refuses and says so when the cards in the file no longer match the page, for example when the lab added a card while you were editing. Reload the page and arrange it again.
+- Saved sizes are kept in their own block of `homepage-config/custom.css` (`homelab sizes`), which `sudo homelab-setup refresh` leaves alone. They apply on windows wider than a phone (701 px and up); on a phone every card keeps its automatic size. On a very wide window the top bar changes its layout, so check a resized top bar widget at more than one width.
 - Moving a group to another tab, the Links tab, adding, renaming or removing cards and the look stay on the Customize panel for now. The Edit button is not shown on a phone. On a narrow window the tab bar wraps and the Edit button moves to a second row.
 
 ## The Customize panel
