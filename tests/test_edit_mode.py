@@ -359,6 +359,22 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator(".services-group > .hl-ggrip").count(), 2, "the group with Navidrome stays at the top and has no handle")
         self.assertEqual(self.errors, [])
 
+    def test_a_group_handle_never_covers_the_fold_arrow_or_the_group_name(self):
+        page = self.open()
+        self.edit(page)
+        covered = page.evaluate("""() => {
+            const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+            const out = [];
+            document.querySelectorAll(".services-group").forEach((g) => {
+                const grip = g.querySelector(":scope > .hl-ggrip");
+                if (!grip) return;
+                const r = grip.getBoundingClientRect();
+                ["h2", ".hl-gfold", ".hl-gheight"].forEach((sel) => { const el = g.querySelector(sel); if (el && hit(r, el.getBoundingClientRect())) out.push(g.querySelector("h2").textContent + " " + sel); });
+            });
+            return out;
+        }""")
+        self.assertEqual(covered, [])
+
     def test_the_login_box_comes_back_when_edit_is_pressed_again_after_cancelling_it(self):
         page = self.open()
         self.btn(page, "Edit").click()

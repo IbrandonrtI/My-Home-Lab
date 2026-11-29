@@ -86,6 +86,7 @@ For each one write PASS, FAIL or BLOCKED, what was done, and what was seen.
 - **33.** Narrow windows. At 701, 768, 800 and 860 px wide, with and without Edit mode, the page has no sideways scroll and the whole Edit button is inside the window (on a very narrow window it may sit on a second row).
 - **34.** Drop on the middle. In a group with several cards, drag a card exactly onto the middle of another one. It takes that card's place. Do this in a one-column group and in Media & Entertainment, where the cards sit side by side, and in both directions (a later card onto an earlier one, and the reverse).
 - **35.** After a save, the page waits for Homepage. Move Jellyfin into Files & Photos and Save. Record the network requests of the reloaded page: there is no 403 or 400 for Jellyfin's widget or site monitor, and the page never shows Jellyfin in its old group. Then put it back.
+- **36.** Group handle and fold arrow. In Edit mode on Home, at 1440, 1100 and 1024 px wide, take the box of each group's handle (`.hl-ggrip`), of its fold arrow (`.hl-gfold`) and of its name (`h2`). The handle must not overlap either of the other two in any group. Say where the handle sits (distance from the top and right edge of the group) and, at 1024 px, whether it comes close to the name of Monitoring & Management. Click the fold arrow of Network & DNS in Edit mode: the group folds and opens again, and Save stays off.
 
 ## Report
 
