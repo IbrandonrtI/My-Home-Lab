@@ -189,6 +189,10 @@ class PageScripts(unittest.TestCase):
         step = re.search(r"STEP=(\d+)", js.replace(" ", ""))
         self.assertIsNotNone(step)
         self.assertIn("SIZE_STEP = %s" % step.group(1), panel, "the page and the panel snap to the same step")
+        rng = "(min-width: 1181px) and (max-width: 1499px)"
+        self.assertIn(rng, js, "the page script gives the clock and the weather handles in this range")
+        self.assertIn(rng, panel, "the panel writes their rule for this range")
+        self.assertIn("@media (min-width: 1500px)", css, "from 1500 px the clock and the weather share a row with the numbers, which is why their size stops there")
 
     def test_the_browser_scripts_parse(self):
         for rel in ("homepage-config/custom.js", "panel/ui/app.js"):

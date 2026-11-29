@@ -550,6 +550,47 @@ class EditMode(unittest.TestCase):
         page.wait_for_function("document.querySelectorAll('.information-widget-datetime > .hl-rz').length === 1", timeout=5000)
         self.assertEqual(self.rect(page, clock)["w"], wide)
 
+    def test_the_clock_and_the_weather_only_have_handles_from_1181_to_1499_px_where_they_do_not_share_a_row_with_the_numbers(self):
+        page = self.open(1600)
+        self.edit(page)
+        self.assertEqual(page.locator("#widgets-wrap .hl-rz").count(), 0)
+        self.assertEqual(page.locator("#widgets-wrap [data-hl-size]").count(), 0)
+        for width, handles in ((1499, 1), (1500, 0), (1181, 1), (1180, 0)):
+            page.set_viewport_size({"width": width, "height": 900})
+            page.wait_for_function("n => document.querySelectorAll('#widgets-wrap .hl-rz').length === n", arg=handles, timeout=5000)
+
+    def test_a_saved_clock_width_applies_up_to_1499_px_and_not_in_the_row_shared_with_the_numbers(self):
+        page = self.open(1440)
+        self.edit(page)
+        self.pull(page, ".information-widget-datetime > .hl-rz-e", 100, 0)
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        want = self.saved_sizes()["top:datetime"]["w"]
+        css = self.saved_css()
+        self.assertIn("@media (min-width: 1181px) and (max-width: 1499px)", css)
+        for width, applies in ((1440, True), (1499, True), (1500, False), (1600, False)):
+            fresh = self.open(width)
+            fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
+            fresh.add_style_tag(content=css)
+            got = self.rect(fresh, ".information-widget-datetime")["w"]
+            if applies:
+                self.assertEqual(got, want, "at %d px" % width)
+            else:
+                self.assertNotEqual(got, want, "at %d px the clock keeps its automatic width" % width)
+
+    def test_the_navidrome_edge_handle_gets_the_pointer_over_the_player_frame_that_is_cut_off_at_the_card(self):
+        page = self.open(1400)
+        page.evaluate("""() => { const c = document.getElementById('navidrome-card').querySelector('.service-card'), d = document.createElement('div');
+            d.innerHTML = '<iframe src="/index.html#x" style="height:200px;width:100%"></iframe>'; c.appendChild(d); }""")
+        self.edit(page)
+        box = page.evaluate("""() => { const card = document.getElementById('navidrome-card'), f = card.querySelector('iframe'), w = f.parentElement, h = card.querySelector('.hl-rz-e').getBoundingClientRect(),
+            top = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
+            return { frameRight: f.getBoundingClientRect().right, wrapperRight: w.getBoundingClientRect().right, cardRight: card.getBoundingClientRect().right, clip: getComputedStyle(w).overflow, handle: top === card.querySelector('.hl-rz-e') }; }""")
+        self.assertEqual(box["clip"], "hidden", "the player frame is wider than its card on purpose and is cut off by its wrapper")
+        self.assertLessEqual(box["wrapperRight"], box["cardRight"])
+        self.assertGreater(box["frameRight"], box["cardRight"], "the frame box is wider than the card, as the stylesheet makes it")
+        self.assertTrue(box["handle"], "the edge handle, not the frame, gets the pointer at the card edge")
+
     def test_pulling_the_card_back_inside_the_group_gives_the_group_its_old_width_back(self):
         page = self.open()
         self.edit(page)

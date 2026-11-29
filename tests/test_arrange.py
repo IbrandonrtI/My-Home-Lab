@@ -289,7 +289,7 @@ class Sizes(unittest.TestCase):
             if line.endswith("*/") and "|" in line:
                 self.assertTrue(line.startswith("@media (min-width: 701px)") or line.startswith("@media (min-width: 1181px)"), line)
             if "datetime" in line:
-                self.assertTrue(line.startswith("@media (min-width: 1181px)"), "the clock and the weather only change size where they sit in the top row")
+                self.assertTrue(line.startswith("@media (min-width: 1181px) and (max-width: 1499px)"), "the clock and the weather only change size where they have their own row")
         self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; min-height: 120px !important; }", css)
         self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: 600px !important;', css)
         self.assertIn('[class*="information-widget-datetime"]:not([data-hl-reset]) { width: 180px !important;', css)

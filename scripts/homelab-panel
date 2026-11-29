@@ -1528,18 +1528,19 @@ SIZE_STEP = 20
 SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}
 SIZE_MARK = re.compile(r"/\* ((?:card|group|top):[^|*]+)\|(\d*)\|(\d*) \*/")
 SIZE_LIVE = ":not([data-hl-reset])"  # the dashboard sets this while a size is being reset in Edit mode, so the page can show the unsized look before Save
+TOP_RANGE = "(min-width: 1181px) and (max-width: 1499px)"  # must match topCells() in the page script
 TOP_WIDGETS = {"datetime": '[class*="information-widget-datetime"]', "weather": '[class*="information-widget-openmeteo"]'}
 
 
 def size_rule(key, w, h):
-    """One line of the sizes block for a card, a group or a widget of the top bar. Only a window wider than a phone gets it, because a phone stacks everything."""
+    """One line of the sizes block for a card, a group or a widget of the top bar. Only a window wider than a phone gets it, because a phone stacks everything. The clock and the weather only get it between 1181 and 1499 px, where they sit in their own row; from 1500 px they share one row with the numbers of the bar."""
     kind, _, name = key.partition(":")
     if kind == "card":
         sel, kids, floor = "html body #inner_wrapper #%s%s" % (name, SIZE_LIVE), "html body #inner_wrapper #%s%s > div:first-child" % (name, SIZE_LIVE), 701
     elif kind == "group":
         sel, kids, floor = 'html body #inner_wrapper [data-hl-group="%s"]%s' % (name, SIZE_LIVE), "", 701
     else:
-        sel, kids, floor = "html body #inner_wrapper %s%s" % (TOP_WIDGETS[name], SIZE_LIVE), "", 1181
+        sel, kids, floor = "html body #inner_wrapper %s%s" % (TOP_WIDGETS[name], SIZE_LIVE), "", TOP_RANGE
     decl = ""
     if w:
         decl += "width: %dpx !important; max-width: 100%% !important; " % w
@@ -1549,7 +1550,7 @@ def size_rule(key, w, h):
             decl += "flex: 0 0 auto !important; "
     if h:
         decl += "min-height: %dpx !important; " % h
-    rule = "@media (min-width: %dpx) { %s { %s}" % (floor, sel, decl)
+    rule = "@media %s { %s { %s}" % (floor if kind == "top" else "(min-width: %dpx)" % floor, sel, decl)
     if kids and h:
         rule += " %s { box-sizing: border-box !important; min-height: %dpx !important; }" % (kids, h)
     return "%s } /* %s|%s|%s */" % (rule, key, w or "", h or "")
