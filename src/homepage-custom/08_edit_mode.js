@@ -184,6 +184,7 @@
     parts.save.disabled = !dirty || busy;
     parts.cancel.disabled = busy;
     parts.cancel.textContent = discard ? "Discard changes?" : "Cancel";
+    linkDraw();
   }
   function refresh() {
     dirty = mode && (JSON.stringify(read()) !== start || Object.keys(sized).length > 0);
@@ -214,6 +215,7 @@
     parts.save.addEventListener("click", save);
     parts.cancel.addEventListener("click", cancel);
     [parts.msg, parts.save, parts.cancel].forEach(function (n) { bar.appendChild(n); });
+    linkBar();
     place();
     copyVars(bar);
   }
@@ -233,7 +235,7 @@
       start = JSON.stringify(read());
       dirty = false;
       decorate();
-      say(typeof note === "string" && note ? note : HINT);
+      say(typeof note === "string" && note ? note : hintNow());
       draw();
     }).catch(function (err) {
       busy = false;
@@ -288,6 +290,7 @@
       var cur = sized[t.key];
       if (cur && cur.w && !t.el.style.getPropertyValue("width")) showSize(t.el, cur.w, 0);
     });
+    linkDecorate();
   }
   // The clock and the weather of the top bar, in a window from 1181 to 1479 px wide, where they sit in their own row. From 1480 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
   function topCells() {
@@ -658,6 +661,7 @@
   }
 
 @@include edit_cards.js@@
+@@include edit_links.js@@
   function init() {
     buildBar();
     draw();
@@ -669,7 +673,7 @@
     document.addEventListener("keydown", onKey);
     document.addEventListener("dblclick", function (e) { var z = mode && e.target.closest && e.target.closest(".hl-rz"); if (z && !busy) resetSize(z); });
     document.addEventListener("click", function (e) {
-      if (mode && e.target.closest && e.target.closest("li.service") && !e.target.closest(".hl-cedit")) { e.preventDefault(); e.stopPropagation(); }
+      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("dragstart", function (e) { if (mode) e.preventDefault(); }, true);
     window.addEventListener("beforeunload", function (e) { if (mode && dirty && !leaving) { e.preventDefault(); e.returnValue = ""; } });

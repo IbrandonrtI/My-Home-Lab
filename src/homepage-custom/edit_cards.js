@@ -141,14 +141,16 @@
     });
   }
 
-  // Writes one card change, then reloads the page and opens Edit mode again. A refusal of the panel is shown inside the window.
-  function applyCard(card, done, err, buttons) {
+  // Writes one change of a card or a link, then reloads the page and opens Edit mode again. A refusal of the panel is shown inside the window.
+  function applyCard(card, done, err, buttons) { return applyChange({ card: card }, "card", done, err, buttons); }
+  function applyLink(link, done, err, buttons) { return applyChange({ link: link }, "link", done, err, buttons); }
+  function applyChange(data, op, done, err, buttons) {
     busy = true;
     err.textContent = "";
     buttons.forEach(function (b) { if (b) b.disabled = true; });
     say("Saving...");
     draw();
-    return call("card", { card: card }).then(function () {
+    return call(op, data).then(function () {
       try { window.sessionStorage.setItem(AGAIN, done); } catch (e) {  }
       leaving = true;
       if (dlg) dlg.close();
@@ -159,7 +161,7 @@
       busy = false;
       buttons.forEach(function (b) { if (b) b.disabled = false; });
       err.textContent = e.message;
-      say(HINT);
+      say(hintNow());
       draw();
     });
   }

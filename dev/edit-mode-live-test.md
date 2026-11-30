@@ -116,6 +116,19 @@ Take a backup of `services.yaml`, `settings.yaml` and `custom.css` first. Press 
 - **53.** Undo and survival. Press Undo in the Customize panel once after each change: only the last change goes back. Remove a card that HomeLab fills in, run `sudo homelab-setup refresh` twice, and check that it is still gone. Put it back from HomeLab's list.
 - **54.** Window. It opens centred, takes the colours of the page, closes with Escape and with a click on the dark area, keeps the Tab key inside, and Enter in a text box saves. It fits a window 700 px wide.
 
+**I. Links** (added with Stage 3b-1)
+
+Take a backup of `bookmarks.yaml`, `settings.yaml` and `custom.css` first. Press Edit on the Links tab at 1440 px wide. Link changes are written at once, so put everything back at the end (Undo in the Customize panel, one step per change) and compare with the backup.
+
+- **55.** Controls. Every link has a pencil inside its right end and the link text stops before it. Every group of links has Add link and Edit group at its top right, and the bar has Add group. Check with `document.elementFromPoint` at the middle of every one that it returns that element itself, and that none is cut off by the group or the edge of the window. Say what it looks like next to the Edit Links group and the Terminal group, which get nothing. Clicking a link does not open it.
+- **56.** Change a link. Change the name, address, icon (use Choose), short label and description of one link and press Save. The page reloads and opens Edit mode again with a message. Only that link changed in `bookmarks.yaml` (`diff` against the backup); lines the window does not show are kept. Try an empty name, an empty address, a name that another link has, and a short label of seven letters: the window stays open and says why, and nothing is written.
+- **57.** Remove a link. *Keep it* changes nothing. *Remove it* removes it. Remove the last link of a group: the question says the group goes too, and the group is gone from `bookmarks.yaml` and from the `layout` of `settings.yaml`.
+- **58.** Add a link to a group, with and without a short label (it is made from the name when empty), then add a link with a name that is already used: refused with a reason.
+- **59.** Edit group. Rename a group: its links stay, the page shows the new name, and `settings.yaml` has the new name in its `layout`. Try a name that another group has: refused. Remove a group: the question says how many links go with it; *Keep it* changes nothing.
+- **60.** Add group. Make a group with a first link. It shows on the Links tab after the reload. Try a used group name and an empty one: refused.
+- **61.** Window sizes. At 1200, 1024 and 800 px wide, the pencil, Add link and Edit group of every group do not overlap each other, the group name or a neighbouring group, and the line of the hint in the bar names links on the Links tab.
+- **62.** Undo and survival. Press Undo in the Customize panel once after each change: only the last change goes back. After a rename, remove and add, run `sudo homelab-setup refresh` twice and check that the links are as left. The link windows fit a window 700 px wide, and Escape and a click outside close them.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:

@@ -1,0 +1,197 @@
+  // Links in Edit mode (the bookmarks of the Links tab). A pencil on every link changes or removes it, every group has Add link and Edit group, and the bar has Add group. Like card changes, each one is written to the control panel at once as a step of its own, and the page reloads and opens Edit mode again.
+  var HINT_LINKS = "The pencil on a link changes or removes it. Add link adds a link to a group, Edit group renames or removes a group, and Add group makes a new one. Changes to links are saved at once.", addGroupBtn = null;
+
+  function bgroups() { return Array.prototype.slice.call(document.querySelectorAll(".bookmark-group")).filter(function (g) { return g.getClientRects().length > 0; }); }
+  function bname(g) {
+    var h = g.querySelector(".bookmark-group-name");
+    return h ? h.textContent.replace(/\s*·\s*\d+$/, "").trim() : "";
+  }
+  function bmarks(g) { return Array.prototype.slice.call(g.querySelectorAll(".bookmark")); }
+  function bmName(li) {
+    var n = li.querySelector(".bookmark-name");
+    return n ? n.textContent.trim() : "";
+  }
+  function linkGroup(name) {
+    var list = (info && info.links) || [];
+    for (var i = 0; i < list.length; i++) if (list[i].group === name) return list[i];
+    return null;
+  }
+  function linkInfo(group, name) {
+    var g = linkGroup(group);
+    if (!g) return null;
+    for (var i = 0; i < g.links.length; i++) if (g.links[i].name === name) return g.links[i];
+    return null;
+  }
+  // The text of the bar: the cards and links have their own.
+  function hintNow() {
+    var cards = groups().some(function (g) { var gi = groupInfo(gname(g)); return !!gi && !gi.locked; });
+    return !cards && bgroups().length ? HINT_LINKS : HINT;
+  }
+
+  // The fields of a link. Used by the windows that change a link, add a link and add a group.
+  function linkForm(box, c) {
+    var f = {
+      nm: textInput("text", c.name, 60, "Name"), ad: textInput("url", c.href, 0, "Address"), ic: iconField(c.icon),
+      ab: textInput("text", c.abbr, 6, "Short label"), ds: textInput("text", c.description, 120, "Description")
+    };
+    f.ad.placeholder = "https://...";
+    kids(box, [field("Name", f.nm), field("Address", f.ad), f.ic.el,
+      field("Short label", f.ab, "Up to 6 letters or digits. Shown when the link has no icon. Leave it empty to use the first letters of the name."),
+      field("Description", f.ds, "Optional.")]);
+    f.values = function () {
+      return { name: f.nm.value.trim(), href: f.ad.value.trim(), icon: f.ic.input.value.trim(), abbr: f.ab.value.trim(), description: f.ds.value.trim() };
+    };
+    return f;
+  }
+  function linkProblem(v) {
+    if (!v.name) return "Type a name for the link.";
+    if (!v.href) return "Type the address of the link.";
+    return "";
+  }
+
+  function editLink(group, name) {
+    if (!mode || busy || unsaved()) return;
+    var c = linkInfo(group, name);
+    if (!c) return;
+    var d = dialog("Edit " + name), f = linkForm(d.box, c), err = el("div", "hl-err");
+    err.setAttribute("role", "alert");
+    var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = button("Remove", "hl-bad");
+    var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
+    ask.hidden = true;
+    save.addEventListener("click", function () {
+      var v = f.values(), bad = linkProblem(v);
+      if (bad) { err.textContent = bad; return; }
+      applyLink({ op: "edit", group: group, old: c.name, name: v.name, href: v.href, icon: v.icon, abbr: v.abbr, description: v.description }, "Link saved. Undo is in the control panel.", err, ctl);
+    });
+    var last = (linkGroup(group) || { links: [] }).links.length === 1;
+    var yes = button("Remove it", "hl-bad", function () {
+      applyLink({ op: "remove", group: group, name: c.name }, "Link removed. Undo is in the control panel.", err, ctl.concat([yes, no]));
+    }), no = button("Keep it", "", function () { ask.hidden = true; actions.hidden = false; save.focus(); });
+    kids(ask, [el("p", "", "Remove " + c.name + "? It is removed from the Links tab. Undo in the control panel restores it." + (last ? " It is the last link in the group, so the group goes too." : "")), kids(el("div", "hl-actions"), [no, yes])]);
+    rm.addEventListener("click", function () { actions.hidden = true; ask.hidden = false; no.focus(); });
+    kids(actions, [rm, el("span", "hl-grow"), cancel, save]);
+    kids(d.box, [err, actions, ask]);
+    enterSaves(d.box, save);
+    f.nm.focus();
+    f.nm.select();
+  }
+
+  function addLink(group) {
+    if (!mode || busy || unsaved() || !linkGroup(group)) return;
+    var d = dialog("Add a link to " + group), f = linkForm(d.box, { name: "", href: "", icon: "", abbr: "", description: "" }), err = el("div", "hl-err");
+    err.setAttribute("role", "alert");
+    var add = button("Add the link", "hl-main"), cancel = button("Cancel", "", function () { d.close(); });
+    add.addEventListener("click", function () {
+      var v = f.values(), bad = linkProblem(v);
+      if (bad) { err.textContent = bad; return; }
+      applyLink({ op: "add", group: group, name: v.name, href: v.href, icon: v.icon, abbr: v.abbr, description: v.description, tab: activeTab() }, "Link added. Undo is in the control panel.", err, [add, cancel]);
+    });
+    kids(d.box, [err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), cancel, add])]);
+    enterSaves(d.box, add);
+    f.nm.focus();
+  }
+
+  // A group of links starts with one link, because the panel keeps no empty groups.
+  function addGroup() {
+    if (!mode || busy || unsaved()) return;
+    var d = dialog("Add a group of links"), gn = textInput("text", "", 40, "Group name"), err = el("div", "hl-err");
+    err.setAttribute("role", "alert");
+    kids(d.box, [field("Group name", gn, "The group starts with the link below.")]);
+    var f = linkForm(d.box, { name: "", href: "", icon: "", abbr: "", description: "" });
+    var add = button("Add the group", "hl-main"), cancel = button("Cancel", "", function () { d.close(); });
+    add.addEventListener("click", function () {
+      var v = f.values(), n = gn.value.trim(), bad = !n ? "Type a name for the group." : linkProblem(v);
+      if (!bad && linkGroup(n)) bad = "There is already a group called '" + n + "'.";
+      if (bad) { err.textContent = bad; return; }
+      applyLink({ op: "add", group: n, name: v.name, href: v.href, icon: v.icon, abbr: v.abbr, description: v.description, tab: activeTab() }, "Group added. Undo is in the control panel.", err, [add, cancel]);
+    });
+    kids(d.box, [err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), cancel, add])]);
+    enterSaves(d.box, add);
+    gn.focus();
+  }
+
+  // Rename a group of links, or remove it with all its links.
+  function editGroup(group) {
+    if (!mode || busy || unsaved()) return;
+    var g = linkGroup(group);
+    if (!g) return;
+    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err");
+    err.setAttribute("role", "alert");
+    kids(d.box, [field("Group name", gn), err]);
+    var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = button("Remove the group", "hl-bad");
+    var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
+    ask.hidden = true;
+    save.addEventListener("click", function () {
+      var n = gn.value.trim();
+      if (!n) { err.textContent = "Type a name for the group."; return; }
+      if (n === group) { d.close(); return; }
+      applyLink({ op: "group-rename", group: group, to: n }, "Group renamed. Undo is in the control panel.", err, ctl);
+    });
+    var count = g.links.length;
+    var yes = button("Remove the group", "hl-bad", function () {
+      applyLink({ op: "group-remove", group: group }, "Group removed. Undo is in the control panel.", err, ctl.concat([yes, no]));
+    }), no = button("Keep it", "", function () { ask.hidden = true; actions.hidden = false; save.focus(); });
+    kids(ask, [el("p", "", "Remove the whole group " + group + " and its " + count + " link" + (count === 1 ? "" : "s") + "? Undo in the control panel brings them back."), kids(el("div", "hl-actions"), [no, yes])]);
+    rm.addEventListener("click", function () { actions.hidden = true; ask.hidden = false; no.focus(); });
+    kids(actions, [rm, el("span", "hl-grow"), cancel, save]);
+    kids(d.box, [actions, ask]);
+    enterSaves(d.box, save);
+    gn.focus();
+    gn.select();
+  }
+
+  // The pencils and buttons are drawn with the other handles.
+  function pill(g, cls, text, fn) {
+    var b = g.querySelector(":scope > ." + cls.split(" ").join("."));
+    if (!b) {
+      b = el("button", cls, text);
+      b.type = "button";
+      b.addEventListener("click", function () { fn(b.getAttribute("data-group")); });
+      g.appendChild(b);
+    }
+    return b;
+  }
+  function linkDecorate() {
+    bgroups().forEach(function (g) {
+      var n = bname(g), known = !!linkGroup(n);
+      ["hl-gadd hl-gadd-solo hl-ladd", "hl-gadd hl-gedit"].forEach(function (cls) {
+        var cur = g.querySelector(":scope > ." + cls.split(" ").join("."));
+        if (!known && cur) cur.remove();
+      });
+      if (!known) return;
+      var a = pill(g, "hl-gadd hl-gadd-solo hl-ladd", "+ Add link", addLink), e = pill(g, "hl-gadd hl-gedit", "Edit group", editGroup);
+      a.setAttribute("data-group", n);
+      a.setAttribute("aria-label", "Add a link to " + n);
+      e.setAttribute("data-group", n);
+      e.setAttribute("aria-label", "Edit the group " + n);
+      bmarks(g).forEach(function (li) {
+        var name = bmName(li), can = !!linkInfo(n, name), pen = li.querySelector(":scope > .hl-bedit");
+        if (can && !pen) {
+          pen = el("button", "hl-cedit hl-bedit");
+          pen.type = "button";
+          pen.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+          pen.addEventListener("click", function () { editLink(pen.getAttribute("data-group"), pen.getAttribute("data-link")); });
+          li.appendChild(pen);
+        }
+        if (!can && pen) pen.remove();
+        if (pen) {
+          pen.setAttribute("data-group", n);
+          pen.setAttribute("data-link", name);
+          pen.title = "Edit " + name;
+          pen.setAttribute("aria-label", "Edit " + name);
+        }
+      });
+    });
+    linkDraw();
+  }
+  // Add group is in the bar, on the tab that has groups of links.
+  function linkBar() {
+    addGroupBtn = el("button", "hl-eb", "Add group");
+    addGroupBtn.type = "button";
+    addGroupBtn.hidden = true;
+    addGroupBtn.addEventListener("click", addGroup);
+    bar.insertBefore(addGroupBtn, parts.save);
+  }
+  function linkDraw() {
+    if (addGroupBtn) addGroupBtn.hidden = !(mode && info && info.links && (bgroups().length || /^links$/i.test(activeTab())));
+  }

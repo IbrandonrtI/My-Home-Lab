@@ -73,6 +73,25 @@ layout:
     icon: mdi-tune
 """
 
+BOOKMARKS = """- Entertainment:
+    - YouTube:
+        - abbr: YT
+          href: https://youtube.com/
+          icon: si-youtube-#ff0000
+          color: red
+
+    - Twitch:
+        - abbr: TW
+          href: https://twitch.tv/
+
+- Productivity:
+    - GitHub:
+        - abbr: GH
+          href: https://github.com/
+"""
+
+LINK_GROUPS = [("Entertainment", [("YouTube", ""), ("Twitch", "Live streams")]), ("Productivity", [("GitHub", "")])]
+
 SHIPPED_LIST = """- Calendar:
 
     - This Month:
@@ -95,17 +114,25 @@ def free_port():
     return port
 
 
-def page_html():
+def bookmarks_html():
+    out = []
+    for name, links in LINK_GROUPS:
+        lis = "".join('<li class="bookmark"><a href="https://%s.test/"><div class="bookmark-icon"></div><div class="bookmark-text"><div class="bookmark-name">%s</div><div class="bookmark-description">%s</div></div></a></li>' % (n.lower(), n, d) for n, d in links)
+        out.append('<div class="bookmark-group"><button><h2 class="bookmark-group-name">%s</h2></button><div><ul class="bookmark-list">%s</ul></div></div>' % (name, lis))
+    return '<div id="bookmarks" style="display:flex;gap:16px;margin:16px">' + "".join(out) + "</div>"
+
+
+def page_html(links=False):
     out = []
     for name, cards in GROUPS:
         lis = "".join('<li id="%s-card" class="service" data-name="%s"><div class="service-card"><a class="service-title-text" href="http://x.test/%s">%s</a></div></li>' % (i, n, i, n) for i, n in cards)
         out.append('<div class="services-group"><button><h2 class="service-group-name">%s</h2></button><div><ul class="services-list">%s</ul></div></div>' % (name.replace("&", "&amp;"), lis))
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="custom.css"><style>'
-            '*{box-sizing:border-box}html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group{flex:1 1 30%;min-width:260px;padding:4px}'
-            '#inner_wrapper #hl-stats{display:flex!important}ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
+            '*{box-sizing:border-box}html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group,.bookmark-group{flex:1 1 30%;min-width:260px;padding:4px}'
+            '#inner_wrapper #hl-stats{display:flex!important}ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}li.bookmark{margin:0 0 8px}li.bookmark>a{display:flex;align-items:center;gap:8px;padding:8px;height:44px}.bookmark-icon{width:28px;height:28px;flex:none}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
             '<div id="widgets-wrap"><div id="hl-stats"><div class="hl-g hl-g-cpu"><div class="hl-gt"><span class="hl-gn">CPU</span><span class="hl-gv">12%</span></div></div><div class="hl-g hl-g-mem"><div class="hl-gt"><span class="hl-gn">Memory</span><span class="hl-gv">3 GiB free</span></div></div></div><div class="information-widget-datetime">Nov 28, 2026</div></div>'
             '<div id="tabs"><ul id="myTab"><li><button id="Home-tab" aria-selected="true">Home</button></li><li><button id="Customize-tab" aria-selected="false">Customize</button></li></ul></div>'
-            '<div id="layout-groups">' + "".join(out) + '</div><div style="height:1500px"></div></div><script src="custom.js"></script></body></html>')
+            '<div id="layout-groups">' + "".join(out) + '</div>' + (bookmarks_html() if links else "") + '<div style="height:1500px"></div></div><script src="custom.js"></script></body></html>')
 
 
 @unittest.skipUnless(sync_playwright, "Python Playwright is not installed")
@@ -117,12 +144,14 @@ class EditMode(unittest.TestCase):
         shutil.copytree(os.path.join(helpers.ROOT, "homepage-config"), hp, ignore=shutil.ignore_patterns("images", "__pycache__"))
         cls.services = os.path.join(hp, "services.yaml")
         cls.settings = os.path.join(hp, "settings.yaml")
+        cls.bookmarks = os.path.join(hp, "bookmarks.yaml")
         cls.web = os.path.join(cls.dir, "web")
         os.makedirs(cls.web)
         for n in ("custom.css", "custom.js"):
             shutil.copy(os.path.join(helpers.ROOT, "homepage-config", n), cls.web)
-        with open(os.path.join(cls.web, "index.html"), "w", encoding="utf-8") as f:
-            f.write(page_html())
+        for name, links in (("index.html", False), ("links.html", True)):
+            with open(os.path.join(cls.web, name), "w", encoding="utf-8") as f:
+                f.write(page_html(links))
         cls.panel_port, cls.web_port = free_port(), free_port()
         with open(os.path.join(cls.dir, "shipped.yaml"), "w", encoding="utf-8") as f:
             f.write(SHIPPED_LIST)
@@ -198,7 +227,7 @@ class EditMode(unittest.TestCase):
         if not hasattr(cls, "css_text"):
             with open(os.path.join(os.path.dirname(cls.services), "custom.css"), encoding="utf-8") as f:
                 cls.css_text = f.read()
-        for path, text in ((cls.services, SERVICES), (cls.settings, SETTINGS), (os.path.join(os.path.dirname(cls.services), "custom.css"), cls.css_text)):
+        for path, text in ((cls.services, SERVICES), (cls.settings, SETTINGS), (cls.bookmarks, BOOKMARKS), (os.path.join(os.path.dirname(cls.services), "custom.css"), cls.css_text)):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
 
@@ -209,12 +238,12 @@ class EditMode(unittest.TestCase):
         type(self).revalidate_delay = 0
         type(self).revalidate_status = 200
 
-    def open(self, width=1200):
+    def open(self, width=1200, name="index.html"):
         ctx = self.browser.new_context(viewport={"width": width, "height": 900})
         self.addCleanup(ctx.close)
         page = ctx.new_page()
         page.on("pageerror", lambda e: self.errors.append(str(e)))
-        page.goto("http://127.0.0.1:%d/index.html" % self.web_port)
+        page.goto("http://127.0.0.1:%d/%s" % (self.web_port, name))
         page.wait_for_selector("#hl-editbtn", state="attached")
         return page
 
@@ -1240,6 +1269,223 @@ class EditMode(unittest.TestCase):
         self.wait_again(page, "Card saved.")
         with open(os.path.join(os.path.dirname(self.services), "custom.css"), encoding="utf-8") as f:
             self.assertIn("tailscale-card", f.read())
+
+
+    # Links of the Links tab: a pencil on every link, Add link and Edit group on every group of links, and Add group in the bar.
+    def lpencil(self, page, name):
+        return page.locator('li.bookmark:has(.bookmark-name:text-is("%s")) > .hl-bedit' % name)
+
+    def file_links(self):
+        with open(self.bookmarks, encoding="utf-8") as f:
+            text = f.read()
+        out, cur = {}, None
+        for line in text.split("\n"):
+            if line.startswith("- "):
+                cur = line[2:].rstrip(":")
+                out[cur] = []
+            elif line.startswith("    - ") and cur:
+                out[cur].append(line[6:].rstrip(":"))
+        return out
+
+    def dlg_button(self, page, name):
+        return page.locator(".hl-dlg").get_by_role("button", name=name, exact=True)
+
+    def test_every_link_has_a_pencil_and_every_group_of_links_has_add_link_and_edit_group_and_none_shows_outside_edit_mode(self):
+        page = self.open(1200, "links.html")
+        self.assertEqual(page.locator(".hl-bedit, .hl-ladd, .hl-gedit").count(), 0)
+        self.assertEqual(page.locator("#hl-editbar button", has_text="Add group").count(), 1)
+        self.assertFalse(page.locator("#hl-editbar").is_visible())
+        self.edit(page)
+        self.assertEqual(page.locator("li.bookmark > .hl-bedit").evaluate_all("els => els.map(e => e.getAttribute('data-link'))"), ["YouTube", "Twitch", "GitHub"])
+        self.assertEqual(page.locator(".bookmark-group > .hl-ladd").count(), 2)
+        self.assertEqual(page.locator(".bookmark-group > .hl-gedit").count(), 2)
+        self.assertTrue(self.btn(page, "Add group").is_visible())
+        # Each one is inside the page, reachable, and the pointer in its middle lands on it and not on the link underneath.
+        for sel in ("li.bookmark > .hl-bedit", ".bookmark-group > .hl-ladd", ".bookmark-group > .hl-gedit"):
+            for i in range(page.locator(sel).count()):
+                page.locator(sel).nth(i).scroll_into_view_if_needed()
+                box = page.locator(sel).nth(i).bounding_box()
+                self.assertGreater(box["x"], 0)
+                self.assertLess(box["x"] + box["width"], 1200, sel)
+                hit = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('button') ? e.closest('button').className : ''; }", [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2])
+                self.assertIn(sel.split(".")[-1], hit, sel)
+        # The pencil sits inside its link and clear of the text.
+        li, pen = page.locator("li.bookmark").first.bounding_box(), page.locator("li.bookmark > .hl-bedit").first.bounding_box()
+        name = page.locator("li.bookmark .bookmark-name").first.bounding_box()
+        self.assertTrue(li["x"] <= pen["x"] and pen["x"] + pen["width"] <= li["x"] + li["width"] and li["y"] <= pen["y"] and pen["y"] + pen["height"] <= li["y"] + li["height"], (li, pen))
+        self.assertLessEqual(name["x"] + name["width"], pen["x"] + 1)
+        self.assertEqual(self.errors, [])
+
+    def test_add_group_is_hidden_when_the_page_has_no_groups_of_links_and_is_not_the_links_tab(self):
+        page = self.open()
+        self.edit(page)
+        self.assertEqual(page.locator("#hl-editbar button", has_text="Add group").count(), 1)
+        self.assertFalse(self.btn(page, "Add group").is_visible())
+        page.evaluate("document.getElementById('Home-tab').textContent = 'Links'")
+        page.wait_for_function("() => { const b = [...document.querySelectorAll('#hl-editbar button')].find(x => x.textContent === 'Add group'); return b && !b.hidden; }")
+        self.assertTrue(self.btn(page, "Add group").is_visible(), "on the Links tab a first group can be made even when it has none")
+
+    def test_a_click_on_a_link_does_not_leave_the_page_in_edit_mode(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        before = page.url
+        page.locator("li.bookmark > a").first.click(position={"x": 8, "y": 8})
+        page.wait_for_timeout(300)
+        self.assertEqual(page.url, before)
+
+    def test_a_link_is_changed_in_all_five_fields_and_the_other_lines_of_it_are_kept(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        self.lpencil(page, "YouTube").click()
+        self.assertEqual(self.dlg_in(page, "Name").input_value(), "YouTube")
+        self.assertEqual(self.dlg_in(page, "Address").input_value(), "https://youtube.com/")
+        self.assertEqual(self.dlg_in(page, "Short label").input_value(), "YT")
+        self.assertEqual(self.dlg_in(page, "Icon").input_value(), "si-youtube-#ff0000")
+        self.dlg_in(page, "Name").fill("Videos")
+        self.dlg_in(page, "Address").fill("https://video.example/")
+        self.dlg_in(page, "Short label").fill("VID")
+        self.dlg_in(page, "Icon").fill("mdi-video")
+        self.dlg_in(page, "Description").fill("Watch")
+        self.dlg_button(page, "Save").click()
+        self.wait_again(page, "Link saved.")
+        self.assertEqual(self.file_links()["Entertainment"], ["Videos", "Twitch"])
+        with open(self.bookmarks, encoding="utf-8") as f:
+            text = f.read()
+        for want in ("abbr: VID", "href: https://video.example/", "icon: mdi-video", "description: Watch", "color: red"):
+            self.assertIn(want, text)
+        self.assertEqual(self.errors, [])
+
+    def test_a_link_without_a_name_or_an_address_or_with_a_used_name_or_a_long_label_is_refused_and_nothing_is_written(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        before = open(self.bookmarks, encoding="utf-8").read()
+        self.lpencil(page, "Twitch").click()
+        self.dlg_in(page, "Name").fill("")
+        self.dlg_button(page, "Save").click()
+        self.assertIn("Type a name", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Name").fill("Twitch")
+        self.dlg_in(page, "Address").fill("")
+        self.dlg_button(page, "Save").click()
+        self.assertIn("Type the address", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Address").fill("https://twitch.tv/")
+        self.dlg_in(page, "Name").fill("GitHub")
+        self.dlg_button(page, "Save").click()
+        page.wait_for_function("() => document.querySelector('.hl-dlg .hl-err').textContent.indexOf('already a link') >= 0")
+        self.dlg_in(page, "Name").fill("Twitch")
+        self.assertEqual(self.dlg_in(page, "Short label").get_attribute("maxlength"), "6")
+        self.assertEqual(self.dlg_in(page, "Description").get_attribute("maxlength"), "120")
+        self.assertEqual(open(self.bookmarks, encoding="utf-8").read(), before)
+        self.assertEqual(page.locator(".hl-dlg button:disabled").count(), 0, "the window works again after a refusal")
+
+    def test_removing_a_link_asks_again_and_the_last_link_of_a_group_takes_the_group_away(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        self.lpencil(page, "Twitch").click()
+        self.dlg_button(page, "Remove").click()
+        self.assertNotIn("last link", page.locator(".hl-confirm").inner_text())
+        self.dlg_button(page, "Keep it").click()
+        self.assertEqual(self.file_links()["Entertainment"], ["YouTube", "Twitch"])
+        self.dlg_button(page, "Remove").click()
+        self.dlg_button(page, "Remove it").click()
+        self.wait_again(page, "Link removed.")
+        self.assertEqual(self.file_links()["Entertainment"], ["YouTube"])
+        self.lpencil(page, "GitHub").click()
+        self.dlg_button(page, "Remove").click()
+        self.assertIn("last link in the group", page.locator(".hl-confirm").inner_text())
+        self.dlg_button(page, "Remove it").click()
+        self.wait_again(page, "Link removed.")
+        self.assertNotIn("Productivity", self.file_links())
+
+    def test_a_link_is_added_to_a_group(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        page.locator('.bookmark-group:has(.bookmark-name:text-is("GitHub")) > .hl-ladd').click()
+        self.assertEqual(page.locator(".hl-dlg h2, .hl-dlg .hl-dlg-t").first.inner_text(), "Add a link to Productivity")
+        self.dlg_button(page, "Add the link").click()
+        self.assertIn("Type a name", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Name").fill("Gmail")
+        self.dlg_button(page, "Add the link").click()
+        self.assertIn("Type the address", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Address").fill("https://mail.example/")
+        self.dlg_in(page, "Description").fill("Mail")
+        self.dlg_button(page, "Add the link").click()
+        self.wait_again(page, "Link added.")
+        self.assertEqual(self.file_links()["Productivity"], ["GitHub", "Gmail"])
+        with open(self.bookmarks, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("abbr: GM", text, "the short label comes from the name when it is left empty")
+        self.assertIn("description: Mail", text)
+
+    def test_a_group_of_links_is_renamed_and_the_rename_of_an_existing_name_is_refused(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        page.locator('.bookmark-group:has(.bookmark-name:text-is("GitHub")) > .hl-gedit').click()
+        self.assertEqual(self.dlg_in(page, "Group name").input_value(), "Productivity")
+        self.dlg_in(page, "Group name").fill("")
+        self.dlg_button(page, "Save").click()
+        self.assertIn("Type a name", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Group name").fill("Entertainment")
+        self.dlg_button(page, "Save").click()
+        page.wait_for_function("() => document.querySelector('.hl-dlg .hl-err').textContent.indexOf('already a group') >= 0")
+        self.dlg_in(page, "Group name").fill("Work")
+        self.dlg_button(page, "Save").click()
+        self.wait_again(page, "Group renamed.")
+        self.assertEqual(list(self.file_links()), ["Entertainment", "Work"])
+        self.assertEqual(self.file_links()["Work"], ["GitHub"])
+
+    def test_a_group_of_links_is_removed_with_its_links_after_asking_and_says_how_many(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        page.locator('.bookmark-group:has(.bookmark-name:text-is("YouTube")) > .hl-gedit').click()
+        self.dlg_button(page, "Remove the group").click()
+        self.assertIn("2 links", page.locator(".hl-confirm").inner_text())
+        self.dlg_button(page, "Keep it").click()
+        self.assertEqual(list(self.file_links()), ["Entertainment", "Productivity"])
+        self.dlg_button(page, "Remove the group").first.click()
+        page.locator(".hl-confirm").get_by_role("button", name="Remove the group", exact=True).click()
+        self.wait_again(page, "Group removed.")
+        self.assertEqual(list(self.file_links()), ["Productivity"])
+
+    def test_a_group_of_links_is_added_with_its_first_link_and_a_used_name_is_refused(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        self.btn(page, "Add group").click()
+        self.dlg_button(page, "Add the group").click()
+        self.assertIn("Type a name for the group", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Group name").fill("Productivity")
+        self.dlg_in(page, "Name").fill("Docs")
+        self.dlg_in(page, "Address").fill("https://docs.example/")
+        self.dlg_button(page, "Add the group").click()
+        self.assertIn("already a group", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Group name").fill("Reading")
+        self.dlg_button(page, "Add the group").click()
+        self.wait_again(page, "Group added.")
+        self.assertEqual(self.file_links()["Reading"], ["Docs"])
+
+    def test_the_link_buttons_ask_for_save_or_cancel_first_when_cards_were_moved(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        self.drag(page, "#tailscale-card > .hl-cgrip", "#immich-card")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        for click in (lambda: self.lpencil(page, "YouTube").click(), lambda: page.locator(".bookmark-group > .hl-ladd").first.click(),
+                      lambda: page.locator(".bookmark-group > .hl-gedit").first.click(), lambda: self.btn(page, "Add group").click()):
+            click()
+            self.assertEqual(page.locator(".hl-dlg").count(), 0)
+            self.assertIn("not saved yet", page.locator("#hl-editbar .hl-edit-msg").inner_text())
+
+    def test_the_bridge_only_passes_link_actions_from_its_list(self):
+        page = self.open(1200, "links.html")
+        self.edit(page)
+        before = open(self.bookmarks, encoding="utf-8").read()
+        for link in ({"op": "move", "group": "Entertainment", "name": "YouTube", "to": "Productivity"}, {"op": "save", "version": "x", "groups": []}):
+            got = page.evaluate("""l => new Promise(resolve => {
+                const f = document.getElementById('hl-edit-bridge');
+                const o = new URL(f.src).origin;
+                window.addEventListener('message', e => { if (e.data && e.data.type === 'edit-reply') resolve(e.data); });
+                f.contentWindow.postMessage({ hle: 1, id: 902, op: 'link', link: l }, o);
+            })""", link)
+            self.assertFalse(got["ok"])
+        self.assertEqual(open(self.bookmarks, encoding="utf-8").read(), before)
 
 
 if __name__ == "__main__":
