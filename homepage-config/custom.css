@@ -1632,13 +1632,14 @@ html.hl-editing .services-group[data-hl-move="1"] { outline: 1.5px dashed rgba(v
 .hl-grip:hover, .hl-grip:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
 .hl-cgrip { top: -10px; left: 50%; transform: translateX(-50%); }
 .hl-ggrip { top: -12px; right: 14px; height: 6px; padding: 3px 8px; }
+/* The pencil and Add card are above the resize handles (z-index 7), so a card that touches the one above does not cover them. The pencil sits right of the middle, where the visible line of the resize handle above is not. */
 /* Card editing: a pencil beside the handle of a card, an Add card button beside the handle of a group, and the windows they open. */
 .hl-cedit, .hl-gadd {
-  position: absolute; z-index: 6; box-sizing: border-box; cursor: pointer; color: #eef2f9; background: rgba(13, 18, 30, 0.88);
+  position: absolute; z-index: 8; box-sizing: border-box; cursor: pointer; color: #eef2f9; background: rgba(13, 18, 30, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.28); font: 600 12px/1 system-ui, sans-serif;
 }
 .hl-cedit { top: -10px; left: calc(50% + 28px); width: 28px; height: 24px; padding: 0; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
-.hl-gadd { top: -14px; right: 62px; height: 24px; padding: 0 10px; border-radius: 9px; white-space: nowrap; }
+.hl-gadd { top: -22px; right: 62px; height: 22px; padding: 0 10px; border-radius: 9px; white-space: nowrap; }
 .hl-gadd.hl-gadd-solo { right: 14px; }
 .hl-cedit:hover, .hl-cedit:focus-visible, .hl-gadd:hover, .hl-gadd:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
 html.hl-editing li.service[data-hl-move="1"] > .hl-cedit { cursor: pointer; }

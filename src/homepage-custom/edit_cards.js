@@ -10,6 +10,8 @@
       if (v && v.trim()) n.style.setProperty(k, v.trim());
     });
   }
+  // The Downloaders row is a closed dropdown and its two apps are hidden inside it, so there is nothing to press. They stay on the Cards screen of the panel.
+  var NOPENCIL = /^(downloaders|metube|downtify)-card$/;
   function cardInfo(group, name) {
     var g = groupInfo(group);
     if (!g) return null;
@@ -120,7 +122,10 @@
         if (prev && prev.focus && document.body.contains(prev)) prev.focus();
       }
     };
-    back.addEventListener("mousedown", function (e) { if (e.target === back && !busy) d.close(); });
+    // The window closes on a click on the dark area, but not when a press inside it ended there (selecting text in a box). It closes on the click so focus can return to the pencil.
+    var down = false;
+    back.addEventListener("mousedown", function (e) { down = e.target === back; });
+    back.addEventListener("click", function (e) { if (down && e.target === back && !busy) d.close(); down = false; });
     document.addEventListener("keydown", onKeys, true);
     dlg = d;
     return d;
@@ -322,6 +327,7 @@
 
   // The pencil and the Add card button are drawn with the other handles. They go away when Edit mode ends, together with the page reload.
   function cardButtons(c, group, name, can) {
+    can = can && !NOPENCIL.test(c.id);
     var pen = c.querySelector(":scope > .hl-cedit");
     if (can && !pen) {
       pen = el("button", "hl-cedit");

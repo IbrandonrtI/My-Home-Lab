@@ -972,6 +972,41 @@ class EditMode(unittest.TestCase):
         with open(self.services, encoding="utf-8") as f:
             self.assertIn("description: Photos", f.read())
 
+    def test_every_pencil_and_add_card_button_gets_the_pointer_in_its_middle_and_none_is_under_a_resize_handle_of_another_card(self):
+        for width in (1200, 1024):
+            page = self.open(width)
+            # On the real dashboard the cards of a column touch each other (the live test found the pencil under the resize handle of the card above), the stand-in page has 8 px.
+            page.add_style_tag(content=".services-group li.service { margin-bottom: 0 !important; }")
+            self.edit(page)
+            bad = page.evaluate("""() => {
+                const out = [];
+                document.querySelectorAll('.hl-cedit, .hl-gadd').forEach(n => {
+                    const r = n.getBoundingClientRect();
+                    if (!r.width || !r.height) { out.push(['empty', n.className]); return; }
+                    const t = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+                    if (!t || !(t === n || n.contains(t))) out.push([n.className, t && t.className]);
+                });
+                return out;
+            }""")
+            self.assertEqual(bad, [], "at %d px" % width)
+            page.close()
+
+    def test_the_downloaders_row_and_its_two_apps_have_no_pencil_because_they_are_hidden_or_folded(self):
+        with open(self.services, encoding="utf-8") as f:
+            text = f.read()
+        extra = "\n    - Downloaders:\n        id: downloaders-card\n        href: http://192.168.1.5:5\n    - Metube:\n        id: metube-card\n        href: http://192.168.1.5:6\n"
+        text = text.replace("- Files & Photos:\n", "- Files & Photos:" + extra, 1)
+        with open(self.services, "w", encoding="utf-8") as f:
+            f.write(text)
+        page = self.open()
+        page.evaluate("""() => {
+            const ul = document.querySelector('.services-group:nth-child(2) ul');
+            ul.insertAdjacentHTML('afterbegin', '<li id="downloaders-card" class="service" data-name="Downloaders"><div class="service-card"><a href="#">Downloaders</a></div></li><li id="metube-card" class="service" data-name="Metube"><div class="service-card"><a href="#">Metube</a></div></li>');
+        }""")
+        self.edit(page)
+        self.assertEqual(page.locator("#downloaders-card > .hl-cedit, #metube-card > .hl-cedit").count(), 0)
+        self.assertEqual(self.pencil(page, "Immich").count(), 1, "the other cards of the group have one")
+
     def test_the_pencil_does_not_start_a_drag_and_a_click_on_it_opens_the_window(self):
         page = self.open()
         self.edit(page)
@@ -1165,6 +1200,14 @@ class EditMode(unittest.TestCase):
         page.mouse.click(5, 5)
         self.assertEqual(page.locator(".hl-dlg").count(), 0)
         self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-editing')"))
+        self.assertTrue(page.evaluate("document.activeElement === document.querySelector('li.service[data-name=\"Immich\"] > .hl-cedit')"), "focus goes back to the pencil that opened the window")
+        self.pencil(page, "Immich").click()
+        box = page.locator(".hl-dlg input[aria-label=\"Name\"]").bounding_box()
+        page.mouse.move(box["x"] + 20, box["y"] + 10)
+        page.mouse.down()
+        page.mouse.move(5, 5, steps=6)
+        page.mouse.up()
+        self.assertEqual(page.locator(".hl-dlg").count(), 1, "selecting text and letting go outside the window does not close it")
 
     def test_the_bridge_only_passes_card_actions_from_its_list_and_only_the_fields_of_the_dialogs(self):
         page = self.open()
