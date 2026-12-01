@@ -1028,7 +1028,7 @@ class EditMode(unittest.TestCase):
             self.assertEqual(bad, [], "at %d px" % width)
             page.close()
 
-    def test_the_downloaders_row_and_its_two_apps_have_no_pencil_because_they_are_hidden_or_folded(self):
+    def test_the_downloaders_row_has_no_pencil_but_its_app_cards_do(self):
         with open(self.services, encoding="utf-8") as f:
             text = f.read()
         extra = "\n    - Downloaders:\n        id: downloaders-card\n        href: http://192.168.1.5:5\n    - Metube:\n        id: metube-card\n        href: http://192.168.1.5:6\n"
@@ -1041,7 +1041,8 @@ class EditMode(unittest.TestCase):
             ul.insertAdjacentHTML('afterbegin', '<li id="downloaders-card" class="service" data-name="Downloaders"><div class="service-card"><a href="#">Downloaders</a></div></li><li id="metube-card" class="service" data-name="Metube"><div class="service-card"><a href="#">Metube</a></div></li>');
         }""")
         self.edit(page)
-        self.assertEqual(page.locator("#downloaders-card > .hl-cedit, #metube-card > .hl-cedit").count(), 0)
+        self.assertEqual(page.locator("#downloaders-card > .hl-cedit").count(), 0, "the row is a dropdown, not a card")
+        self.assertEqual(page.locator("#metube-card > .hl-cedit").count(), 1, "the apps have one")
         self.assertEqual(self.pencil(page, "Immich").count(), 1, "the other cards of the group have one")
 
     def test_the_pencil_does_not_start_a_drag_and_a_click_on_it_opens_the_window(self):
@@ -2140,6 +2141,30 @@ class EditMode(unittest.TestCase):
         self.save_and_wait(page)
         self.assertNotIn("paintAll", self.look_data())
 
+    def test_turning_on_one_color_offers_to_clear_single_colors_and_cancel_keeps_them(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Card Colors")
+        row = self.paint_list(page, "Service Cards").locator(".hl-prow:not(.hl-bulk)").first
+        row.locator("input[type=color]").fill("#ff8800")
+        page.wait_for_timeout(500)
+        pick = page.locator("#hl-look input[aria-label='One color for everything']")
+        pick.fill("#00ff88")
+        page.locator(".hl-dlg-back").get_by_role("button", name="Cancel").click()
+        self.assertEqual(self.paint_list(page, "Service Cards").locator(".hl-prow:not(.hl-bulk)").first.locator(".hl-badge").inner_text(), "Custom")
+        pick.fill("#00ff77")
+        page.wait_for_timeout(400)
+        self.assertEqual(page.locator(".hl-dlg-back").count(), 0, "the question is asked once")
+        page.locator("#hl-look button", has_text="Turn Off").click()
+        pick.fill("#00ff88")
+        page.locator(".hl-dlg-back").get_by_role("button", name="Clear Single Colors").click()
+        page.wait_for_function("() => [...document.querySelectorAll('#hl-look .hl-paint')].length > 0", timeout=5000)
+        self.assertEqual(self.paint_list(page, "Service Cards").locator(".hl-prow:not(.hl-bulk)").first.locator(".hl-badge").inner_text(), "All Color")
+        self.save_and_wait(page)
+        got = self.look_data()
+        self.assertEqual(got["paintAll"], "#00ff88")
+        self.assertNotIn("cards", got)
+
     def test_a_single_card_color_can_be_set_reset_and_saved_and_the_style_changes(self):
         page = self.open()
         self.look_open(page)
@@ -2209,6 +2234,86 @@ class EditMode(unittest.TestCase):
         page.wait_for_timeout(500)
         self.save_and_wait(page)
         self.assertEqual(list(self.look_data()["labels"].values()), [{"icon": "#00aa00"}])
+
+    # Small fixes of delivery 28
+    def downloads_page(self):
+        with open(self.services, "a", encoding="utf-8") as f:
+            f.write("\n- Downloads:\n\n    - Downloaders:\n        id: downloaders-card\n        href: http://192.168.1.5:9\n    - Metube:\n        id: metube-card\n        href: http://192.168.1.5:10\n    - Downtify:\n        id: downtify-card\n        href: http://192.168.1.5:11\n")
+        with open(self.settings, "a", encoding="utf-8") as f:
+            f.write("\n")
+        text = open(self.settings, encoding="utf-8").read().replace("  Customize:\n    tab: Customize", "  Downloads:\n    tab: Home\n    icon: mdi-download\n  Customize:\n    tab: Customize", 1)
+        with open(self.settings, "w", encoding="utf-8") as f:
+            f.write(text)
+        GROUPS.append(("Downloads", [("downloaders", "Downloaders"), ("metube", "Metube"), ("downtify", "Downtify")]))
+        try:
+            html = page_html()
+        finally:
+            GROUPS.pop()
+        path = os.path.join(self.web, "downloads.html")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(html)
+        self.addCleanup(os.remove, path)
+        return self.open(name="downloads.html")
+
+    def test_metube_and_downtify_have_a_pencil_once_the_downloaders_row_is_opened_in_edit_mode(self):
+        page = self.downloads_page()
+        self.edit(page)
+        page.wait_for_selector("#hl-downloaders", timeout=10000)
+        self.assertFalse(page.locator("#metube-card").is_visible(), "the apps are hidden while the row is closed")
+        page.locator("#hl-downloaders").click()
+        page.wait_for_function("() => !document.getElementById('metube-card').classList.contains('hl-dl-shut')", timeout=5000)
+        self.assertEqual(self.pencil(page, "Metube").count(), 1)
+        self.assertEqual(self.pencil(page, "Downtify").count(), 1)
+        self.assertEqual(page.locator('#downloaders-card > .hl-cedit').count(), 0, "the row itself has no pencil")
+        self.pencil(page, "Metube").click()
+        self.assertEqual(self.dlg_in(page, "Name").input_value(), "Metube")
+
+    def test_clicking_the_name_of_a_group_folds_and_opens_it_and_the_arrow_still_works(self):
+        page = self.open()
+        group = page.locator(".services-group", has_text="Network & DNS")
+        self.assertFalse(group.evaluate("e => e.classList.contains('hl-folded')"))
+        group.locator(".service-group-name").click()
+        page.wait_for_function("() => document.querySelector('.services-group').classList.contains('hl-folded')", timeout=5000)
+        group.locator(".service-group-name").click()
+        page.wait_for_function("() => !document.querySelector('.services-group').classList.contains('hl-folded')", timeout=5000)
+        group.locator(".hl-gfold").click()
+        page.wait_for_function("() => document.querySelector('.services-group').classList.contains('hl-folded')", timeout=5000)
+        self.assertEqual(group.locator(".service-group-name").evaluate("e => getComputedStyle(e).cursor"), "pointer")
+
+    def test_clicking_the_name_of_a_group_of_links_folds_it_in_edit_mode_too(self):
+        page = self.open(name="links.html")
+        self.edit(page)
+        group = page.locator(".bookmark-group", has_text="Entertainment")
+        group.locator(".bookmark-group-name").click()
+        page.wait_for_function("() => document.querySelector('.bookmark-group').classList.contains('hl-folded')", timeout=5000)
+        self.assertEqual(self.btn(page, "Save").is_enabled(), False, "folding is not a change")
+
+    def test_the_edit_and_look_buttons_have_a_gap_and_the_bar_text_is_short(self):
+        page = self.open()
+        self.edit(page)
+        a, b = page.locator("#hl-editbtn > button").nth(0).bounding_box(), page.locator("#hl-editbtn > .hl-lookbtn").bounding_box()
+        self.assertGreaterEqual(b["x"] - (a["x"] + a["width"]), 8)
+        self.assertLessEqual(len(page.locator("#hl-editbar .hl-edit-msg").inner_text().split()), 14)
+        links = self.open(name="links.html")
+        self.edit(links)
+        self.assertLessEqual(len(links.locator("#hl-editbar .hl-edit-msg").inner_text().split()), 14)
+
+    def test_the_pop_up_of_a_graph_lies_over_the_groups_below_it(self):
+        page = self.open()
+        page.evaluate("""() => { const li = document.createElement('li'); li.id = 'stat-x'; li.className = 'service'; li.textContent = 'tile'; document.querySelector('.services-list').appendChild(li); }""")
+        page.wait_for_selector("#hl-docker", state="attached", timeout=10000)
+        page.wait_for_timeout(1500)
+        page.evaluate("""() => {
+            const box = document.getElementById('hl-docker'); box.style.cssText = 'height:60px;width:200px;background:#345';
+            const tip = document.createElement('div'); tip.id = 'tipx'; tip.className = 'hl-dk-tip'; tip.style.cssText = 'position:absolute;top:40px;left:10px;height:200px;width:150px;background:#a33;pointer-events:auto !important;opacity:1 !important;display:block !important';
+            box.appendChild(tip);
+        }""")
+        r = page.evaluate("() => { const r = document.getElementById('hl-docker').getBoundingClientRect(); return [r.left, r.top, window.innerHeight]; }")
+        self.assertLess(r[1] + 200, r[2], "the graph is on the screen")
+        page.mouse.move(r[0] + 5, r[1] + 5)
+        self.assertEqual(page.locator("#hl-docker").evaluate("e => getComputedStyle(e).zIndex"), "40")
+        top = page.evaluate("() => { const r = document.getElementById('tipx').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 150).id; }")
+        self.assertEqual(top, "tipx", "nothing below the graph is drawn over the pop-up")
 
     def test_cancel_after_moving_links_asks_once_and_writes_nothing(self):
         page = self.open(1200, "links.html")

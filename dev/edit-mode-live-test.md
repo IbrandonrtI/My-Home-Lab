@@ -184,6 +184,16 @@ Take a backup of `settings.yaml`, `custom.css` and the `images` folder first. Pr
 - **96.** Labels and style. Set a text color and an icon color for one label and the icon style *Circle Badge*, and a Color Style of *Solid*. Reset the text color of that label only. Save: the page shows the styles after the reload and Look shows the saved values with Save off.
 - **97.** Together and survival. Move a picture slider, a card color and a card in the layout, then press Save once: all three are kept, and one Undo takes back the last panel change only. After a Save, run `sudo homelab-setup refresh` twice: the picture, the sliders and the colors are as saved.
 
+**N. Fixes of delivery 28**
+
+Take a backup of `settings.yaml` and `custom.css` first. Everything here ends with Cancel or Undo, and the files must equal the backup at the end.
+
+- **98.** One color asks first. In Look, Card Colors, give one card a color of its own, then choose a color for *One color for everything*. A question *Clear Single Colors?* appears once. Cancel keeps the single colors, and choosing another color does not ask again. After *Turn Off*, choosing a color asks again. *Clear Single Colors* gives every row *All Color*, and Save writes only `paintAll`.
+- **99.** The bar. The text left of Save and Cancel is one short line on Home, Stats and Links (no more than 14 words) and does not cover the cards. *Editing* and *Look* have a visible gap of about 10 px between them.
+- **100.** Group names. On the normal dashboard, press the name of a group on Home (for example *Files & Photos*) and on Links (for example *Entertainment*): it folds and opens like the small arrow, with a pointer cursor over the name. The same while editing. Folding is not a change (Save stays off). Check the *Customize*, *Terminal* and Stats groups too.
+- **101.** Metube and Downtify. While editing, press the *Downloaders* row: it opens (it did nothing before). Metube and Downtify now have a pencil, Downloaders does not. Open the pencil of Metube: the window shows its name, icon and text, and Cancel closes it.
+- **102.** Graph pop-ups. On Stats, point at the Docker CPU graph and the Docker memory graph near their right and lower parts: the pop-up lies over the *Updates* tile and the groups below, not under them. Check Temperature and Jellyfin plays per day as well.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:

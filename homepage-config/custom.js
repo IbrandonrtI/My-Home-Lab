@@ -307,6 +307,19 @@
       g.classList.toggle("hl-folded", isFolded(name));
       if (g.getAttribute("data-hl-group") !== name) g.setAttribute("data-hl-group", name);
       groupHeight(g, g.querySelector("#navidrome-card") ? "Player" : name);
+      var head = h.closest("button");
+      if (head && !head.hasAttribute("data-hl-fold")) {
+        // The name is a closed button on this dashboard. Pressing it folds or opens the group like the arrow does, and the page's own handler is kept out of it.
+        head.setAttribute("data-hl-fold", "1");
+        head.disabled = false;
+        head.addEventListener("click", function (e) {
+          e.stopPropagation();
+          e.preventDefault();
+          if (e.target.closest && e.target.closest(".hl-ggrip, .hl-gedit")) return;
+          var arrow = g.querySelector(":scope > .hl-gfold");
+          if (arrow) arrow.click();
+        }, true);
+      }
       if (g.querySelector(":scope > .hl-gfold")) return;
       var b = document.createElement("button");
       b.type = "button";
@@ -2120,7 +2133,7 @@
 (function () {
   if (window.parent !== window) return;
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
-  var HINT = "Drag a card or a group to move it, and drag a corner or an edge to resize it. With the keyboard, use the arrow keys on a handle. The pencil on a card changes or removes it, and Add card adds one. Moves and sizes are saved with Save. Card changes are saved at once.";
+  var HINT = "Drag to move or resize. Moves and sizes are kept with Save.";
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0] };
   // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
   var NOSIZE = { "downloaders-card": 1 };
@@ -2804,8 +2817,8 @@
       if (v && v.trim()) n.style.setProperty(k, v.trim());
     });
   }
-  // The Downloaders row is a closed dropdown and its two apps are hidden inside it, so there is nothing to press. They stay on the Cards screen of the panel.
-  var NOPENCIL = /^(downloaders|metube|downtify)-card$/;
+  // The Downloaders row is a dropdown, not a card, so it has no pencil. Its two apps have one while the row is open.
+  var NOPENCIL = /^downloaders-card$/;
   function cardInfo(group, name) {
     var g = groupInfo(group);
     if (!g) return null;
@@ -3167,7 +3180,7 @@
     }, 250);
   }
   // Links in Edit mode (the bookmarks of the Links tab). A pencil on every link changes or removes it, every group has Add link and Edit group, and the bar has Add group. Like card changes, each one is written to the control panel at once as a step of its own, and the page reloads and opens Edit mode again.
-  var HINT_LINKS = "Drag a link to move it, or drag the handle of a group to move the group. Moves are saved with Save. The pencil on a link changes or removes it, Add link adds one, Edit group renames or removes a group, and Add group makes a new one. Those changes are saved at once.", addGroupBtn = null, startLinks = "";
+  var HINT_LINKS = "Drag to move. Moves are kept with Save.", addGroupBtn = null, startLinks = "";
 
   function bgroups() { return Array.prototype.slice.call(document.querySelectorAll(".bookmark-group")).filter(function (g) { return g.getClientRects().length > 0; }); }
   function bname(g) {
@@ -3871,9 +3884,25 @@
       }))]);
     return d;
   }
+  // A color chosen for a single item wins over One Color for Everything, so the drawer offers to clear them once.
+  var lkAskedSingles = false;
+  function lkClearSingles() {
+    var v = lk.values, n = Object.keys(v.cards).length + Object.keys(v.links).length + Object.keys(v.labels).length, c = {}, l = {}, k = {};
+    if (!n) return;
+    lkAskedSingles = true;
+    Object.keys(v.cards).forEach(function (x) { c[x] = null; });
+    Object.keys(v.links).forEach(function (x) { k[x] = null; });
+    Object.keys(v.labels).forEach(function (x) { l[x] = { text: null, icon: null }; });
+    lkConfirm("Clear Single Colors?", n + (n === 1 ? " item has" : " items have") + " a color of its own, and a single color wins over One Color for Everything. Clear them so everything takes this color? Cancel keeps them.", "Clear Single Colors", function () {
+      if (Object.keys(c).length) lkSet("cards", c);
+      if (Object.keys(k).length) lkSet("links", k);
+      if (Object.keys(l).length) lkSet("labels", l);
+      lkDraw();
+    });
+  }
   function lkPaint() {
     var v = lk.values, P = lk.paint, box = el("div"), badge = lkBadge(v.paintAll ? "On" : "Off", !v.paintAll), pick = textInput("color", v.paintAll || "#8ab4ff", 0, "One color for everything");
-    var off = button("Turn Off", "", function () { lkSet("paintAll", ""); pick.value = "#8ab4ff"; shown(); });
+    var off = button("Turn Off", "", function () { lkAskedSingles = false; lkSet("paintAll", ""); pick.value = "#8ab4ff"; shown(); });
     function shown() {
       badge.textContent = v.paintAll ? "On" : "Off";
       badge.className = "hl-badge" + (v.paintAll ? "" : " hl-dim");
@@ -3882,6 +3911,7 @@
     }
     lkFollow = [];
     pick.addEventListener("input", function () { lkSet("paintAll", pick.value); shown(); });
+    pick.addEventListener("change", function () { if (v.paintAll && !lkAskedSingles) lkClearSingles(); });
     off.disabled = !v.paintAll;
     kids(box, [el("p", "hl-note", "Set a color for single cards, the calendar, the tiles of the Stats tab and the bookmarks of the Links tab: a tint, a colored edge and a soft glow. It works best with Transparent glass (see Colors). A theme already sets these."),
       lkChoice("Color Style", "Gradient: the color is strong on one side and fades out across the card. Solid: the same color across the whole card.", [["gradient", "Gradient"], ["solid", "Solid"]].map(function (x) {
@@ -3998,7 +4028,7 @@
     document.addEventListener("keydown", onKey);
     document.addEventListener("dblclick", function (e) { var z = mode && e.target.closest && e.target.closest(".hl-rz"); if (z && !busy) resetSize(z); });
     document.addEventListener("click", function (e) {
-      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit")) { e.preventDefault(); e.stopPropagation(); }
+      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit, .hl-dl-head")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("dragstart", function (e) { if (mode) e.preventDefault(); }, true);
     window.addEventListener("beforeunload", function (e) { if (mode && dirty && !leaving) { e.preventDefault(); e.returnValue = ""; } });

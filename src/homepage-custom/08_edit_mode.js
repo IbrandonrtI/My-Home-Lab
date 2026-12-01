@@ -2,7 +2,7 @@
 (function () {
   if (window.parent !== window) return;
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
-  var HINT = "Drag a card or a group to move it, and drag a corner or an edge to resize it. With the keyboard, use the arrow keys on a handle. The pencil on a card changes or removes it, and Add card adds one. Moves and sizes are saved with Save. Card changes are saved at once.";
+  var HINT = "Drag to move or resize. Moves and sizes are kept with Save.";
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0] };
   // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
   var NOSIZE = { "downloaders-card": 1 };
@@ -688,7 +688,7 @@
     document.addEventListener("keydown", onKey);
     document.addEventListener("dblclick", function (e) { var z = mode && e.target.closest && e.target.closest(".hl-rz"); if (z && !busy) resetSize(z); });
     document.addEventListener("click", function (e) {
-      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit")) { e.preventDefault(); e.stopPropagation(); }
+      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit, .hl-dl-head")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("dragstart", function (e) { if (mode) e.preventDefault(); }, true);
     window.addEventListener("beforeunload", function (e) { if (mode && dirty && !leaving) { e.preventDefault(); e.returnValue = ""; } });

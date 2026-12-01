@@ -383,9 +383,25 @@
       }))]);
     return d;
   }
+  // A color chosen for a single item wins over One Color for Everything, so the drawer offers to clear them once.
+  var lkAskedSingles = false;
+  function lkClearSingles() {
+    var v = lk.values, n = Object.keys(v.cards).length + Object.keys(v.links).length + Object.keys(v.labels).length, c = {}, l = {}, k = {};
+    if (!n) return;
+    lkAskedSingles = true;
+    Object.keys(v.cards).forEach(function (x) { c[x] = null; });
+    Object.keys(v.links).forEach(function (x) { k[x] = null; });
+    Object.keys(v.labels).forEach(function (x) { l[x] = { text: null, icon: null }; });
+    lkConfirm("Clear Single Colors?", n + (n === 1 ? " item has" : " items have") + " a color of its own, and a single color wins over One Color for Everything. Clear them so everything takes this color? Cancel keeps them.", "Clear Single Colors", function () {
+      if (Object.keys(c).length) lkSet("cards", c);
+      if (Object.keys(k).length) lkSet("links", k);
+      if (Object.keys(l).length) lkSet("labels", l);
+      lkDraw();
+    });
+  }
   function lkPaint() {
     var v = lk.values, P = lk.paint, box = el("div"), badge = lkBadge(v.paintAll ? "On" : "Off", !v.paintAll), pick = textInput("color", v.paintAll || "#8ab4ff", 0, "One color for everything");
-    var off = button("Turn Off", "", function () { lkSet("paintAll", ""); pick.value = "#8ab4ff"; shown(); });
+    var off = button("Turn Off", "", function () { lkAskedSingles = false; lkSet("paintAll", ""); pick.value = "#8ab4ff"; shown(); });
     function shown() {
       badge.textContent = v.paintAll ? "On" : "Off";
       badge.className = "hl-badge" + (v.paintAll ? "" : " hl-dim");
@@ -394,6 +410,7 @@
     }
     lkFollow = [];
     pick.addEventListener("input", function () { lkSet("paintAll", pick.value); shown(); });
+    pick.addEventListener("change", function () { if (v.paintAll && !lkAskedSingles) lkClearSingles(); });
     off.disabled = !v.paintAll;
     kids(box, [el("p", "hl-note", "Set a color for single cards, the calendar, the tiles of the Stats tab and the bookmarks of the Links tab: a tint, a colored edge and a soft glow. It works best with Transparent glass (see Colors). A theme already sets these."),
       lkChoice("Color Style", "Gradient: the color is strong on one side and fades out across the card. Solid: the same color across the whole card.", [["gradient", "Gradient"], ["solid", "Solid"]].map(function (x) {

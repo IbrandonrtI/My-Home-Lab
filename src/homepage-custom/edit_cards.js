@@ -10,8 +10,8 @@
       if (v && v.trim()) n.style.setProperty(k, v.trim());
     });
   }
-  // The Downloaders row is a closed dropdown and its two apps are hidden inside it, so there is nothing to press. They stay on the Cards screen of the panel.
-  var NOPENCIL = /^(downloaders|metube|downtify)-card$/;
+  // The Downloaders row is a dropdown, not a card, so it has no pencil. Its two apps have one while the row is open.
+  var NOPENCIL = /^downloaders-card$/;
   function cardInfo(group, name) {
     var g = groupInfo(group);
     if (!g) return null;

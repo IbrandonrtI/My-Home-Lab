@@ -194,7 +194,21 @@
       if (PANEL_GROUPS.indexOf(name) >= 0) h.removeAttribute("data-count");
       else if (n && h.getAttribute("data-count") !== String(n)) h.setAttribute("data-count", String(n));
       g.classList.toggle("hl-folded", isFolded(name));
+      if (g.getAttribute("data-hl-group") !== name) g.setAttribute("data-hl-group", name);
       groupHeight(g, g.querySelector("#navidrome-card") ? "Player" : name);
+      var head = h.closest("button");
+      if (head && !head.hasAttribute("data-hl-fold")) {
+        // The name is a closed button on this dashboard. Pressing it folds or opens the group like the arrow does, and the page's own handler is kept out of it.
+        head.setAttribute("data-hl-fold", "1");
+        head.disabled = false;
+        head.addEventListener("click", function (e) {
+          e.stopPropagation();
+          e.preventDefault();
+          if (e.target.closest && e.target.closest(".hl-ggrip, .hl-gedit")) return;
+          var arrow = g.querySelector(":scope > .hl-gfold");
+          if (arrow) arrow.click();
+        }, true);
+      }
       if (g.querySelector(":scope > .hl-gfold")) return;
       var b = document.createElement("button");
       b.type = "button";

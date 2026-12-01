@@ -697,6 +697,9 @@ html.hl-player-min #inner_wrapper #navidrome-card div:has(> iframe) { max-height
   margin: 0 40px 0 14px;
   background: linear-gradient(90deg, rgba(var(--lk-ink, 255, 255, 255), 0.14), rgba(var(--lk-ink, 255, 255, 255), 0));
 }
+#inner_wrapper [data-hl-fold], #inner_wrapper [data-hl-fold] * { cursor: pointer; }
+/* A graph's pop-up lies over what is below it: the graph under the pointer is raised above the groups that follow it. */
+#inner_wrapper :is(#hl-docker, #hl-history):hover { position: relative; z-index: 40; }
 #inner_wrapper .hl-gfold {
   position: absolute;
   top: 6px; right: 8px;
@@ -1762,6 +1765,7 @@ html.hl-editing .bookmark-group-name.hl-trim { max-width: var(--hl-name-max); ov
 .hl-part { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; }
 .hl-part > span { display: flex; flex-direction: column; }
 #hl-editbtn > .hl-lookbtn[aria-pressed="true"] { background: rgba(var(--lk-accent, 138, 180, 255), 0.35); }
+#hl-editbtn > .hl-lookbtn { margin-left: 10px; }
 #hl-editbtn > .hl-lookbtn[hidden] { display: none; }
 @media (max-height: 560px) { .hl-look { bottom: 16px; } }
 /* Resizing: the right edge, the bottom edge and the corner of a card, a group or a widget of the top bar. A group's handles sit just outside it, so they never share a spot with the handles of the cards inside. */

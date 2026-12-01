@@ -1,5 +1,5 @@
   // Links in Edit mode (the bookmarks of the Links tab). A pencil on every link changes or removes it, every group has Add link and Edit group, and the bar has Add group. Like card changes, each one is written to the control panel at once as a step of its own, and the page reloads and opens Edit mode again.
-  var HINT_LINKS = "Drag a link to move it, or drag the handle of a group to move the group. Moves are saved with Save. The pencil on a link changes or removes it, Add link adds one, Edit group renames or removes a group, and Add group makes a new one. Those changes are saved at once.", addGroupBtn = null, startLinks = "";
+  var HINT_LINKS = "Drag to move. Moves are kept with Save.", addGroupBtn = null, startLinks = "";
 
   function bgroups() { return Array.prototype.slice.call(document.querySelectorAll(".bookmark-group")).filter(function (g) { return g.getClientRects().length > 0; }); }
   function bname(g) {
