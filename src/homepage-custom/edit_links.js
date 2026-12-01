@@ -1,5 +1,5 @@
   // Links in Edit mode (the bookmarks of the Links tab). A pencil on every link changes or removes it, every group has Add link and Edit group, and the bar has Add group. Like card changes, each one is written to the control panel at once as a step of its own, and the page reloads and opens Edit mode again.
-  var HINT_LINKS = "The pencil on a link changes or removes it. Add link adds a link to a group, Edit group renames or removes a group, and Add group makes a new one. Changes to links are saved at once.", addGroupBtn = null;
+  var HINT_LINKS = "Drag a link to move it, or drag the handle of a group to move the group. Moves are saved with Save. The pencil on a link changes or removes it, Add link adds one, Edit group renames or removes a group, and Add group makes a new one. Those changes are saved at once.", addGroupBtn = null, startLinks = "";
 
   function bgroups() { return Array.prototype.slice.call(document.querySelectorAll(".bookmark-group")).filter(function (g) { return g.getClientRects().length > 0; }); }
   function bname(g) {
@@ -21,6 +21,89 @@
     if (!g) return null;
     for (var i = 0; i < g.links.length; i++) if (g.links[i].name === name) return g.links[i];
     return null;
+  }
+  function linkByName(name) {
+    var list = (info && info.links) || [];
+    for (var i = 0; i < list.length; i++) for (var j = 0; j < list[i].links.length; j++) if (list[i].links[j].name === name) return list[i].links[j];
+    return null;
+  }
+  function listOfLinks(g) { return g.querySelector("ul"); }
+  // The links as the page shows them now, group by group, and as they were when Edit mode started. A move is the difference.
+  function linkState() {
+    return bgroups().filter(function (g) { return !!linkGroup(bname(g)); }).map(function (g) { return { name: bname(g), links: bmarks(g).map(bmName) }; });
+  }
+  function linkStart() { startLinks = JSON.stringify(linkState()); }
+  function linksChanged() { return !!info && !!info.links && JSON.stringify(linkState()) !== startLinks; }
+  // The whole list in order, as the panel's Links screen sends it. A group that has no links left is not sent, and the panel does not keep it.
+  function saveLinks() {
+    var groups = linkState().filter(function (g) { return g.links.length; }).map(function (g) {
+      return { name: g.name, was: g.name, links: g.links.map(function (n) {
+        var c = linkByName(n) || {};
+        return { name: n, href: c.href || "", icon: c.icon || "", abbr: c.abbr || "", description: c.description || "", was: n };
+      }) };
+    });
+    return call("link", { link: { op: "save", version: info.linksVersion || "", groups: groups } });
+  }
+  function dragLabel(d) {
+    return d.kind === "group" ? gname(d.el) : d.kind === "bgroup" ? bname(d.el) : d.kind === "link" ? bmName(d.el) : d.el.getAttribute("data-name");
+  }
+  // Drops a link into the group under the pointer, before the link the pointer is above.
+  function placeLink(d, x, y) {
+    var under = document.elementsFromPoint(x, y), g = null;
+    for (var i = 0; i < under.length && !g; i++) {
+      var c = under[i].closest && under[i].closest(".bookmark-group");
+      if (c && c.getAttribute("data-hl-drop") === "1" && listOfLinks(c)) g = c;
+    }
+    if (!g) return;
+    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null;
+    for (var j = 0; j < others.length; j++) {
+      if (isBefore((others[j].querySelector(":scope > a") || others[j]).getBoundingClientRect(), x, y, false, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
+    }
+    var at = all.indexOf(d.el);
+    if (at >= 0 && (all[at + 1] || null) === ref) return;
+    ul.insertBefore(d.el, ref);
+  }
+  function placeBGroup(d, x, y) {
+    var box = d.el.parentNode, mv = bgroups().filter(function (g) { return g.parentNode === box && g.getAttribute("data-hl-move") === "1"; });
+    var others = mv.filter(function (g) { return g !== d.el; }), ref = null;
+    for (var i = 0; i < others.length; i++) {
+      if (isBefore(others[i].getBoundingClientRect(), x, y, true)) { ref = others[i]; break; }
+    }
+    var at = mv.indexOf(d.el);
+    if (at >= 0 && (mv[at + 1] || null) === ref) return;
+    box.insertBefore(d.el, ref || (others.length ? others[others.length - 1].nextSibling : null));
+  }
+  // Keyboard: the arrow keys on a group handle move the group. Shift with the up or down arrow on the pencil of a link moves the link, and past the end of a group into the next or the one before.
+  function linkKey(e) {
+    var gp = e.target.closest(".hl-ggrip"), pen = e.target.closest(".hl-bedit");
+    var up = e.key === "ArrowUp" || (!pen && e.key === "ArrowLeft"), down = e.key === "ArrowDown" || (!pen && e.key === "ArrowRight");
+    if (gp && gp.parentNode.classList.contains("bookmark-group")) {
+      if (!up && !down) return true;
+      e.preventDefault();
+      var item = gp.parentNode, sibs = bgroups().filter(function (g) { return g.parentNode === item.parentNode && g.getAttribute("data-hl-move") === "1"; }), to = sibs[sibs.indexOf(item) + (up ? -1 : 1)];
+      if (!to) return true;
+      item.parentNode.insertBefore(item, up ? to : to.nextSibling);
+      gp.focus();
+      discard = 0;
+      refresh();
+      return true;
+    }
+    if (pen && e.shiftKey && (up || down)) {
+      e.preventDefault();
+      var li = pen.parentNode, g = li.closest(".bookmark-group"), list = bmarks(g), i = list.indexOf(li), ul = listOfLinks(g);
+      if (up && i > 0) ul.insertBefore(li, list[i - 1]);
+      else if (down && i < list.length - 1) ul.insertBefore(li, list[i + 1].nextSibling);
+      else {
+        var gs = bgroups().filter(function (x) { return x.getAttribute("data-hl-drop") === "1"; }), near = gs[gs.indexOf(g) + (up ? -1 : 1)];
+        if (!near) return true;
+        if (up) listOfLinks(near).appendChild(li); else listOfLinks(near).insertBefore(li, listOfLinks(near).firstChild);
+      }
+      li.querySelector(".hl-bedit").focus();
+      discard = 0;
+      refresh();
+      return true;
+    }
+    return false;
   }
   // The text of the bar: the cards and links have their own.
   function hintNow() {
@@ -154,7 +237,7 @@
   }
   // The two buttons of a group stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add" and "Edit", then "+" and "Edit". The full words stay in the label for screen readers.
   var TIERS = [["+ Add link", "Edit group"], ["+ Add", "Edit"], ["+", "Edit"]];
-  function fit(g, a, e) {
+  function fit(g, a, e, grip) {
     var h = g.querySelector(".bookmark-group-name"), r = document.createRange(), end = 0, i;
     if (h) {
       h.classList.remove("hl-trim");
@@ -164,7 +247,9 @@
     for (i = 0; i < TIERS.length; i++) {
       if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
       if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
-      e.style.right = (44 + a.offsetWidth + 8) + "px";
+      var base = 44 + (grip ? grip.offsetWidth + 8 : 0);
+      a.style.right = base + "px";
+      e.style.right = (base + a.offsetWidth + 8) + "px";
       if (e.getBoundingClientRect().left >= end + 40) break;
     }
     // A name that is still too long is cut with "..." before the buttons. The full name is the tooltip.
@@ -187,9 +272,21 @@
       a.setAttribute("aria-label", "Add a link to " + n);
       e.setAttribute("data-group", n);
       e.setAttribute("aria-label", "Edit the group " + n);
-      fit(g, a, e);
+      var gg = g.querySelector(":scope > .hl-ggrip");
+      if (!gg) {
+        gg = el("span", "hl-grip hl-ggrip");
+        gg.setAttribute("role", "button");
+        gg.tabIndex = 0;
+        gg.title = "Drag to move the group";
+        g.appendChild(gg);
+      }
+      gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
+      g.setAttribute("data-hl-drop", "1");
+      g.setAttribute("data-hl-move", "1");
+      fit(g, a, e, gg);
       bmarks(g).forEach(function (li) {
-        var name = bmName(li), can = !!linkInfo(n, name), pen = li.querySelector(":scope > .hl-bedit");
+        var name = bmName(li), can = !!linkByName(name), pen = li.querySelector(":scope > .hl-bedit");
+        li.setAttribute("data-hl-move", can ? "1" : "0");
         if (can && !pen) {
           pen = el("button", "hl-cedit hl-bedit");
           pen.type = "button";
@@ -204,7 +301,7 @@
           pen.setAttribute("data-group", n);
           pen.setAttribute("data-link", name);
           pen.title = "Edit " + name;
-          pen.setAttribute("aria-label", "Edit " + name);
+          pen.setAttribute("aria-label", "Edit " + name + ". Hold Shift and press the up or down arrow key to move it.");
         }
       });
     });

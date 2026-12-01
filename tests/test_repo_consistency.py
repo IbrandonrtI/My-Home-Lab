@@ -212,11 +212,12 @@ class PageScripts(unittest.TestCase):
         ops, fields = re.findall(r'"([^"]+)"', ops.group(1)), re.findall(r'"([^"]+)"', fields.group(1))
         sent_ops = set(re.findall(r'applyLink\(\{ op: "([a-z-]+)"', js))
         self.assertEqual(sent_ops, {"add", "edit", "remove", "group-rename", "group-remove"})
-        self.assertEqual(sent_ops, set(ops), "the bridge passes the actions the page sends and no others")
+        self.assertIn('call("link", { link: { op: "save", version: info.linksVersion', js, "Save sends the whole list with the version it was given")
+        self.assertEqual(sent_ops | {"save"}, set(ops), "the bridge passes the actions the page sends and no others")
         link_api = panel[panel.index("def api_link"):panel.index("def api_group")]
         for op in ops:
             self.assertIn('op == "%s"' % op, link_api, "the panel knows the action %s" % op)
-        sent_fields = set()
+        sent_fields = {"version", "groups"}
         for m in re.finditer(r"applyLink\(\{([^}]*)\}", js):
             sent_fields |= set(re.findall(r"\b([a-z]+):", m.group(1)))
         self.assertTrue(sent_fields <= set(fields), "fields sent by the page but not passed by the bridge: %s" % sorted(sent_fields - set(fields)))
@@ -231,6 +232,12 @@ class PageScripts(unittest.TestCase):
             self.assertIn("%s:" % key, state, "the bridge reports %s of a link, which the link window reads" % key)
         self.assertIn("linkGroup", js)
         self.assertIn("links:", state)
+        self.assertIn("linksVersion:", state, "the page needs the version of the links to save a move")
+        self.assertIn('body.get("version") != marks_version()', link_api)
+        for word in ("data-hl-move", "data-hl-drop", "hl-ggrip", "placeLink", "placeBGroup"):
+            self.assertIn(word, js)
+        for cls in (".hl-ggrip", 'li.bookmark[data-hl-move="1"]', '.bookmark-group[data-hl-move="1"]'):
+            self.assertIn(cls, css)
 
     def test_resizing_uses_the_same_names_in_the_page_script_the_stylesheet_and_the_panel(self):
         """The page script marks what can be resized, the panel writes the rules, and the stylesheet draws the handles. A name that differs in one place makes resizing stop without any error."""

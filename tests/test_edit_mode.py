@@ -278,11 +278,12 @@ class EditMode(unittest.TestCase):
         box = page.locator(selector).first.bounding_box()
         return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 
-    def drag(self, page, src, dst, grip=False):
+    def drag(self, page, src, dst, grip=False, dy=0):
         x, y = self.centre(page, src)
         page.mouse.move(x, y)
         page.mouse.down()
         tx, ty = self.centre(page, dst)
+        ty += dy
         page.mouse.move(x + 8, y + 8, steps=3)
         page.mouse.move(tx, ty, steps=14)
         page.mouse.up()
@@ -1543,6 +1544,150 @@ class EditMode(unittest.TestCase):
                 f.contentWindow.postMessage({ hle: 1, id: 902, op: 'link', link: l }, o);
             })""", link)
             self.assertFalse(got["ok"])
+        self.assertEqual(open(self.bookmarks, encoding="utf-8").read(), before)
+
+
+    # Moving links and groups of links: dragged on the page, kept with Save as one change of the panel.
+    def lrow(self, name):
+        return 'li.bookmark:has(.bookmark-name:text-is("%s")) > a' % name
+
+    def lgrip(self, group):
+        return '.bookmark-group:has(.bookmark-group-name:text-is("%s")) > .hl-ggrip' % group
+
+    def edit_links(self, page):
+        self.edit(page)
+        page.evaluate("document.querySelector('.bookmark-group').scrollIntoView({ block: 'center' })")
+
+    def save_and_wait(self, page):
+        self.btn(page, "Save").click()
+        page.wait_for_function("() => !document.documentElement.classList.contains('hl-editing')", timeout=20000)
+
+    def test_a_link_dragged_below_another_in_its_group_is_saved_in_that_order_and_keeps_its_other_lines(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.drag(page, self.lrow("YouTube"), self.lrow("Twitch"), dy=10)
+        self.assertEqual(page.locator('.bookmark-group:first-of-type li.bookmark .bookmark-name').all_inner_texts(), ["Twitch", "YouTube"])
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.file_links()["Entertainment"], ["YouTube", "Twitch"], "nothing is written before Save")
+        self.save_and_wait(page)
+        self.assertEqual(self.file_links()["Entertainment"], ["Twitch", "YouTube"])
+        with open(self.bookmarks, encoding="utf-8") as f:
+            text = f.read()
+        self.assertIn("color: red", text)
+        self.assertIn("icon: si-youtube-#ff0000", text)
+        self.assertEqual(self.errors, [])
+
+    def test_a_link_dragged_into_another_group_is_saved_there_and_the_last_link_of_a_group_takes_the_group_away(self):
+        with open(self.settings, "a", encoding="utf-8") as f:
+            f.write("  Productivity:\n    tab: Links\n    icon: mdi-briefcase\n")
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        self.drag(page, self.lrow("GitHub"), self.lrow("Twitch"))
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.save_and_wait(page)
+        self.assertEqual(self.file_links(), {"Entertainment": ["YouTube", "GitHub", "Twitch"]})
+        self.assertNotIn("Productivity", self.file_groups(), "the group that has no links left is gone from the layout too")
+        self.assertEqual(self.errors, [])
+
+    def test_a_group_of_links_dragged_by_its_handle_is_saved_in_the_new_order(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        self.drag(page, self.lgrip("Productivity"), ".bookmark-group:first-of-type .bookmark-group-name")
+        self.assertEqual(page.locator(".bookmark-group .bookmark-group-name").all_inner_texts(), ["Productivity", "Entertainment"])
+        self.save_and_wait(page)
+        self.assertEqual(list(self.file_links()), ["Productivity", "Entertainment"])
+        self.assertEqual(self.file_links()["Entertainment"], ["YouTube", "Twitch"])
+
+    def test_cancel_after_moving_links_asks_once_and_writes_nothing(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        before = open(self.bookmarks, encoding="utf-8").read()
+        self.drag(page, self.lrow("GitHub"), self.lrow("Twitch"))
+        self.btn(page, "Cancel").click()
+        self.btn(page, "Discard changes?").click()
+        page.wait_for_function("() => !document.documentElement.classList.contains('hl-editing')", timeout=20000)
+        self.assertEqual(open(self.bookmarks, encoding="utf-8").read(), before)
+
+    def test_a_click_on_a_link_without_moving_it_changes_nothing(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        x, y = self.centre(page, self.lrow("YouTube"))
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.up()
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+
+    def test_the_pencil_and_the_add_buttons_ask_for_save_or_cancel_first_after_a_link_was_moved(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        self.drag(page, self.lrow("GitHub"), self.lrow("Twitch"))
+        self.lpencil(page, "GitHub").click()
+        self.assertEqual(page.locator(".hl-dlg").count(), 0)
+        self.assertIn("not saved yet", page.locator("#hl-editbar .hl-edit-msg").inner_text())
+        self.assertEqual(page.locator('li.bookmark[data-hl-move="1"]').count(), 3, "a moved link can be dragged again")
+
+    def test_the_keyboard_moves_a_link_with_shift_and_the_arrow_keys_and_a_group_with_the_arrow_keys_on_its_handle(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        self.lpencil(page, "YouTube").focus()
+        page.keyboard.press("Shift+ArrowDown")
+        self.assertEqual(page.locator('.bookmark-group:first-of-type li.bookmark .bookmark-name').all_inner_texts(), ["Twitch", "YouTube"])
+        self.assertTrue(page.evaluate("document.activeElement.classList.contains('hl-bedit')"), "focus stays on the pencil")
+        page.keyboard.press("Shift+ArrowDown")
+        self.assertEqual(page.locator(".bookmark-group").nth(1).locator(".bookmark-name").all_inner_texts(), ["YouTube", "GitHub"], "past the end it goes into the next group")
+        page.keyboard.press("Shift+ArrowUp")
+        self.assertEqual(page.locator(".bookmark-group").nth(0).locator(".bookmark-name").all_inner_texts(), ["Twitch", "YouTube"])
+        page.locator(self.lgrip("Productivity")).focus()
+        page.keyboard.press("ArrowUp")
+        self.assertEqual(page.locator(".bookmark-group .bookmark-group-name").all_inner_texts(), ["Productivity", "Entertainment"])
+        self.save_and_wait(page)
+        self.assertEqual(list(self.file_links()), ["Productivity", "Entertainment"])
+        self.assertEqual(self.file_links()["Entertainment"], ["Twitch", "YouTube"])
+
+    def test_a_save_made_after_the_links_were_changed_elsewhere_is_refused_and_nothing_is_lost(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        with open(self.bookmarks, "a", encoding="utf-8") as f:
+            f.write("\n    - Reddit:\n        - abbr: RD\n          href: https://reddit.com/\n")
+        # The panel keeps what it read at the start, so a change made behind its back is noticed.
+        written = open(self.bookmarks, encoding="utf-8").read()
+        self.drag(page, self.lrow("GitHub"), self.lrow("Twitch"))
+        self.btn(page, "Save").click()
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').classList.contains('bad')", timeout=20000)
+        self.assertIn("changed", page.locator("#hl-editbar .hl-edit-msg").inner_text())
+        self.assertEqual(open(self.bookmarks, encoding="utf-8").read(), written)
+        self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-editing')"), "the page stays in Edit mode")
+
+    def test_the_group_handle_sits_inside_the_group_clear_of_the_name_and_the_buttons_and_gets_the_pointer(self):
+        for width in (701, 1200):
+            page = self.open(width, "links.html")
+            self.edit_links(page)
+            got = page.evaluate("""() => [...document.querySelectorAll('.bookmark-group')].map(g => {
+                g.scrollIntoView({ block: 'center' });
+                const r = document.createRange(); r.selectNodeContents(g.querySelector('.bookmark-group-name'));
+                const n = r.getBoundingClientRect(), gr = g.querySelector('.hl-ggrip').getBoundingClientRect(), a = g.querySelector('.hl-ladd').getBoundingClientRect(), e = g.querySelector('.hl-gedit').getBoundingClientRect(), b = g.getBoundingClientRect();
+                const hit = document.elementFromPoint(gr.left + gr.width / 2, gr.top + gr.height / 2);
+                return { grip: [gr.left, gr.right, gr.top, gr.bottom], add: [a.left, a.right], edit: [e.left, e.right], group: [b.left, b.right, b.top, b.bottom], name: n.right, hit: hit && hit.className };
+            })""")
+            for g in got:
+                self.assertIn("hl-ggrip", g["hit"], "at %d px: %s" % (width, g))
+                self.assertLessEqual(g["add"][1], g["grip"][0], "the Add link button is left of the handle: %s" % g)
+                self.assertLessEqual(g["edit"][1], g["add"][0])
+                self.assertLessEqual(g["name"] + 36, g["edit"][0])
+                self.assertTrue(g["group"][0] <= g["grip"][0] and g["grip"][1] <= g["group"][1] and g["group"][2] <= g["grip"][2] and g["grip"][3] <= g["group"][3], g)
+
+    def test_the_bridge_passes_the_save_of_links_only_with_the_version_it_gave(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        before = open(self.bookmarks, encoding="utf-8").read()
+        got = page.evaluate("""() => new Promise(resolve => {
+            const f = document.getElementById('hl-edit-bridge');
+            const o = new URL(f.src).origin;
+            window.addEventListener('message', e => { if (e.data && e.data.type === 'edit-reply') resolve(e.data); });
+            f.contentWindow.postMessage({ hle: 1, id: 903, op: 'link', link: { op: 'save', version: 'not-the-version', groups: [] } }, o);
+        })""")
+        self.assertFalse(got["ok"])
         self.assertEqual(open(self.bookmarks, encoding="utf-8").read(), before)
 
 

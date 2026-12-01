@@ -1650,6 +1650,10 @@ html.hl-editing li.bookmark > a { padding-right: 44px !important; }
 /* A group of links clips what is outside it, so its buttons sit inside the group, on the line of its name, left of the arrow. */
 html.hl-editing .bookmark-group > .hl-ladd { top: 5px; right: 44px; }
 html.hl-editing .bookmark-group > .hl-gedit { top: 5px; }
+html.hl-editing .bookmark-group > .hl-ggrip { top: 9px; right: 44px; }
+html.hl-editing li.bookmark, html.hl-editing li.bookmark a, html.hl-editing li.bookmark img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
+html.hl-editing li.bookmark[data-hl-move="1"] { cursor: grab; }
+html.hl-editing .bookmark-group[data-hl-move="1"] { outline: 1.5px dashed rgba(var(--lk-accent, 138, 180, 255), 0.35); outline-offset: 3px; border-radius: 14px; }
 html.hl-editing .bookmark-group-name.hl-trim { max-width: var(--hl-name-max); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-dlg-back { position: fixed; inset: 0; z-index: 2300; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: rgba(0, 0, 0, 0.6); }
 .hl-dlg {

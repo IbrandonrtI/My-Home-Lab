@@ -129,6 +129,20 @@ Take a backup of `bookmarks.yaml`, `settings.yaml` and `custom.css` first. Press
 - **61.** Window sizes. At 1200, 1024 and 800 px wide, the pencil, Add link and Edit group of every group do not overlap each other, the group name, the arrow or a neighbouring group, and the line of the hint in the bar names links on the Links tab.
 - **62.** Undo and survival. Press Undo in the Customize panel once after each change: only the last change goes back. After a rename, remove and add, run `sudo homelab-setup refresh` twice and check that the links are as left. The link windows fit a window 700 px wide, and Escape and a click outside close them.
 
+**J. Moving links** (added with Stage 3b-2)
+
+Take a backup of `bookmarks.yaml`, `settings.yaml` and `custom.css` first. Press Edit on the Links tab at 1440 px wide. Put everything back at the end (Undo, one step per Save) and compare with the backup.
+
+- **63.** Handles. Every group of links has a handle at the right end of its name line, left of the arrow, and Add link and Edit group sit left of it. Check with `document.elementFromPoint` at the middle of every handle, Add link and Edit group that it returns that element itself, and that nothing overlaps the name, the count or the arrow at 1440, 1200, 1024, 800 and 701 px. Every link has the grab cursor, and every group has a dashed outline.
+- **64.** Move inside a group. Drag a link to another place in its group: the link follows the pointer, the others make room, and the Save button turns on. A click on a link without moving it does not turn it on. Save: the page reloads with the new order, only the order changed in `bookmarks.yaml` (`diff` against the backup), and each link keeps its icon, short label and any other line. One press of Undo takes it back.
+- **65.** Move into another group. Drag a link into another group, above, between and below its links, and onto the group's name line. Save. The link is in the new group, `bookmarks.yaml` shows it there, and its colour matches that group's links (look at the page). Undo takes it back.
+- **66.** Last link. Drag the only link of a group into another group (add a group with one link first if there is none). The empty group stays on the page until Save. Save: the group is gone from `bookmarks.yaml` and from the `layout` of `settings.yaml`. Undo brings the group and its entry back.
+- **67.** Move a group. Drag a group by its handle above and below the others, in the two-column layout. Save. The new order shows on the page and in `bookmarks.yaml`, and the links inside are the same. Undo takes it back.
+- **68.** Cancel and warnings. Move a link, then press Cancel and *Discard changes?*: nothing is written. Move a link and press the pencil, Add link, Edit group or Add group: each says *Press Save or Cancel first* and opens nothing. The moved link can still be dragged again.
+- **69.** Keyboard. Focus the pencil of a link and press Shift with the down and up arrows: the link moves one place, goes into the next group past the end of its group, and the focus stays on the pencil. Focus a group handle and press the arrow keys. Save keeps the result.
+- **70.** A stale Save. Open the Links tab in Edit mode in one window and, in a second browser context, add a link in the Customize panel. Then move a link in the first window and press Save: it is refused with a message that says the links were changed, the page stays in Edit mode, and only the second window's change is in `bookmarks.yaml`. Then put everything back.
+- **71.** Survival. After a Save of moves, run `sudo homelab-setup refresh` twice and check that the order is as saved. Edit a link's name with the pencil afterwards and check that the order stays.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:

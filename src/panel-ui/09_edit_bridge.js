@@ -7,8 +7,8 @@ function dashboardOrigin() {
 const EDIT_CARD_OPS = ["add", "edit", "remove", "add-list"];
 const EDIT_CARD_FIELDS = ["op", "group", "old", "name", "href", "icon", "description", "dot", "tab", "ids"];
 // The link windows send only these actions and fields, which the panel checks again.
-const EDIT_LINK_OPS = ["add", "edit", "remove", "group-rename", "group-remove"];
-const EDIT_LINK_FIELDS = ["op", "group", "old", "name", "href", "icon", "abbr", "description", "to", "tab"];
+const EDIT_LINK_OPS = ["add", "edit", "remove", "group-rename", "group-remove", "save"];
+const EDIT_LINK_FIELDS = ["op", "group", "old", "name", "href", "icon", "abbr", "description", "to", "tab", "version", "groups"];
 const EDIT_OPS = {
   state: async () => {
     S = await api("GET", "/api/state");
@@ -18,6 +18,7 @@ const EDIT_OPS = {
           managed: !!c.managed, hl: !!c.hl, locked: !!c.locked, fixed: !!c.fixed })) })),
       hlcards: (S.hlcards || []).map(c => ({ id: c.id, name: c.name, group: c.group, icon: c.icon || "", description: c.description || "", extra: !!c.extra, in: c.in || "" })),
       links: (S.links || []).map(g => ({ group: g.group, links: g.links.map(l => ({ name: l.name, href: l.href || "", icon: l.icon || "", abbr: l.abbr || "", description: l.description || "" })) })),
+      linksVersion: S.linksVersion || "",
       undo: S.undo || ""
     };
   },

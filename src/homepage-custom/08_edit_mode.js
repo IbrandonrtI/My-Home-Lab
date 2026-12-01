@@ -186,8 +186,9 @@
     parts.cancel.textContent = discard ? "Discard changes?" : "Cancel";
     linkDraw();
   }
+  function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0; }
   function refresh() {
-    dirty = mode && (JSON.stringify(read()) !== start || Object.keys(sized).length > 0);
+    dirty = mode && (cardsChanged() || linksChanged());
     draw();
   }
   function place() {
@@ -233,6 +234,7 @@
       mode = true;
       document.documentElement.classList.add("hl-editing");
       start = JSON.stringify(read());
+      linkStart();
       dirty = false;
       decorate();
       say(typeof note === "string" && note ? note : hintNow());
@@ -521,10 +523,11 @@
     var rzone = e.target.closest(".hl-rz");
     if (rzone) { startResize(e, rzone); return; }
     var item = null, kind = "", gg = e.target.closest(".hl-ggrip");
-    if (gg) { item = gg.parentNode; kind = "group"; }
+    if (gg) { item = gg.parentNode; kind = item.classList.contains("bookmark-group") ? "bgroup" : "group"; }
     else {
-      var c = e.target.closest("li.service");
+      var c = e.target.closest("li.service"), lk = e.target.closest("li.bookmark");
       if (c && c.getAttribute("data-hl-move") === "1" && (e.pointerType !== "touch" || e.target.closest(".hl-cgrip"))) { item = c; kind = "card"; }
+      else if (lk && lk.getAttribute("data-hl-move") === "1" && e.pointerType !== "touch") { item = lk; kind = "link"; }
     }
     if (!item) return;
     drag = { el: item, kind: kind, id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, on: false, ghost: null, raf: 0 };
@@ -537,7 +540,7 @@
       if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
       drag.on = true;
       drag.el.classList.add("hl-dragging");
-      drag.ghost = el("div", "hl-ghost", drag.kind === "group" ? gname(drag.el) : drag.el.getAttribute("data-name"));
+      drag.ghost = el("div", "hl-ghost", dragLabel(drag));
       document.body.appendChild(drag.ghost);
       document.documentElement.classList.add("hl-dragmode");
     }
@@ -548,7 +551,10 @@
     if (!drag.raf) drag.raf = window.requestAnimationFrame(edgeScroll);
   }
   function put(d) {
-    if (d.kind === "group") placeGroup(d, d.cx, d.cy); else placeCard(d, d.cx, d.cy);
+    if (d.kind === "group") placeGroup(d, d.cx, d.cy);
+    else if (d.kind === "bgroup") placeBGroup(d, d.cx, d.cy);
+    else if (d.kind === "link") placeLink(d, d.cx, d.cy);
+    else placeCard(d, d.cx, d.cy);
   }
   // Holding the pointer near the top or bottom edge keeps scrolling, even when the mouse is not moving.
   function edgeScroll() {
@@ -597,6 +603,7 @@
     if (!mode || !e.target.closest) return;
     var zone = e.target.closest(".hl-rz");
     if (zone) { keySize(e, zone); return; }
+    if (linkKey(e)) return;
     var gp = e.target.closest(".hl-grip");
     if (!gp) return;
     var up = e.key === "ArrowUp" || e.key === "ArrowLeft", down = e.key === "ArrowDown" || e.key === "ArrowRight";
@@ -639,7 +646,10 @@
     draw();
     var sent = read(), data = { tab: activeTab(), groups: sent };
     if (Object.keys(sized).length) data.sizes = sized;
-    call("arrange", data).then(function () {
+    // Cards and links are separate files with their own panel changes. Only one of them can change on one tab, because the Links tab has no cards that move.
+    (cardsChanged() ? call("arrange", data) : Promise.resolve()).then(function () {
+      return linksChanged() ? saveLinks() : null;
+    }).then(function () {
       say("Saved. The page reloads in a moment.");
       leaving = true;
       setTimeout(reloadOnFreshPage, 900);
