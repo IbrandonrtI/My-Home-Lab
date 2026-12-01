@@ -229,7 +229,7 @@
     var v = lk.values, tint = v.glassTint !== false, box = el("div");
     var nowTint = function (on) { return function () { lkSet("glassTint", on, true); }; };
     kids(box, [
-      lkColor("Main Color", "accent", "The color of the active tab, bars, icons and the edge of a card you point at.", ["#8ab4ff", "#5ec8ff", "#7ee0a0", "#ffa66b", "#ff8fb5", "#c9a0ff", "#ffd36b", "#c3cad6"]),
+      lkColor("Main Color", "accent", "The color of the active tab, bars and icons, and of the edge of a card you point at when the card has no color of its own.", ["#8ab4ff", "#5ec8ff", "#7ee0a0", "#ffa66b", "#ff8fb5", "#c9a0ff", "#ffd36b", "#c3cad6"]),
       lkColor("Glass Color", "glass", "The tint of every card and tile (only when Card Tint is on).", ["#0d121e", "#06141f", "#07150d", "#1c0f12", "#1a0c16", "#111214"]),
       lkColor("Text Color", "text", "The names and numbers on cards, tiles and bookmarks. Choose a light color on a dark picture and a dark color on a bright one.", ["#eef2f9", "#ffffff", "#fff6ee", "#f2fcff", "#fff2f7", "#1a2233"]),
       lkColor("Smaller Text Color", "muted", "The descriptions and labels under the names.", ["#a9b4c7", "#dde8f8", "#ecd0bf", "#bcdbe8", "#efcadb", "#4a5568"]),
@@ -248,7 +248,8 @@
       })),
       lkSlider("How Strong the Colors Are", "paintStrength", 0, 100, 1, "%", "How strong the colors of the cards, tiles and bookmarks are."),
       lkSlider("Card Depth", "cardDepth", 0, 100, 1, "%", "A darker shade of each card's own color under the bright color. 0% turns it off."),
-      el("h3", "", "Color of Each Tab")]);
+      el("h3", "", "Color of Each Tab"),
+      el("p", "hl-note", "Only the tab that is open shows its color in the preview. The other tabs show theirs after Save.")]);
     lk.tabNames.forEach(function (name) {
       var cur = v.tabs[name] || v.accent, pick = textInput("color", cur, 0, "Color of the tab " + name), row = el("div", "hl-tabrow");
       pick.addEventListener("input", function () { var t = {}; t[name] = pick.value; lkSet("tabs", t); });

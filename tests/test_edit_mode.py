@@ -1832,6 +1832,7 @@ class EditMode(unittest.TestCase):
         for name in ("Tint On", "No Tint", "Tinted", "Transparent", "Dark", "Light", "Dashboard Default", "Apple", "Windows", "Monospace", "Rounded"):
             self.assertEqual(page.locator("#hl-look .hl-fld button", has_text=name).count(), 1, name)
         self.assertEqual(page.locator("#hl-look .hl-tabrow").count(), 2, "one row for each tab")
+        self.assertIn("after Save", page.locator("#hl-look .hl-note").last.inner_text())
         self.look_section(page, "Shape")
         self.assertEqual(page.locator("#hl-look input[type=range]").evaluate_all("els => els.map(e => e.getAttribute('aria-label'))"),
                          ["How Round the Corners Are", "Brightness of the Card Edge", "Space at the Left and Right", "Darkness Over the Picture"])
