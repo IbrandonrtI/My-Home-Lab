@@ -1744,6 +1744,21 @@ html.hl-editing .bookmark-group-name.hl-trim { max-width: var(--hl-name-max); ov
 .hl-look .hl-tabrow { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; }
 .hl-look .hl-tabrow .hl-btn { padding: 4px 10px; font-size: 12px; }
 .hl-look .hl-look-body > .hl-actions { margin-top: 18px; }
+.hl-look .hl-pic { width: 100%; aspect-ratio: 16 / 9; max-height: 160px; margin: 0 0 10px; border-radius: 10px; background: rgba(var(--lk-ink, 255, 255, 255), 0.06) center / cover no-repeat; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.18); }
+.hl-look .hl-actions { margin: 0 0 8px; }
+.hl-look .hl-bad-note { color: #ff8a8a; }
+.hl-look .hl-paint { margin: 0 0 10px; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.16); border-radius: 10px; padding: 8px 10px; }
+.hl-look .hl-paint > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.hl-look .hl-paint > summary:focus-visible { outline: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.9); outline-offset: 2px; }
+.hl-look .hl-prow { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 6px 0; }
+.hl-look .hl-prow .hl-btn { padding: 4px 10px; font-size: 12px; }
+.hl-look .hl-ptxt { display: flex; flex-direction: column; flex: 1 1 120px; min-width: 0; }
+.hl-look .hl-ptxt span { font-size: 11px; color: var(--lk-muted, #a9b4c7); }
+.hl-look .hl-ptxt b { overflow-wrap: anywhere; }
+.hl-look .hl-lpart { display: inline-flex; align-items: center; gap: 4px; }
+.hl-look .hl-badge { padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid rgba(var(--lk-accent, 138, 180, 255), 0.6); }
+.hl-look .hl-badge.hl-dim { border-color: rgba(var(--lk-ink, 255, 255, 255), 0.2); color: var(--lk-muted, #a9b4c7); }
+.hl-look .hl-bulk { padding-bottom: 6px; border-bottom: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.12); }
 .hl-part { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; }
 .hl-part > span { display: flex; flex-direction: column; }
 #hl-editbtn > .hl-lookbtn[aria-pressed="true"] { background: rgba(var(--lk-accent, 138, 180, 255), 0.35); }

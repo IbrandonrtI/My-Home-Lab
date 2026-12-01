@@ -162,8 +162,23 @@
   // Sliders, colors and chips send their value at once, and several values that follow each other are sent as one request. The panel previews them on this page.
   var lkPend = {}, lkFlying = false, lkSec = "themes";
   function lkHasPending() { return Object.keys(lkPend).length > 0; }
+  // Maps (the tab colors and the colors of single cards, bookmarks and labels) are sent as the entries that changed. A color of null takes an entry away.
+  var LKMAPS = { tabs: 1, cards: 1, links: 1, labels: 1 };
+  function lkMerge(map, change, parts) {
+    Object.keys(change).forEach(function (n) {
+      if (!parts) { if (change[n] === null) delete map[n]; else map[n] = change[n]; return; }
+      var one = Object.assign({}, map[n]);
+      Object.keys(change[n]).forEach(function (p) { if (change[n][p] === null) delete one[p]; else one[p] = change[n][p]; });
+      if (Object.keys(one).length) map[n] = one; else delete map[n];
+    });
+  }
   function lkSet(key, value, redraw) {
-    if (key === "tabs") { lkPend.tabs = Object.assign(lkPend.tabs || {}, value); lk.values.tabs = Object.assign({}, lk.values.tabs, value); }
+    if (key === "background") { lkPend.background = Object.assign(lkPend.background || {}, value); Object.assign(lk.bg, value); }
+    else if (LKMAPS[key]) {
+      lkPend[key] = lkPend[key] || {};
+      if (key === "labels") Object.keys(value).forEach(function (name) { lkPend[key][name] = Object.assign({}, lkPend[key][name], value[name]); }); else Object.assign(lkPend[key], value);
+      lkMerge(lk.values[key], value, key === "labels");
+    }
     else { lkPend[key] = value; lk.values[key] = value; }
     lk.changed = true;
     refresh();
@@ -196,16 +211,19 @@
     b.setAttribute("aria-pressed", String(!!on));
     return b;
   }
-  function lkSlider(label, key, lo, hi, step, unit, hint) {
-    var val = el("span", "hl-val", lk.values[key] + unit), inp = el("input");
+  function lkRange(label, now, put, lo, hi, step, show, hint) {
+    var val = el("span", "hl-val", show(now)), inp = el("input");
     inp.type = "range";
     inp.min = lo;
     inp.max = hi;
     inp.step = step;
-    inp.value = lk.values[key];
+    inp.value = now;
     inp.setAttribute("aria-label", label);
-    inp.addEventListener("input", function () { var n = Number(inp.value); val.textContent = n + unit; lkSet(key, n); });
+    inp.addEventListener("input", function () { var n = Number(inp.value); val.textContent = show(n); put(n); });
     return kids(el("div", "hl-fld"), [kids(el("div", "hl-slider-h"), [el("span", "hl-fld-l", label), val]), inp, hint ? el("span", "hl-fld-h", hint) : null]);
+  }
+  function lkSlider(label, key, lo, hi, step, unit, hint) {
+    return lkRange(label, lk.values[key], function (n) { lkSet(key, n); }, lo, hi, step, function (n) { return n + unit; }, hint);
   }
   function lkColor(label, key, hint, swatches) {
     var pick = textInput("color", lk.values[key], 0, label), hex = textInput("text", lk.values[key], 7, label + " (hex code)"), sw = el("div", "hl-swatches");
@@ -267,6 +285,129 @@
       lkSlider("Darkness Over the Picture", "veil", 0, 100, 1, "%", "A dark layer between the picture and the cards that keeps the text readable. 0% shows the picture as it is."),
       el("p", "hl-note", "The height of the music player is changed on the dashboard itself, with the small arrows button next to the shrink button on the player.")]);
   }
+  // The picture. An upload is written at once, as in the control panel, so it waits until the other changes are saved.
+  function lkBackground() {
+    var b = lk.bg, box = el("div"), pic = el("div", "hl-pic"), file = el("input"), addr = textInput("url", "", 0, "Picture address");
+    if (b.shown) pic.style.backgroundImage = 'url("' + b.shown.replace(/"/g, "%22") + '")';
+    file.type = "file";
+    file.hidden = true;
+    file.accept = "image/jpeg,image/png,image/webp,image/gif,image/avif";
+    file.addEventListener("change", function () {
+      var f = file.files[0];
+      file.value = "";
+      if (!f) return;
+      if (dirty || lkChanged()) { unsaved(); return; }
+      if (f.size > 14 * 1024 * 1024) { say("That picture is larger than 14 MB. Choose a smaller one.", true); return; }
+      say("Sending the picture...");
+      lkAsk("bg-upload", { file: f }, function (r) {
+        if (!r.reload) return;
+        try { window.sessionStorage.setItem(AGAIN, "Picture saved. Undo is in the control panel."); } catch (e) {  }
+        leaving = true;
+        say(r.restarting ? "The picture is saved. The dashboard restarts for about 10 seconds, then the page reloads." : "The picture is saved. The page reloads in a moment.");
+        setTimeout(reloadOnFreshPage, 600);
+      });
+    });
+    var up = button("Upload a Picture...", "hl-main", function () { file.click(); }), use = button("Use This Address", "", function () { lkAsk("bg-url", { url: addr.value.trim() }, function () { say("Press Save to keep the picture."); }); });
+    up.disabled = use.disabled = lkBusy;
+    var shown = b.blurs, at = Math.max(0, shown.map(function (x) { return x[0]; }).indexOf(b.blur));
+    kids(box, [el("p", "hl-note", "The picture behind the cards. A picture from a web address is kept with Save. An uploaded picture is written at once, and the dashboard restarts for about 10 seconds."), pic,
+      kids(el("div", "hl-actions"), [file, up]),
+      el("p", "hl-fld-h", "JPG, PNG, WebP, GIF or AVIF, up to 14 MB. Press Save or Cancel before you upload."),
+      b.mounted === false ? el("p", "hl-note hl-bad-note", "The dashboard cannot see its pictures folder yet, so an uploaded picture will not show. Run: sudo homelab-setup upgrade") : null,
+      kids(el("div", "hl-fld"), [el("span", "hl-fld-l", "Or Use a Picture from the Web"), addr]), use,
+      el("h3", "", "How the Picture Looks Behind the Cards"),
+      lkRange("Picture Blur", at, function (n) { lkSet("background", { blur: shown[n][0] }); }, 0, shown.length - 1, 1, function (n) { return shown[n][1]; }, "None keeps the picture sharp. Very Huge makes it very soft."),
+      lkRange("Picture Brightness", b.brightness, function (n) { lkSet("background", { brightness: n }); }, 0, 100, 1, function (n) { return n + "%"; }, "A low value makes the picture darker, so the text is easier to read."),
+      lkRange("Picture Color", b.saturate, function (n) { lkSet("background", { saturate: n }); }, 0, 100, 1, function (n) { return n + "%"; }, "Low turns the picture toward gray."),
+      lkRange("How Much Picture Shows", b.opacity, function (n) { lkSet("background", { opacity: n }); }, 0, 100, 1, function (n) { return n + "%"; }, "A higher value shows more of the picture. A lower value covers it with the dark layer.")]);
+    var back = button("Restore Default Sliders", "", function () { delete lkPend.background; lkAsk("bg-defaults", {}, function () { say("The sliders are back at their defaults. Press Save to keep the change."); }); });
+    back.disabled = lkBusy;
+    box.appendChild(back);
+    return box;
+  }
+  // The colors of single cards, tiles, bookmarks and group labels, as on the control panel's Look screen.
+  var lkFollow = [], lkOpenList = {};
+  function lkList(d, title) {
+    d.open = !!lkOpenList[title];
+    d.addEventListener("toggle", function () { lkOpenList[title] = d.open; });
+    return d;
+  }
+  function lkBadge(text, dim) { return el("span", "hl-badge" + (dim ? " hl-dim" : ""), text); }
+  function lkPaintRow(map, key, name, sub, def) {
+    var v = lk.values, badge = el("span"), reset = button("Reset", "", function () { var c = {}; c[key] = null; lkSet(map, c); show(); }), pick = textInput("color", "#8ab4ff", 0, "Color of " + name);
+    function base() { return v.paintAll || def || "#8ab4ff"; }
+    function show() {
+      var set = !!v[map][key];
+      badge.textContent = set ? "Custom" : (v.paintAll ? "All Color" : "Default");
+      badge.className = "hl-badge" + (set ? "" : " hl-dim");
+      reset.disabled = !set;
+      pick.value = v[map][key] || base();
+    }
+    pick.addEventListener("input", function () { var c = {}; c[key] = pick.value; lkSet(map, c); show(); });
+    lkFollow.push(show);
+    show();
+    return kids(el("div", "hl-prow"), [kids(el("div", "hl-ptxt"), [el("b", "", name), sub ? el("span", "", sub) : null]), badge, pick, reset]);
+  }
+  function lkPaintSection(title, hint, items, map, keyOf, subOf) {
+    if (!items.length) return null;
+    var d = lkList(el("details", "hl-paint"), title), sum = el("summary"), bulk = "#8ab4ff", all = textInput("color", bulk, 0, "One color for all in " + title);
+    all.addEventListener("input", function () { bulk = all.value; });
+    var rows = el("div");
+    items.forEach(function (it) { rows.appendChild(lkPaintRow(map, keyOf(it), it.name, subOf(it), it.color)); });
+    var apply = button("Apply", "", function () { var c = {}; items.forEach(function (it) { c[keyOf(it)] = bulk; }); lkSet(map, c); lkFollow.forEach(function (f) { f(); }); });
+    var none = button("Set All to Default", "", function () { var c = {}; items.forEach(function (it) { c[keyOf(it)] = null; }); lkSet(map, c); lkFollow.forEach(function (f) { f(); }); });
+    kids(sum, [el("b", "", title), lkBadge(String(items.length), false)]);
+    kids(d, [sum, el("p", "hl-note", hint), kids(el("div", "hl-prow hl-bulk"), [el("span", "hl-fld-l", "One Color for All Below"), all, apply, none]), rows]);
+    return d;
+  }
+  function lkPaintLabels() {
+    var v = lk.values, P = lk.paint, d = lkList(el("details", "hl-paint"), "Labels"), sum = el("summary"), rows = el("div"), bt = "#eef2f9", bi = "#c9d6f2";
+    var part = function (name, key, text, def) {
+      var pick = textInput("color", "#ffffff", 0, text + " color of " + name), reset = button("Reset", "", function () { var c = {}, o = {}; o[key] = null; c[name] = o; lkSet("labels", c); show(); });
+      function show() { var set = !!(v.labels[name] || {})[key]; reset.disabled = !set; pick.value = (v.labels[name] || {})[key] || def; }
+      pick.addEventListener("input", function () { var c = {}, o = {}; o[key] = pick.value; c[name] = o; lkSet("labels", c); show(); });
+      show();
+      return kids(el("span", "hl-lpart"), [el("span", "hl-fld-h", text), pick, reset]);
+    };
+    P.labels.forEach(function (name) { rows.appendChild(kids(el("div", "hl-prow"), [kids(el("div", "hl-ptxt"), [el("b", "", name)]), part(name, "text", "Text", "#eef2f9"), part(name, "icon", "Icon", "#c9d6f2")])); });
+    var t = textInput("color", bt, 0, "Text color for all labels"), i = textInput("color", bi, 0, "Icon color for all labels");
+    t.addEventListener("input", function () { bt = t.value; });
+    i.addEventListener("input", function () { bi = i.value; });
+    var apply = button("Apply", "", function () { var c = {}; P.labels.forEach(function (n) { c[n] = { text: bt, icon: bi }; }); lkSet("labels", c, true); });
+    var none = button("Set All to Default", "", function () { var c = {}; P.labels.forEach(function (n) { c[n] = { text: null, icon: null }; }); lkSet("labels", c, true); });
+    kids(sum, [el("b", "", "Labels"), lkBadge(String(P.labels.length), false)]);
+    kids(d, [sum, el("p", "hl-note", "The names above each row of cards. Choose a color for the text and for the small icon next to it."),
+      kids(el("div", "hl-prow hl-bulk"), [el("span", "hl-fld-l", "One Color for All Labels"), kids(el("span", "hl-lpart"), [el("span", "hl-fld-h", "Text"), t]), kids(el("span", "hl-lpart"), [el("span", "hl-fld-h", "Icon"), i]), apply, none]), rows,
+      lkChoice("Icon Style", "How the small icon next to every label looks.", [["plain", "Plain Icon"], ["circle", "Circle Badge"], ["square", "Rounded Square Badge"], ["ring", "Glowing Ring"]].map(function (x) {
+        return lkChip(x[1], v.labelIcon === x[0], function () { lkSet("labelIcon", x[0], true); });
+      }))]);
+    return d;
+  }
+  function lkPaint() {
+    var v = lk.values, P = lk.paint, box = el("div"), badge = lkBadge(v.paintAll ? "On" : "Off", !v.paintAll), pick = textInput("color", v.paintAll || "#8ab4ff", 0, "One color for everything");
+    var off = button("Turn Off", "", function () { lkSet("paintAll", ""); pick.value = "#8ab4ff"; shown(); });
+    function shown() {
+      badge.textContent = v.paintAll ? "On" : "Off";
+      badge.className = "hl-badge" + (v.paintAll ? "" : " hl-dim");
+      off.disabled = !v.paintAll;
+      lkFollow.forEach(function (f) { f(); });
+    }
+    lkFollow = [];
+    pick.addEventListener("input", function () { lkSet("paintAll", pick.value); shown(); });
+    off.disabled = !v.paintAll;
+    kids(box, [el("p", "hl-note", "Set a color for single cards, the calendar, the tiles of the Stats tab and the bookmarks of the Links tab: a tint, a colored edge and a soft glow. It works best with Transparent glass (see Colors). A theme already sets these."),
+      lkChoice("Color Style", "Gradient: the color is strong on one side and fades out across the card. Solid: the same color across the whole card.", [["gradient", "Gradient"], ["solid", "Solid"]].map(function (x) {
+        return lkChip(x[1], v.paintStyle === x[0], function () { lkSet("paintStyle", x[0], true); });
+      })),
+      kids(el("div", "hl-fld"), [el("span", "hl-fld-l", "One Color for Everything"), kids(el("div", "hl-colorrow"), [pick, badge, off]),
+        el("span", "hl-fld-h", "Choose a color to give every card, tile and bookmark the same color. A color chosen for a single item below takes precedence.")]),
+      lkPaintSection("Service Cards", "The cards of the Home tab.", P.cards, "cards", function (it) { return it.id; }, function (it) { return it.group; }),
+      lkPaintSection("Stats Tiles", "The tiles of the Stats tab.", P.stats, "cards", function (it) { return it.id; }, function (it) { return it.group; }),
+      lkPaintSection("Calendar", "The calendar and the list of coming events.", P.calendar, "cards", function (it) { return it.id; }, function (it) { return it.group; }),
+      lkPaintSection("Bookmarks", "The bookmarks of the Links tab.", P.links, "links", function (it) { return it.name; }, function (it) { return it.group; }),
+      lkPaintLabels()]);
+    return box;
+  }
   function lkThemes() {
     var tiles = el("div", "hl-themes"), box = el("div");
     lk.themes.forEach(function (t) { tiles.appendChild(lkTile(t, function () { lkAsk("look-theme", { theme: t.id }); })); });
@@ -288,7 +429,7 @@
     kids(box, [make, el("h3", "", "Day and Night"), lkSched()]);
     return box;
   }
-  var LKSECTIONS = [["themes", "Themes", lkThemes], ["colors", "Colors", lkColors], ["shape", "Shape", lkShape]];
+  var LKSECTIONS = [["themes", "Themes", lkThemes], ["colors", "Colors", lkColors], ["shape", "Shape", lkShape], ["background", "Background", lkBackground], ["paint", "Card Colors", lkPaint]];
   function lkReset() {
     lkConfirm("Reset All Settings?", "Colors, glass, shapes, names, logo and card and label colors return to the defaults. The picture, cards and layout are unchanged. Look changes that are not saved yet are dropped. It is written right away, and Undo in the control panel restores the previous settings.", "Reset All Settings", function () {
       lkPend = {};

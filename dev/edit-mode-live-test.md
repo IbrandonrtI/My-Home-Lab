@@ -170,6 +170,20 @@ Take a backup of `settings.yaml` and `custom.css` first. Press Edit on the Home 
 - **87.** Together. Move a slider and a card, then press Save: one Save keeps both, and one Undo takes back the last change in the Customize panel only. The pencil of a card says to press Save or Cancel first while a slider has been moved.
 - **88.** Survival. After a Save, run `sudo homelab-setup refresh` twice: the look is as saved.
 
+**M. Look: background and card colors** (added with Stage 3c-2b)
+
+Take a backup of `settings.yaml`, `custom.css` and the `images` folder first. Press Edit on the Home tab at 1440 px wide, then **Look**, then **Background** or **Card Colors**. Put everything back at the end (Undo, one step per Save; remove the test picture) and compare with the backup.
+
+- **89.** Background section. It shows the picture in use, *Upload a Picture...*, the web address box, four sliders (Picture Blur, Picture Brightness, Picture Color, How Much Picture Shows) and *Restore Default Sliders*. The drawer does not overlap the bar at 1440 and 1024 px.
+- **90.** Sliders. Move each slider: the picture on the page behind the drawer changes at once (blur, brightness, color, how much shows), the numbers follow, and Save turns on. Nothing is written. Cancel and *Discard changes?* puts the page back. Save writes the four values to `settings.yaml`, and Look shows them again with Save off.
+- **91.** Web address. Type the address of a real picture and press *Use This Address*: it shows in the drawer and on the page, and Save turns on. Save writes it to `settings.yaml`. A wrong text such as `javascript:alert(1)` is refused with a message.
+- **92.** Restore Default Sliders. After changing the sliders, the button sets them to Medium, 42%, 60% and 80%. Save keeps them.
+- **93.** Upload. With unsaved changes, choosing a file says to press Save or Cancel first and writes nothing. After Save, upload a small JPG or PNG: the bar says the picture is saved and the dashboard restarts, the page reloads (wait up to 30 seconds) and the new picture shows. `settings.yaml` names `/images/background-...`, the file is in the `images` folder, and there is no 404 for it in the console. One Undo in the Customize panel takes it back. A text file renamed to `.png` is refused with a message, and a file over 14 MB is refused before it is sent. Nothing changes in either case.
+- **94.** One color for everything. Choose a color: the badge says *On*, every card, tile and bookmark takes the color on the tab that is open, and the single rows say *All Color*. *Turn Off* brings the old colors back. Save keeps it.
+- **95.** Single colors. Open *Service Cards*, choose a color for one card: its badge says *Custom* and the card changes on the Home tab. *Reset* puts it back. *One Color for All Below* with *Apply* gives every card in the list that color and *Set All to Default* removes them. The same for Stats Tiles, Calendar and Bookmarks (the Stats and Links tiles show only on their own tab, so check them after Save). A list stays open when you change something.
+- **96.** Labels and style. Set a text color and an icon color for one label and the icon style *Circle Badge*, and a Color Style of *Solid*. Reset the text color of that label only. Save: the page shows the styles after the reload and Look shows the saved values with Save off.
+- **97.** Together and survival. Move a picture slider, a card color and a card in the layout, then press Save once: all three are kept, and one Undo takes back the last panel change only. After a Save, run `sudo homelab-setup refresh` twice: the picture, the sliders and the colors are as saved.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:

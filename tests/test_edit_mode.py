@@ -1,5 +1,6 @@
 """Edit mode on the dashboard page, in a real browser: the page script and the real control panel server talk to each other, cards and groups are dragged, and Save writes the
 dashboard files. Needs Python Playwright and a Chromium browser, and is skipped without them."""
+import base64
 import http.server
 import json
 import os
@@ -235,6 +236,7 @@ class EditMode(unittest.TestCase):
                 os.remove(os.path.join(os.path.dirname(cls.services), name))
             except OSError:
                 pass
+        shutil.rmtree(os.path.join(os.path.dirname(cls.services), "images"), ignore_errors=True)
 
     def setUp(self):
         self.reset()
@@ -1823,7 +1825,7 @@ class EditMode(unittest.TestCase):
     def test_the_drawer_has_colors_and_shape_sections_with_every_control_of_the_panel(self):
         page = self.open()
         self.look_open(page)
-        self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(), ["Themes", "Colors", "Shape"])
+        self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(), ["Themes", "Colors", "Shape", "Background", "Card Colors"])
         self.look_section(page, "Colors")
         for label in ("Main Color", "Glass Color", "Text Color", "Smaller Text Color"):
             self.assertEqual(page.locator("#hl-look input[aria-label='%s']" % label).count(), 1, label)
@@ -1973,6 +1975,240 @@ class EditMode(unittest.TestCase):
         self.assertEqual(self.look_data()["radius"], 25)
         with open(self.services, encoding="utf-8") as f:
             self.assertNotEqual(f.read(), SERVICES)
+
+    # The Background and Card Colors sections of the drawer (Stage 3c-2b)
+    PIXEL = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
+
+    def bridge(self, page, op, **fields):
+        return page.evaluate("""([op, fields]) => new Promise(resolve => {
+            const f = document.getElementById('hl-edit-bridge');
+            const o = new URL(f.src).origin;
+            const t = setTimeout(() => resolve({ ok: 'silent' }), 4000);
+            const on = e => { if (e.data && e.data.type === 'edit-reply' && e.data.id === 905) { clearTimeout(t); window.removeEventListener('message', on); resolve(e.data); } };
+            window.addEventListener('message', on);
+            f.contentWindow.postMessage(Object.assign({ hle: 1, id: 905, op }, fields), o);
+        })""", [op, fields])
+
+    def paint_list(self, page, title):
+        sec = page.locator("#hl-look .hl-paint", has=page.locator("summary", has_text=title))
+        if not sec.evaluate("e => e.open"):
+            sec.locator("summary").click()
+        return sec
+
+    def wrap_filter(self, page):
+        return page.locator("#inner_wrapper").evaluate("e => e.style.getPropertyValue('backdrop-filter')")
+
+    def test_the_background_section_has_the_picture_the_address_and_four_sliders(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Background")
+        self.assertEqual(page.locator("#hl-look input[type=range]").evaluate_all("els => els.map(e => e.getAttribute('aria-label'))"),
+                         ["Picture Blur", "Picture Brightness", "Picture Color", "How Much Picture Shows"])
+        self.assertEqual(page.locator("#hl-look input[type=file]").count(), 1)
+        self.assertEqual(page.locator("#hl-look input[aria-label='Picture address']").count(), 1)
+        for name in ("Upload a Picture...", "Use This Address", "Restore Default Sliders"):
+            self.assertEqual(page.locator("#hl-look button", has_text=name).count(), 1, name)
+        self.assertEqual(page.locator("#hl-look input[type=file]").get_attribute("accept"), "image/jpeg,image/png,image/webp,image/gif,image/avif")
+
+    def test_a_picture_slider_previews_at_once_writes_nothing_until_save_and_cancel_puts_it_back(self):
+        page = self.open()
+        self.look_open(page)
+        before, settings = self.css_file(), self.hp_file("settings.yaml")
+        self.look_section(page, "Background")
+        self.slide(page, "Picture Brightness", 20)
+        self.slide(page, "Picture Blur", 5)
+        self.assertEqual(page.locator("#hl-look .hl-val").nth(1).inner_text(), "20%")
+        self.assertEqual(page.locator("#hl-look .hl-val").first.inner_text(), "Huge")
+        self.assertIn("brightness(0.2)", self.wrap_filter(page))
+        self.assertIn("blur(", self.wrap_filter(page))
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertEqual((self.css_file(), self.hp_file("settings.yaml")), (before, settings), "nothing is written before Save")
+        self.btn(page, "Cancel").click()
+        self.btn(page, "Discard changes?").click()
+        page.wait_for_function("() => !document.documentElement.classList.contains('hl-editing')", timeout=15000)
+        self.assertEqual(self.hp_file("settings.yaml"), settings)
+
+    def test_save_writes_the_picture_sliders_and_the_web_address_and_look_shows_them_again(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Background")
+        self.slide(page, "Picture Brightness", 30)
+        self.slide(page, "How Much Picture Shows", 55)
+        page.locator("#hl-look input[aria-label='Picture address']").fill("https://example.test/wall.jpg")
+        page.locator("#hl-look button", has_text="Use This Address").click()
+        page.wait_for_function("() => document.querySelector('#hl-look .hl-pic').style.backgroundImage.includes('example.test')", timeout=10000)
+        self.save_and_wait(page)
+        text = self.hp_file("settings.yaml")
+        self.assertIn("image: 'https://example.test/wall.jpg'", text)
+        self.assertRegex(text, r"brightness: 30\b")
+        self.assertRegex(text, r"opacity: 55\b")
+        self.reopen_look(page)
+        self.look_section(page, "Background")
+        self.assertEqual(page.locator("#hl-look input[aria-label='Picture Brightness']").input_value(), "30")
+        self.assertIn("example.test", page.locator("#hl-look .hl-pic").evaluate("e => e.style.backgroundImage"))
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+
+    def test_a_web_address_that_is_not_http_is_refused_and_changes_nothing(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Background")
+        page.locator("#hl-look input[aria-label='Picture address']").fill("javascript:alert(1)")
+        page.locator("#hl-look button", has_text="Use This Address").click()
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('http://')", timeout=10000)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+
+    def test_restore_default_sliders_sets_the_four_defaults_and_save_keeps_them(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Background")
+        self.slide(page, "Picture Brightness", 5)
+        page.locator("#hl-look button", has_text="Restore Default Sliders").click()
+        page.wait_for_function("() => document.querySelector(\"#hl-look input[aria-label='Picture Brightness']\").value === '42'", timeout=10000)
+        self.assertEqual([page.locator("#hl-look input[aria-label='%s']" % x).input_value() for x in ("Picture Color", "How Much Picture Shows")], ["60", "80"])
+        self.assertEqual(page.locator("#hl-look .hl-val").first.inner_text(), "Medium")
+        self.save_and_wait(page)
+        text = self.hp_file("settings.yaml")
+        self.assertRegex(text, r"brightness: 42\b")
+        self.assertRegex(text, r"blur: md\b")
+
+    def test_an_uploaded_picture_goes_through_the_panels_checks_and_is_written_at_once(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Background")
+        page.locator("#hl-look input[type=file]").set_input_files({"name": "wall.png", "mimeType": "image/png", "buffer": self.PIXEL})
+        page.wait_for_function("() => (window.sessionStorage.getItem('hl-edit-again') || '').length >= 0 && document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('picture is saved')", timeout=20000)
+        images = os.path.join(os.path.dirname(self.services), "images")
+        names = [n for n in os.listdir(images) if n.startswith("background-")]
+        self.assertEqual(len(names), 1)
+        with open(os.path.join(images, names[0]), "rb") as f:
+            self.assertEqual(f.read(), self.PIXEL)
+        self.assertIn("/images/" + names[0], self.hp_file("settings.yaml"))
+
+    def test_an_upload_that_is_not_a_picture_or_is_too_big_is_refused_and_nothing_is_written(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Background")
+        settings = self.hp_file("settings.yaml")
+        page.locator("#hl-look input[type=file]").set_input_files({"name": "wall.png", "mimeType": "image/png", "buffer": b"this is plain text, not a picture"})
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('cannot be used as a picture')", timeout=15000)
+        page.locator("#hl-look input[type=file]").set_input_files({"name": "big.png", "mimeType": "image/png", "buffer": b"\x89PNG" + b"0" * (14 * 1024 * 1024 + 10)})
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('larger than 14 MB')", timeout=15000)
+        self.assertEqual(self.hp_file("settings.yaml"), settings)
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.services), "images")) and os.listdir(os.path.join(os.path.dirname(self.services), "images")))
+
+    def test_an_upload_waits_for_unsaved_changes_to_be_saved_or_cancelled(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Background")
+        self.slide(page, "Picture Brightness", 20)
+        page.locator("#hl-look input[type=file]").set_input_files({"name": "wall.png", "mimeType": "image/png", "buffer": self.PIXEL})
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('Press Save or Cancel first')", timeout=10000)
+        self.assertFalse(os.path.exists(os.path.join(os.path.dirname(self.services), "images")))
+        reply = self.bridge(page, "bg-upload", file=None)
+        self.assertNotEqual(reply["ok"], True)
+
+    def test_the_bridge_only_takes_known_picture_and_color_settings_with_allowed_values(self):
+        page = self.open()
+        self.edit(page)
+        before, settings = self.css_file(), self.hp_file("settings.yaml")
+        bad = ({"background": {"blur": "huge"}}, {"background": {"brightness": 101}}, {"background": {"opacity": "5"}}, {"background": {"image": "x"}}, {"background": []},
+               {"cards": {"nothing": "#ffffff"}}, {"cards": {"tailscale": "white"}}, {"cards": ["tailscale"]}, {"links": {"No Such Link": "#ffffff"}}, {"labels": {"Nothing": {"text": "#ffffff"}}},
+               {"labels": {"Customize": {"text": "#ffffff"}}}, {"labels": {"Network & DNS": {"shadow": "#ffffff"}}}, {"labels": {"Network & DNS": {"text": "red"}}}, {"labels": {"Network & DNS": "#ffffff"}},
+               {"paintAll": "red"}, {"paintAll": 5}, {"paintStyle": "wavy"}, {"labelIcon": "star"})
+        for values in bad:
+            self.assertNotEqual(self.bridge(page, "look-set", values=values)["ok"], True, values)
+        for fields in ({"url": "javascript:alert(1)"}, {"url": "http://x y"}, {"url": "ftp://x.test/a.png"}, {"url": 5}):
+            self.assertNotEqual(self.bridge(page, "bg-url", **fields)["ok"], True, fields)
+        self.assertEqual((self.css_file(), self.hp_file("settings.yaml")), (before, settings))
+
+    def test_one_color_for_everything_previews_saves_and_turns_off(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Card Colors")
+        pick = page.locator("#hl-look input[aria-label='One color for everything']")
+        self.assertEqual(page.locator("#hl-look .hl-colorrow .hl-badge").inner_text(), "Off")
+        pick.fill("#00ff88")
+        page.wait_for_function("() => document.querySelector('#hl-look .hl-colorrow .hl-badge').textContent === 'On'", timeout=5000)
+        page.wait_for_function("() => (document.getElementById('hl-live-look') || {}).textContent && document.getElementById('hl-live-look').textContent.includes('0, 255, 136')", timeout=10000)
+        self.assertEqual(self.paint_list(page, "Service Cards").locator(".hl-prow:not(.hl-bulk)").first.locator(".hl-badge").inner_text(), "All Color")
+        self.save_and_wait(page)
+        self.assertEqual(self.look_data()["paintAll"], "#00ff88")
+        self.reopen_look(page)
+        self.look_section(page, "Card Colors")
+        page.locator("#hl-look button", has_text="Turn Off").click()
+        page.wait_for_timeout(500)
+        self.save_and_wait(page)
+        self.assertNotIn("paintAll", self.look_data())
+
+    def test_a_single_card_color_can_be_set_reset_and_saved_and_the_style_changes(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Card Colors")
+        row = self.paint_list(page, "Service Cards").locator(".hl-prow:not(.hl-bulk)").first
+        self.assertEqual(row.locator(".hl-badge").inner_text(), "Default")
+        self.assertTrue(row.locator("button", has_text="Reset").is_disabled())
+        row.locator("input[type=color]").fill("#ff8800")
+        page.wait_for_timeout(500)
+        self.assertEqual(row.locator(".hl-badge").inner_text(), "Custom")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        row.locator("button", has_text="Reset").click()
+        page.wait_for_timeout(500)
+        self.assertEqual(row.locator(".hl-badge").inner_text(), "Default")
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-eb-main').disabled", timeout=5000)
+        row.locator("input[type=color]").fill("#ff8800")
+        page.locator("#hl-look .hl-fld button", has_text="Solid").click()
+        page.wait_for_timeout(500)
+        self.save_and_wait(page)
+        got = self.look_data()
+        self.assertEqual(list(got["cards"].values()), ["#ff8800"])
+        self.assertEqual(got["paintStyle"], "solid")
+
+    def test_one_color_for_a_whole_list_and_set_all_to_default_use_one_request_each(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Card Colors")
+        sec = self.paint_list(page, "Service Cards")
+        sec.locator(".hl-bulk input[type=color]").fill("#112233")
+        sec.locator(".hl-bulk button", has_text="Apply").click()
+        page.wait_for_timeout(600)
+        badges = sec.locator(".hl-prow:not(.hl-bulk) .hl-badge").all_inner_texts()
+        self.assertEqual(set(badges), {"Custom"})
+        self.assertEqual(len(badges), 6)
+        self.save_and_wait(page)
+        self.assertEqual(len(self.look_data()["cards"]), 6)
+        self.reopen_look(page)
+        self.look_section(page, "Card Colors")
+        self.paint_list(page, "Service Cards").locator(".hl-bulk button", has_text="Set All to Default").click()
+        page.wait_for_timeout(600)
+        self.save_and_wait(page)
+        self.assertNotIn("cards", self.look_data())
+
+    def test_label_colors_the_icon_style_and_the_bookmark_colors_are_saved(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Card Colors")
+        labels = self.paint_list(page, "Labels")
+        first = labels.locator(".hl-prow:not(.hl-bulk)").first
+        first.locator("input[type=color]").nth(0).fill("#aa0000")
+        first.locator("input[type=color]").nth(1).fill("#00aa00")
+        labels.locator("button", has_text="Circle Badge").click()
+        page.wait_for_timeout(600)
+        self.assertTrue(labels.evaluate("e => e.open"), "a list stays open when the drawer is drawn again")
+        links = self.paint_list(page, "Bookmarks")
+        links.locator(".hl-prow:not(.hl-bulk)").first.locator("input[type=color]").fill("#0000cc")
+        page.wait_for_timeout(500)
+        self.save_and_wait(page)
+        got = self.look_data()
+        self.assertEqual(list(got["labels"].values()), [{"text": "#aa0000", "icon": "#00aa00"}])
+        self.assertEqual(got["labelIcon"], "circle")
+        self.assertEqual(list(got["links"].values()), ["#0000cc"])
+        self.reopen_look(page)
+        self.look_section(page, "Card Colors")
+        first = self.paint_list(page, "Labels").locator(".hl-prow:not(.hl-bulk)").first
+        first.locator("button", has_text="Reset").first.click()
+        page.wait_for_timeout(500)
+        self.save_and_wait(page)
+        self.assertEqual(list(self.look_data()["labels"].values()), [{"icon": "#00aa00"}])
 
     def test_cancel_after_moving_links_asks_once_and_writes_nothing(self):
         page = self.open(1200, "links.html")

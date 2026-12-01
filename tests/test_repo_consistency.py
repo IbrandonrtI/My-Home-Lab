@@ -244,8 +244,8 @@ class PageScripts(unittest.TestCase):
         js, css, ui = read("homepage-config/custom.js"), read("homepage-config/custom.css"), read("panel/ui/app.js")
         ops = re.search(r"const EDIT_LOOK_OPS = \{(.*?)\n\};\nObject\.assign\(EDIT_OPS, EDIT_LOOK_OPS\)", ui, re.S)
         self.assertTrue(ops, "the panel passes the look actions into the bridge")
-        known = set(re.findall(r'^  "?(look[a-z-]*)"?: async', ops.group(1), re.M))
-        used = set(re.findall(r'(?:call|lkAsk)\("(look[a-z-]*)"', js))
+        known = set(re.findall(r'^  "?((?:look|bg)[a-z-]*)"?: async', ops.group(1), re.M))
+        used = set(re.findall(r'(?:call|lkAsk)\("((?:look|bg)[a-z-]*)"', js))
         self.assertEqual(used, known, "every action the drawer sends is in the panel's list, and every action in the list is used")
         reply = ui[ui.index("function editLookReply"):ui.index("function editTheme")]
         for key in set(re.findall(r"\blk\.([a-z]+)\b", js)) | set(re.findall(r"\br\.([a-z]+)\b", js[js.index("var lk = null"):js.index("function lkBar")])):
@@ -279,9 +279,25 @@ class PageScripts(unittest.TestCase):
         for key in set(re.findall(r'lk(?:Slider|Color)\("[^"]+", "(\w+)"', js)):
             self.assertTrue(key in numbers or key in colors, "the drawer changes %s, which the bridge must allow" % key)
         for key in set(re.findall(r'lkSet\("(\w+)"', js)):
-            self.assertTrue(key in numbers or key in colors or key in flags or key in ("tone", "font", "tabs"), "the drawer sets %s, which the bridge must allow" % key)
+            self.assertTrue(key in numbers or key in colors or key in flags or key in ("tone", "font", "tabs", "paintAll", "paintStyle", "labelIcon", "background", "cards", "links", "labels"), "the drawer sets %s, which the bridge must allow" % key)
         self.assertIn("tabNames", ui, "the bridge checks tab names")
-        for cls in (".hl-looknav", ".hl-slider-h", ".hl-val", ".hl-colorrow", ".hl-swatches", ".hl-swatch", ".hl-tabrow"):
+        self.assertEqual(sorted(re.findall(r'"(\w+)"', re.search(r"const EDIT_LOOK_CHOICES = .*?paintStyle: \[(.*?)\]", ui).group(1))), ["gradient", "solid"])
+        self.assertRegex(panel, r'PAINT_STYLES = \("gradient", "solid"\)')
+        self.assertRegex(panel, r'LABEL_ICONS = \("plain", "circle", "square", "ring"\)')
+        self.assertRegex(ui, r'labelIcon: \["plain", "circle", "square", "ring"\]')
+        whole = panel[panel.index("def look_clean"):panel.index("def look_clean") + 9000]
+        for key in ("paintAll", "paintStyle", "labelIcon", "cards", "links", "labels"):
+            self.assertRegex(whole, r'(?:"%s" in raw|raw\.get\("%s"\))' % (key, key), "the panel saves %s" % key)
+        state = ui[ui.index("function editBgState"):ui.index("function editLookChanged")]
+        for key in set(re.findall(r"\bb\.([a-zA-Z]+)\b", js[js.index("function lkBackground"):js.index("function lkList")])):
+            self.assertIn(key + ":", state, "the picture section reads %s, which the panel must send" % key)
+        paint = panel[panel.index("def paint_state"):panel.index("def paint_state") + 2200]
+        for key in set(re.findall(r"\bP\.([a-z]+)\b", js[js.index("function lkPaint()"):js.index("function lkThemes")])):
+            self.assertIn('"%s"' % key, paint, "the card color list reads %s of the panel's list" % key)
+        for key in set(re.findall(r"\bit\.([a-z]+)\b", js[js.index("function lkPaintSection"):js.index("function lkPaintLabels")])):
+            self.assertIn('"%s"' % key, paint, "the rows read %s of each item" % key)
+        self.assertIn("/api/background/upload", ui, "the picture goes to the panel's own upload")
+        for cls in (".hl-looknav", ".hl-slider-h", ".hl-val", ".hl-colorrow", ".hl-swatches", ".hl-swatch", ".hl-tabrow", ".hl-pic", ".hl-paint", ".hl-prow", ".hl-ptxt", ".hl-lpart", ".hl-badge", ".hl-dim", ".hl-bulk", ".hl-bad-note"):
             self.assertIn(cls, css)
             self.assertIn(cls[1:], js, "the page script uses " + cls)
 

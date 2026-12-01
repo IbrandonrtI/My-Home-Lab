@@ -127,7 +127,7 @@
   function ask(op, data) {
     return new Promise(function (resolve, reject) {
       var id = ++seq;
-      var t = setTimeout(function () { delete pending[id]; reject(new Error("The control panel did not answer.")); }, 20000);
+      var t = setTimeout(function () { delete pending[id]; reject(new Error("The control panel did not answer.")); }, data && data.file ? 90000 : 20000);
       pending[id] = { t: t, fn: function (d) {
         if (d.ok) { resolve(d); return; }
         var err = new Error(d.error || "Something went wrong.");
