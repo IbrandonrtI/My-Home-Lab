@@ -30,7 +30,9 @@ def api_mytheme(body):
             t["cards"] = cards_snapshot()
         lst.append(t)
         mythemes_save(lst)
-        return {"id": tid}
+        # Homepage serves only the pictures that were there when it started, so the copy of the picture needs a restart before the theme can show it.
+        local = str((t.get("background") or {}).get("image", "")).startswith("/images/")
+        return {"id": tid, "restarting": restart_homepage() if local else False}
     t = next((x for x in lst if x["id"] == body.get("id")), None)
     if t is None:
         raise Fail("The theme was not found. Reload the panel and try again.")
@@ -47,8 +49,9 @@ def api_mytheme(body):
         lst.remove(t)
         mythemes_save(lst)
         if os.path.isdir(IMAGES):
+            used = str(bg_get(read(SETTINGS)).get("image", ""))
             for f in os.listdir(IMAGES):
-                if re.fullmatch(r"theme-%s\.\w+" % re.escape(t["id"]), f):
+                if re.fullmatch(r"theme-%s\.\w+" % re.escape(t["id"]), f) and used != "/images/" + f:
                     try:
                         os.remove(os.path.join(IMAGES, f))
                     except OSError:

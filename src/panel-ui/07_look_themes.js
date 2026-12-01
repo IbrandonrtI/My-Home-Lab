@@ -73,6 +73,7 @@ async function makeTheme(body, chosen) {
   const r = await api("POST", "/api/mytheme", body);
   await refreshMyThemes();
   if (chosen.includes("look")) { lookW.theme = r.id; lookChanged(); render(); }
+  return r;
 }
 function createThemeDialog() {
   const name = h("input", { type: "text", maxlength: 30, placeholder: "For example: Movie Night", "aria-label": "Theme name" });
@@ -96,9 +97,10 @@ function createThemeDialog() {
       if (!chosen.length) { err.textContent = "Select at least one item for the theme to contain."; return; }
       const body = themeBody(name.value.trim(), blurb.value.trim(), chosen);
       try {
-        await makeTheme(body, chosen);
+        const r = await makeTheme(body, chosen);
         d.close();
-        toast("The theme “" + body.name + "” is saved. It is listed under Your Themes.");
+        toast("The theme “" + body.name + "” is saved. It is listed under Your Themes." + (r.restarting ? " The dashboard restarts for about 10 seconds to store the picture…" : ""));
+        if (r.restarting) setTimeout(() => send({ type: "reload", wait: true }), 4000);
       } catch (e) { err.textContent = e.message; }
     } }, "Save the Theme")));
   d.addEventListener("close", () => d.remove());

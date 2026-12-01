@@ -2348,6 +2348,7 @@ async function makeTheme(body, chosen) {
   const r = await api("POST", "/api/mytheme", body);
   await refreshMyThemes();
   if (chosen.includes("look")) { lookW.theme = r.id; lookChanged(); render(); }
+  return r;
 }
 function createThemeDialog() {
   const name = h("input", { type: "text", maxlength: 30, placeholder: "For example: Movie Night", "aria-label": "Theme name" });
@@ -2371,9 +2372,10 @@ function createThemeDialog() {
       if (!chosen.length) { err.textContent = "Select at least one item for the theme to contain."; return; }
       const body = themeBody(name.value.trim(), blurb.value.trim(), chosen);
       try {
-        await makeTheme(body, chosen);
+        const r = await makeTheme(body, chosen);
         d.close();
-        toast("The theme “" + body.name + "” is saved. It is listed under Your Themes.");
+        toast("The theme “" + body.name + "” is saved. It is listed under Your Themes." + (r.restarting ? " The dashboard restarts for about 10 seconds to store the picture…" : ""));
+        if (r.restarting) setTimeout(() => send({ type: "reload", wait: true }), 4000);
       } catch (e) { err.textContent = e.message; }
     } }, "Save the Theme")));
   d.addEventListener("close", () => d.remove());
@@ -3281,8 +3283,8 @@ const EDIT_LOOK_OPS = {
     const chosen = Array.isArray(d.parts) ? d.parts.filter(p => EDIT_LOOK_PARTS.includes(p)) : [];
     if (typeof d.name !== "string" || !d.name.trim() || d.name.length > 30 || typeof d.blurb !== "string" || d.blurb.length > 90) throw new Error("Give the theme a name of up to 30 letters.");
     if (!chosen.length) throw new Error("Select at least one item for the theme to contain.");
-    await makeTheme(themeBody(d.name.trim(), d.blurb.trim(), chosen), chosen);
-    return editLookReply();
+    const made = await makeTheme(themeBody(d.name.trim(), d.blurb.trim(), chosen), chosen);
+    return Object.assign(editLookReply(), { restarting: !!made.restarting });
   },
   "look-rename": async d => {
     const t = editTheme(d.theme, S.mythemes || []);

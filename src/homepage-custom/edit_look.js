@@ -1,13 +1,18 @@
   // The Look drawer. The panel keeps the colors and the picture as a draft and previews them on this page. They are written with Save, together with the moves.
   var lk = null, lkDrawer = null, lkBody = null, lkBusy = false, lkOn = false, lkBtn = null;
   function lkChanged() { return !!(lk && lk.changed); }
-  function lkSwatch(t, mine) {
+  // The panel sends hex colors, and the styles of the small preview take the three numbers of a color.
+  function lkRgb(hex) {
+    var m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), n = m ? parseInt(m[1], 16) : 0;
+    return (n >> 16 & 255) + ", " + (n >> 8 & 255) + ", " + (n & 255);
+  }
+  function lkSwatch(t) {
     var shot = el("div", "hl-shot"), tabs = el("div", "hl-shot-tabs"), cards = el("div", "hl-shot-cards");
     kids(tabs, [el("span", "on"), el("span"), el("span")]);
-    t.cols.forEach(function (c) { var i = el("i"); i.style.setProperty("--c", c); cards.appendChild(i); });
+    t.cols.forEach(function (c) { var i = el("i"); i.style.setProperty("--c", lkRgb(c)); cards.appendChild(i); });
     kids(shot, [tabs, cards]);
-    shot.style.setProperty("--pc", t.accent);
-    shot.style.setProperty("--pg", t.glass);
+    shot.style.setProperty("--pc", lkRgb(t.accent));
+    shot.style.setProperty("--pg", lkRgb(t.glass));
     shot.style.setProperty("--pa", String(t.alpha));
     shot.style.setProperty("--pr", t.radius + "px");
     shot.style.setProperty("--pe", String(t.edge));
@@ -26,20 +31,21 @@
     return b;
   }
   // Every action of the drawer is one request to the panel. The answer is the whole state again, so the drawer is always drawn from what the panel holds.
-  function lkAsk(op, data, done) {
+  function lkAsk(op, data, done, fail) {
     if (lkBusy) return Promise.resolve();
     lkBusy = true;
     lkDraw();
     return call(op, data).then(function (r) {
       lkBusy = false;
       lk = r;
+      say(hintNow());
       refresh();
       lkDraw();
       if (done) done(r);
     }).catch(function (err) {
       lkBusy = false;
       lkDraw();
-      say(err.message, true);
+      if (fail) fail(err); else say(err.message, true);
     });
   }
   function lkConfirm(title, text, yes, fn) {
@@ -67,8 +73,10 @@
       var chosen = boxes.filter(function (b) { return b.box.checked; }).map(function (b) { return b.id; });
       if (!nm.value.trim()) { err.textContent = "Give the theme a name."; nm.focus(); return; }
       if (!chosen.length) { err.textContent = "Select at least one item for the theme to contain."; return; }
-      d.close();
-      lkAsk("look-make", { name: nm.value.trim(), blurb: bl.value.trim(), parts: chosen }, function () { say("The theme is saved. It is listed under Your Themes."); });
+      lkAsk("look-make", { name: nm.value.trim(), blurb: bl.value.trim(), parts: chosen }, function (r) {
+        d.close();
+        say("The theme is saved. It is listed under Your Themes." + (r.restarting ? " The dashboard restarts for about 10 seconds to store the picture, so wait a moment before you press Save." : ""));
+      }, function (e) { err.textContent = e.message; });
     });
     kids(d.box, [el("p", "hl-note", "Select what the theme should contain, so that using it later changes those too."), field("Name", nm), field("Description", bl, "Optional.")]);
     boxes.forEach(function (b) { d.box.appendChild(b.row); });
@@ -80,8 +88,7 @@
     var d = dialog("Rename the Theme"), nm = textInput("text", t.name, 30, "Theme name"), err = el("div", "hl-err");
     var cancel = button("Cancel", "", function () { d.close(); }), go = button("Rename", "hl-main", function () {
       if (!nm.value.trim()) { err.textContent = "Give the theme a name."; nm.focus(); return; }
-      d.close();
-      lkAsk("look-rename", { theme: t.id, name: nm.value.trim() });
+      lkAsk("look-rename", { theme: t.id, name: nm.value.trim() }, function () { d.close(); }, function (e) { err.textContent = e.message; });
     });
     err.setAttribute("role", "alert");
     kids(d.box, [field("Name", nm), err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), cancel, go])]);
@@ -94,7 +101,7 @@
     if (!server.length) { lkAsk("look-mine", { theme: t.id }); return; }
     if (dirty) { unsaved(); return; }
     var what = server.map(function (p) { return p === "layout" ? "layout (tabs and groups)" : "cards (their names, icons, groups and order)"; }).join(" and ");
-    lkConfirm("Use " + t.name + "?", "This also restores the theme's " + what + ". It is written right away, together with its colors and picture, and Undo in the control panel takes it back. The page reloads.", "Use This Theme", function () {
+    lkConfirm("Use " + t.name + "?", "This also restores the theme's " + what + ". It is written right away, together with its colors and picture. Undo in the control panel takes it back in two steps: first the colors and the picture, then the layout and the cards. The page reloads.", "Use This Theme", function () {
       lkAsk("look-mine", { theme: t.id, confirmed: true }, function (r) {
         if (!r.reload) return;
         try { window.sessionStorage.setItem(AGAIN, "Theme in place. Undo is in the control panel."); } catch (e) {  }

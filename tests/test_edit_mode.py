@@ -1634,6 +1634,11 @@ class EditMode(unittest.TestCase):
         self.assertFalse(look.is_visible(), "only in Edit mode")
         self.look_open(page)
         self.assertEqual(page.locator("#hl-look .hl-themes").first.locator(".hl-theme").count(), 10)
+        colours = page.evaluate("""() => [...document.querySelectorAll('#hl-look .hl-themes:first-of-type .hl-theme')].map(t => {
+            const on = getComputedStyle(t.querySelector('.hl-shot-tabs span.on')).backgroundColor, card = getComputedStyle(t.querySelector('.hl-shot-cards i')).backgroundImage;
+            return on + "|" + card; })""")
+        self.assertNotIn("rgba(0, 0, 0, 0)|none", " ".join(colours), "every small preview shows its colors")
+        self.assertGreater(len(set(colours)), 6, "the previews differ from each other")
         self.assertLessEqual(page.locator('#hl-look .hl-theme[aria-pressed="true"]').count(), 1)
         self.assertFalse(self.btn(page, "Save").is_enabled())
         self.btn(page, "Look").click()
@@ -1732,11 +1737,18 @@ class EditMode(unittest.TestCase):
     def test_a_theme_name_that_is_taken_is_refused_and_the_message_says_so(self):
         page = self.open()
         self.look_open(page)
+        page.locator("#hl-look .hl-theme").nth(2).click()
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
         page.get_by_role("button", name="Make a Theme from These Settings...").click()
         page.locator(".hl-dlg input[aria-label='Theme name']").fill("Deep Teal")
         page.get_by_role("button", name="Save the Theme", exact=True).click()
-        page.wait_for_function("() => /already a theme/i.test(document.querySelector('#hl-editbar .hl-edit-msg').textContent)", timeout=10000)
+        page.wait_for_function("() => /already a theme/i.test(document.querySelector('.hl-dlg .hl-err').textContent)", timeout=10000)
+        self.assertEqual(page.locator(".hl-dlg input[aria-label='Theme name']").input_value(), "Deep Teal", "the window stays open with what was typed")
         self.assertEqual(page.locator("#hl-look .hl-mine").count(), 0)
+        page.locator(".hl-dlg input[aria-label='Theme name']").fill("Quiet Night")
+        page.get_by_role("button", name="Save the Theme", exact=True).click()
+        page.wait_for_selector("#hl-look .hl-mine", timeout=10000)
+        self.assertNotIn("already", page.locator("#hl-editbar .hl-edit-msg").inner_text(), "an old refusal does not stay in the bar")
 
     def test_day_and_night_is_a_draft_until_save_and_then_the_panel_keeps_it(self):
         page = self.open()

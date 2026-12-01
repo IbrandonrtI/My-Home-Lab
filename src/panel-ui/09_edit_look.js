@@ -77,8 +77,8 @@ const EDIT_LOOK_OPS = {
     const chosen = Array.isArray(d.parts) ? d.parts.filter(p => EDIT_LOOK_PARTS.includes(p)) : [];
     if (typeof d.name !== "string" || !d.name.trim() || d.name.length > 30 || typeof d.blurb !== "string" || d.blurb.length > 90) throw new Error("Give the theme a name of up to 30 letters.");
     if (!chosen.length) throw new Error("Select at least one item for the theme to contain.");
-    await makeTheme(themeBody(d.name.trim(), d.blurb.trim(), chosen), chosen);
-    return editLookReply();
+    const made = await makeTheme(themeBody(d.name.trim(), d.blurb.trim(), chosen), chosen);
+    return Object.assign(editLookReply(), { restarting: !!made.restarting });
   },
   "look-rename": async d => {
     const t = editTheme(d.theme, S.mythemes || []);
