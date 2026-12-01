@@ -392,7 +392,7 @@
     Object.keys(v.cards).forEach(function (x) { c[x] = null; });
     Object.keys(v.links).forEach(function (x) { k[x] = null; });
     Object.keys(v.labels).forEach(function (x) { l[x] = { text: null, icon: null }; });
-    lkConfirm("Clear Single Colors?", n + (n === 1 ? " item has" : " items have") + " a color of its own, and a single color wins over One Color for Everything. Clear them so everything takes this color? Cancel keeps them.", "Clear Single Colors", function () {
+    lkConfirm("Clear Single Colors?", n + (n === 1 ? " item has a color of its own" : " items have a color of their own") + ", and a single color wins over One Color for Everything. Clear them so everything takes this color? Cancel keeps them.", "Clear Single Colors", function () {
       if (Object.keys(c).length) lkSet("cards", c);
       if (Object.keys(k).length) lkSet("links", k);
       if (Object.keys(l).length) lkSet("labels", l);

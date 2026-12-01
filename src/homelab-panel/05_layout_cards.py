@@ -94,6 +94,109 @@ def rows_put(css, rows):
     return css.rstrip("\n") + "\n\n" + block
 
 
+SIZES_B1 = "/* >>> homelab sizes >>> written by the control panel; change it with Edit on the dashboard */"
+SIZES_B2 = "/* <<< homelab sizes <<< */"
+SIZE_STEP = 20
+SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size takes the whole row of a list in columns; must match MAXW in the page script
+SIZE_MARK = re.compile(r"/\* ((?:card|group|top):[^|*]+)\|(\d*)\|(\d*) \*/")
+SIZE_LIVE = ":not([data-hl-reset])"  # the dashboard sets this while a size is being reset in Edit mode, so the page can show the unsized look before Save
+TOP_RANGE = "(min-width: 1181px) and (max-width: 1479px)"  # must match topCells() in the page script
+TOP_WIDGETS = {"datetime": '[class*="information-widget-datetime"]', "weather": '[class*="information-widget-openmeteo"]'}
+
+
+def size_rule(key, w, h):
+    """One line of the sizes block for a card, a group or a widget of the top bar. Only a window wider than a phone gets it, because a phone stacks everything. The clock and the weather only get it between 1181 and 1479 px, where they sit in their own row; from 1480 px they share one row with the numbers of the bar."""
+    kind, _, name = key.partition(":")
+    if kind == "card":
+        sel, kids, floor = "html body #inner_wrapper #%s%s" % (name, SIZE_LIVE), "html body #inner_wrapper #%s%s > div:first-child" % (name, SIZE_LIVE), 701
+    elif kind == "group":
+        sel, kids, floor = 'html body #inner_wrapper [data-hl-group="%s"]%s' % (name, SIZE_LIVE), "", 701
+    else:
+        sel, kids, floor = "html body #inner_wrapper %s%s" % (TOP_WIDGETS[name], SIZE_LIVE), "", TOP_RANGE
+    decl = ""
+    if w:
+        decl += "width: %dpx !important; max-width: 100%% !important; " % w
+        if kind == "card" and w >= SIZE_LIMITS["w"][1]:
+            decl += "grid-column: 1 / -1 !important; "  # the widest size means the whole row of a list laid out in columns
+        if kind == "top":
+            decl += "flex: 0 0 auto !important; "
+        elif kind == "group":
+            decl += "flex: 0 0 auto !important; "
+    if h:
+        decl += "min-height: %dpx !important; " % h
+    rule = "@media %s { %s { %s}" % (floor if kind == "top" else "(min-width: %dpx)" % floor, sel, decl)
+    if kids and h:
+        rule += " %s { box-sizing: border-box !important; min-height: %dpx !important; }" % (kids, h)
+    return "%s } /* %s|%s|%s */" % (rule, key, w or "", h or "")
+
+
+def sizes_get(css):
+    """Read the saved sizes from the block in custom.css: {key: {"w": width or None, "h": height or None}}."""
+    a = css.find(SIZES_B1)
+    z = css.find(SIZES_B2, a) if a >= 0 else -1
+    if a < 0 or z < 0:
+        return {}
+    return {m.group(1): {"w": int(m.group(2)) if m.group(2) else None, "h": int(m.group(3)) if m.group(3) else None} for m in SIZE_MARK.finditer(css[a:z])}
+
+
+def sizes_put(css, sizes):
+    """Write the sizes block of custom.css (removed when nothing is sized). Everything else in the file is left as it was."""
+    a = css.find(SIZES_B1)
+    z = css.find(SIZES_B2, a) if a >= 0 else -1
+    if a >= 0 and z >= 0:
+        end = z + len(SIZES_B2)
+        if css[end:end + 1] == "\n":
+            end += 1
+        css = css[:a].rstrip("\n") + ("\n" if css[:a].strip() else "") + css[end:]
+    sizes = {k: v for k, v in sizes.items() if v.get("w") or v.get("h")}
+    if not sizes:
+        return css
+    block = "\n".join([SIZES_B1] + [size_rule(k, sizes[k].get("w"), sizes[k].get("h")) for k in sorted(sizes)] + [SIZES_B2]) + "\n"
+    return css.rstrip("\n") + "\n\n" + block
+
+
+def size_known(key, lines):
+    """True when the key names a card, a group or a top bar widget that exists. The key ends up inside a CSS rule, so only plain names pass."""
+    kind, _, name = key.partition(":") if isinstance(key, str) else ("", "", "")
+    if kind == "card":
+        return bool(re.fullmatch(r"[A-Za-z0-9_-]{1,80}", name)) and any(card_fields(lines, c).get("id") == name for g in services_parse(lines) for c in g["cards"])
+    if kind == "group":
+        return bool(name) and len(name) <= 80 and not re.search(r'[|"\\*/<>{};\n]', name) and name in group_kinds()
+    if kind == "top":
+        return name in TOP_WIDGETS
+    return False
+
+
+def sizes_apply(tx, changes, lines):
+    """Merge the sizes sent from the dashboard into the sizes block: {key: {"w": px, "h": px}} sets the dimensions that are given, and None takes the size of that key away."""
+    if not isinstance(changes, dict) or len(changes) > 300:
+        raise Fail("The sizes are not valid.")
+    css = tx.get(CSS)
+    now = sizes_get(css)
+    new = {k: dict(v) for k, v in now.items()}
+    for key, val in changes.items():
+        if not size_known(key, lines):
+            raise Fail("Something that was resized is not on the dashboard any more. Reload the dashboard and try again.")
+        if val is None:
+            new.pop(key, None)
+            continue
+        if not isinstance(val, dict):
+            raise Fail("The sizes are not valid.")
+        cur = new.setdefault(key, {"w": None, "h": None})
+        for dim, (lo, hi) in SIZE_LIMITS.items():
+            if dim not in val:
+                continue
+            v = val[dim]
+            if v is None:
+                cur[dim] = None
+            elif isinstance(v, bool) or not isinstance(v, int) or v % SIZE_STEP or not lo <= v <= hi:
+                raise Fail("A size must be a multiple of %d from %d to %d pixels." % (SIZE_STEP, lo, hi))
+            else:
+                cur[dim] = v
+    if {k: v for k, v in new.items() if v.get("w") or v.get("h")} != {k: v for k, v in now.items() if v.get("w") or v.get("h")}:
+        tx.put(CSS, sizes_put(css, new))
+
+
 def tab_takes_rows(groups, kinds):
     """True for a tab that holds bookmark groups and nothing but bookmark groups and the Edit Links box: the only kind of tab where groups sit side by side."""
     names = [g["name"] for g in groups]

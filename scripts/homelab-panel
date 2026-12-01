@@ -1525,7 +1525,7 @@ def rows_put(css, rows):
 SIZES_B1 = "/* >>> homelab sizes >>> written by the control panel; change it with Edit on the dashboard */"
 SIZES_B2 = "/* <<< homelab sizes <<< */"
 SIZE_STEP = 20
-SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}
+SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size takes the whole row of a list in columns; must match MAXW in the page script
 SIZE_MARK = re.compile(r"/\* ((?:card|group|top):[^|*]+)\|(\d*)\|(\d*) \*/")
 SIZE_LIVE = ":not([data-hl-reset])"  # the dashboard sets this while a size is being reset in Edit mode, so the page can show the unsized look before Save
 TOP_RANGE = "(min-width: 1181px) and (max-width: 1479px)"  # must match topCells() in the page script
@@ -1544,6 +1544,8 @@ def size_rule(key, w, h):
     decl = ""
     if w:
         decl += "width: %dpx !important; max-width: 100%% !important; " % w
+        if kind == "card" and w >= SIZE_LIMITS["w"][1]:
+            decl += "grid-column: 1 / -1 !important; "  # the widest size means the whole row of a list laid out in columns
         if kind == "top":
             decl += "flex: 0 0 auto !important; "
         elif kind == "group":

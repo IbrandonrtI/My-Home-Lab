@@ -194,6 +194,17 @@ Take a backup of `settings.yaml` and `custom.css` first. Everything here ends wi
 - **101.** Metube and Downtify. While editing, press the *Downloaders* row: it opens (it did nothing before). Metube and Downtify now have a pencil, Downloaders does not. Open the pencil of Metube: the window shows its name, icon and text, and Cancel closes it.
 - **102.** Graph pop-ups. On Stats, point at the Docker CPU graph and the Docker memory graph near their right and lower parts: the pop-up lies over the *Updates* tile and the groups below, not under them. Check Temperature and Jellyfin plays per day as well.
 
+**O. Delivery 29: tabs, wider cards, player height, Calendar bottom**
+
+Take a backup of `settings.yaml`, `custom.css`, `services.yaml` and `bookmarks.yaml` first. Every step ends with Cancel, and the files must equal the backup at the end.
+
+- **103.** Tabs. On Home press Edit, then press *Stats*: the tab opens, Edit mode stays on (the bar shows), Save is off, and the groups of Stats have their handles. Press *Links*, then *Home*: the same. Now move a card on Home without saving and press *Stats*: nothing changes and the bar says *There are changes that are not saved yet*. Cancel (twice) and the page reloads.
+- **104.** Navidrome player. With the player open, in Edit mode pull the bottom of the Navidrome card down by 200 px: the player grows with it, down to the bottom of the card, and nothing is empty below it. Do it again by pulling the Jellyfin card down instead (the card beside it): the player of Navidrome grows too. Close the player: it slides shut. Cancel.
+- **105.** Whole row. In Edit mode pull the right edge of the Navidrome card to the right, past the middle of the way: the size shows *whole row*, and Jellyfin moves below it. Let go, press Save, and the page reloads with Navidrome on the whole row and Jellyfin below it. `custom.css` has `grid-column: 1 / -1` on `#navidrome-card`. Do the same for Jellyfin. Take both back: pull the edge back (or double-click the handle), Save, and the two sit side by side again.
+- **106.** Pushed groups. At about 1440 px, in Edit mode, pull the right edge of *Network & DNS* to the right until *Monitoring & Management* drops to the next row: *Files & Photos* stays below it, on its own row, and does not move up beside it. Pull *Monitoring & Management* wider instead, so it drops: the same. Save and reload: the saved page has the same rows. Double-click the handle to take the width back, Save.
+- **107.** Calendar. At the end of the page *Calendar* and *Files & Photos* end the same distance below their last card (8 px). Pull the bottom edge of *Calendar* down: it ends the same way as a group of the same height.
+- **108.** Label at the edge. On Stats start dragging the *Music Library* group by its handle at the right: the floating label stays whole inside the window.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:

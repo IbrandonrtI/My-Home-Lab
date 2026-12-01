@@ -626,6 +626,139 @@ class EditMode(unittest.TestCase):
             else:
                 self.assertNotEqual(got, want, "at %d px the clock keeps its automatic width" % width)
 
+    def three_groups(self, page):
+        """Network & DNS, a copy of Files & Photos in the middle, and Files & Photos: three groups that share one row."""
+        page.evaluate("""() => { const f = document.querySelector('.services-group[data-hl-group="Files & Photos"]'), g = f.cloneNode(true);
+            g.setAttribute('data-hl-group', 'Monitoring'); g.querySelector('.service-group-name').textContent = 'Monitoring';
+            g.querySelectorAll('li').forEach(l => l.removeAttribute('id'));
+            f.parentNode.insertBefore(g, f); }""")
+
+    def tops(self, page):
+        return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#layout-groups > .services-group')].map(g => [g.getAttribute('data-hl-group'), Math.round(g.getBoundingClientRect().top)]))""")
+
+    def test_a_group_pushed_down_by_a_wider_group_has_its_row_and_the_group_after_it_stays_below(self):
+        page = self.open(1400)
+        self.three_groups(page)
+        t = self.tops(page)
+        self.assertEqual(t["Network & DNS"], t["Monitoring"], "all three start side by side")
+        self.edit(page)
+        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e", 600, 0)
+        t = self.tops(page)
+        self.assertGreater(t["Monitoring"], t["Network & DNS"], "pushed down")
+        self.assertGreater(t["Files & Photos"], t["Monitoring"], "the next group stays below it")
+        self.assertEqual(page.locator("[data-hl-row]").count(), 1)
+        page.mouse.move(5, 5)
+        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e", -900, 0)
+        t = self.tops(page)
+        self.assertEqual(t["Network & DNS"], t["Monitoring"], "pulled back, they share the row again")
+        self.assertEqual(page.locator("[data-hl-row]").count(), 0)
+
+    def test_the_rows_of_the_saved_page_are_kept_without_edit_mode(self):
+        page = self.open(1400)
+        self.three_groups(page)
+        page.evaluate("""() => { const g = document.querySelector('.services-group[data-hl-group="Network & DNS"]'); g.style.setProperty('width', '1200px', 'important'); g.style.setProperty('flex', '0 0 auto', 'important'); document.getElementById('hl-x') || window.dispatchEvent(new Event('resize')); }""")
+        page.wait_for_timeout(400)
+        t = self.tops(page)
+        self.assertGreater(t["Monitoring"], t["Network & DNS"])
+        self.assertGreater(t["Files & Photos"], t["Monitoring"], "also on the normal dashboard")
+
+    def lists_in_columns(self, page):
+        page.evaluate("""() => { const u = document.querySelector('.services-group:has(#navidrome-card) .services-list'); u.style.setProperty('display', 'grid', 'important'); u.style.setProperty('grid-template-columns', '1fr 1fr', 'important'); u.style.setProperty('column-gap', '12px', 'important');
+            u.querySelectorAll('li').forEach(l => { l.style.setProperty('flex', 'none', 'important'); }); }""")
+
+    def test_navidrome_can_take_the_whole_row_and_jellyfin_goes_below_it(self):
+        page = self.open(1400)
+        self.lists_in_columns(page)
+        y = lambda i: page.evaluate("id => Math.round(document.getElementById(id).getBoundingClientRect().top)", i)
+        self.assertLess(abs(y("navidrome-card") - y("jellyfin-card")), 30, "side by side at first")
+        self.edit(page)
+        x, yy = self.centre(page, "#navidrome-card > .hl-rz-e")
+        page.mouse.move(x, yy)
+        page.mouse.down()
+        page.mouse.move(x + 450, yy, steps=6)
+        self.assertIn("whole row", page.locator(".hl-ghost").inner_text())
+        page.mouse.up()
+        self.assertGreater(y("jellyfin-card"), y("navidrome-card"), "Jellyfin moved below")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        self.assertEqual(self.saved_sizes()["card:navidrome-card"]["w"], 2400)
+        self.assertIn("grid-column: 1 / -1 !important", self.saved_css())
+
+    def test_a_card_pulled_less_than_half_way_stays_in_its_column(self):
+        page = self.open(1400)
+        self.lists_in_columns(page)
+        self.edit(page)
+        x, yy = self.centre(page, "#navidrome-card > .hl-rz-e")
+        page.mouse.move(x, yy)
+        page.mouse.down()
+        page.mouse.move(x + 100, yy, steps=5)
+        page.mouse.up()
+        top = lambda i: page.evaluate("id => Math.round(document.getElementById(id).getBoundingClientRect().top)", i)
+        self.assertLess(abs(top("navidrome-card") - top("jellyfin-card")), 30)
+
+    def test_the_label_that_follows_the_pointer_stays_inside_the_window(self):
+        page = self.open(1400)
+        self.edit(page)
+        x, y = self.centre(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(1396, y + 40, steps=6)
+        box = page.locator(".hl-ghost").bounding_box()
+        self.assertLessEqual(box["x"] + box["width"], 1400)
+        self.assertGreaterEqual(box["x"], 0)
+        page.mouse.up()
+
+    def real_player(self, page):
+        """The player as Homepage builds it: the card holds the title and a service container, and the container holds the box of the frame."""
+        page.evaluate("""() => { const c = document.getElementById('navidrome-card').querySelector('.service-card');
+            c.insertAdjacentHTML('beforeend', '<div class="relative flex flex-row w-full service-container" style="display:flex;flex-direction:row;width:100%"><div class="m-1 flex-1 flex flex-col" style="margin:4px;flex:1 1 0%;display:flex;flex-direction:column"><iframe src="/index.html#x" class="h-96" style="height:384px"></iframe></div></div>'); document.documentElement.classList.remove('hl-player-min'); }""")
+
+    def test_the_navidrome_player_grows_with_its_card_and_closes_to_nothing(self):
+        page = self.open(1400)
+        self.real_player(page)
+        got = lambda: page.evaluate("""() => { const f = document.querySelector('#navidrome-card iframe'), l = document.getElementById('navidrome-card');
+            return { frame: f.getBoundingClientRect().height, card: l.getBoundingClientRect().bottom - f.getBoundingClientRect().bottom, want: parseFloat(getComputedStyle(document.getElementById('inner_wrapper')).getPropertyValue('--lk-player-h')) }; }""")
+        a = got()
+        self.assertAlmostEqual(a["frame"], a["want"], delta=1, msg="the player keeps its normal height in a card of normal height")
+        page.evaluate("""() => { const l = document.getElementById('navidrome-card'); l.style.setProperty('min-height', '1000px', 'important'); l.firstElementChild.style.setProperty('min-height', '1000px', 'important'); }""")
+        b = got()
+        self.assertGreater(b["frame"], a["frame"] + 250, "a taller card gives a taller player")
+        self.assertLess(b["card"], 40, "the player reaches the bottom of the card")
+        page.evaluate("document.documentElement.classList.add('hl-player-min')")
+        page.wait_for_timeout(700)
+        self.assertEqual(page.eval_on_selector("#navidrome-card iframe", "e => Math.round(e.parentElement.getBoundingClientRect().height)"), 0)
+
+    def test_the_calendar_group_ends_as_low_as_the_other_groups_of_the_home_page(self):
+        page = self.open(1400)
+        page.evaluate("""() => { const g = document.querySelector('.services-group[data-hl-group="Network & DNS"]').cloneNode(true);
+            g.querySelector('.service-group-name').textContent = 'Calendar'; g.querySelector('li').id = 'cal-agenda'; g.removeAttribute('data-hl-group'); g.classList.add('cal');
+            document.getElementById('layout-groups').appendChild(g); }""")
+        pads = page.evaluate("""() => [...document.querySelectorAll('#layout-groups > .services-group')].map(g => g.querySelector('li[id^=cal-]') ? ['cal', getComputedStyle(g).paddingBottom] : ['other', getComputedStyle(g).paddingBottom])""")
+        cal = [p for k, p in pads if k == "cal"]
+        other = [p for k, p in pads if k == "other"]
+        self.assertEqual(cal, [other[0]], "same space below the last card")
+
+    def test_a_tab_can_be_opened_while_editing_when_nothing_is_changed_and_not_when_something_is(self):
+        page = self.open(1400)
+        page.evaluate("""() => { document.querySelectorAll('#myTab button').forEach(b => b.addEventListener('click', () => {
+            document.querySelectorAll('#myTab button').forEach(x => x.setAttribute('aria-selected', String(x === b))); })); }""")
+        self.edit(page)
+        self.drag(page, "#navidrome-card", "#jellyfin-card")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        page.locator("#Customize-tab").click()
+        self.assertEqual(page.get_attribute("#Home-tab", "aria-selected"), "true", "blocked while a change is not saved")
+        self.assertIn("not saved", page.locator("#hl-editbar").inner_text())
+        page = self.open(1400)
+        page.evaluate("""() => { document.querySelectorAll('#myTab button').forEach(b => b.addEventListener('click', () => {
+            document.querySelectorAll('#myTab button').forEach(x => x.setAttribute('aria-selected', String(x === b))); })); }""")
+        self.edit(page)
+        page.locator("#Customize-tab").click()
+        self.assertEqual(page.get_attribute("#Customize-tab", "aria-selected"), "true", "opened")
+        page.wait_for_timeout(900)
+        self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-editing')"), "still editing")
+        self.assertFalse(self.btn(page, "Save").is_enabled(), "nothing from the other tab is kept")
+
     def test_the_navidrome_edge_handle_gets_the_pointer_over_the_player_frame_that_is_cut_off_at_the_card(self):
         page = self.open(1400)
         page.evaluate("""() => { const c = document.getElementById('navidrome-card').querySelector('.service-card'), d = document.createElement('div');

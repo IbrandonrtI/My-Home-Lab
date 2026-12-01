@@ -294,6 +294,13 @@ class Sizes(unittest.TestCase):
         self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: 600px !important;', css)
         self.assertIn('[class*="information-widget-datetime"]:not([data-hl-reset]) { width: 180px !important;', css)
 
+    def test_the_widest_size_of_a_card_takes_the_whole_row_of_a_list_in_columns(self):
+        self.size({"card:navidrome-card": {"w": 2400}, "card:tailscale-card": {"w": 440}, "group:Files & Photos": {"w": 2400}})
+        css = self.p.read(self.p.CSS)
+        self.assertIn("#navidrome-card:not([data-hl-reset]) { width: 2400px !important; max-width: 100% !important; grid-column: 1 / -1 !important; }", css)
+        self.assertNotIn("grid-column", [l for l in css.split("\n") if "#tailscale-card:not" in l][0], "a narrower card stays in its column")
+        self.assertNotIn("grid-column", [l for l in css.split("\n") if 'data-hl-group="Files & Photos"' in l][0], "only cards get it")
+
     def test_a_second_save_changes_only_what_it_sends(self):
         self.size({"card:tailscale-card": {"w": 440, "h": 120}, "top:datetime": {"w": 180}})
         self.size({"card:tailscale-card": {"h": 160}, "top:weather": {"w": 200}})

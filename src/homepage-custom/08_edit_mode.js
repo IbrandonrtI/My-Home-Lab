@@ -8,7 +8,7 @@
   var NOSIZE = { "downloaders-card": 1 };
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
   var mode = false, busy = false, leaving = false, info = null, locked = {}, start = "", dirty = false;
-  var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null, gbase = {}, gneed = {};
+  var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null, gbase = {}, gneed = {}, settling = 0;
 
   function el(tag, cls, text) {
     var n = document.createElement(tag);
@@ -189,7 +189,7 @@
   }
   function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0; }
   function refresh() {
-    dirty = mode && (cardsChanged() || linksChanged() || lkChanged());
+    dirty = mode && !settling && (cardsChanged() || linksChanged() || lkChanged());
     draw();
   }
   function place() {
@@ -326,7 +326,66 @@
       z.setAttribute("aria-label", label + ". " + (side === "e" ? "Press the left or right arrow key to change the width." : side === "s" ? "Press the up or down arrow key to change the height." : "Press an arrow key to change the size."));
     });
   }
+  // Another tab was opened while editing. Homepage draws the groups of the new tab a moment later, so Edit mode takes that page as the new starting point once it has stopped changing, and nothing is saved from the old tab.
+  function settle() {
+    window.clearTimeout(settling);
+    settling = window.setTimeout(function () {
+      settling = 0;
+      if (!mode) return;
+      start = JSON.stringify(read());
+      linkStart();
+      sized = {};
+      gbase = {};
+      gneed = {};
+      dirty = false;
+      decorate();
+      say(hintNow());
+      draw();
+    }, 400);
+  }
+  function tabClick(e) {
+    var b = mode && e.target.closest && e.target.closest("#myTab button");
+    if (!b || b.getAttribute("aria-selected") === "true") return;
+    if (busy || dirty || drag || rz) {
+      e.preventDefault();
+      e.stopPropagation();
+      say("There are changes that are not saved yet. Press Save or Cancel first.", true);
+      return;
+    }
+    discard = 0;
+    settle();
+    refresh();
+  }
+  // Groups that sit side by side and are given a width of their own: a group that does not fit any more drops to the next row, and the group that follows it stays below it, on a row of its own, instead of moving up beside it. This runs on the saved page too, because the sizes are kept in the stylesheet.
+  var rowsBusy = 0;
+  function rowFix() {
+    rowsBusy = 0;
+    var box = document.getElementById("layout-groups");
+    if (!box) return;
+    var all = Array.prototype.slice.call(box.children).filter(function (g) { return g.classList && g.classList.contains("services-group"); });
+    all.forEach(function (g) { if (g.hasAttribute("data-hl-row")) g.removeAttribute("data-hl-row"); });
+    if (window.getComputedStyle(box).display !== "flex") return;
+    var seen = all.map(function (g, i) {
+      var cs = window.getComputedStyle(g), r = g.getBoundingClientRect();
+      return { g: g, i: i, order: parseInt(cs.order, 10) || 0, top: r.top, w: r.width, fixed: cs.flexGrow === "0" && cs.flexBasis === "auto", on: r.height > 0 && cs.display !== "none" };
+    }).filter(function (x) { return x.on; });
+    if (!seen.some(function (x) { return x.fixed; })) return;
+    seen.sort(function (a, b) { return a.order - b.order || a.i - b.i; });
+    var hit = [], room = box.getBoundingClientRect().width;
+    for (var k = 1; k < seen.length - 1; k++) {
+      var p = seen[k - 1], x = seen[k], y = seen[k + 1];
+      // A group below a row that is full from edge to edge did not drop because of a width, so it is left alone.
+      if (x.top > p.top + 2 && p.w < room - 2 && Math.abs(y.top - x.top) < 2 && (p.fixed || x.fixed) && !y.fixed) hit.push(y.g);
+    }
+    hit.forEach(function (g) { g.setAttribute("data-hl-row", "1"); });
+  }
+  function rowsSoon() {
+    if (rowsBusy) return;
+    rowsBusy = window.requestAnimationFrame(rowFix);
+  }
   function soon() {
+    if (settling) settle();
+    rowsSoon();
     if (queued) return;
     queued = true;
     window.requestAnimationFrame(function () { queued = false; decorate(); if (bar) draw(); });
@@ -384,7 +443,7 @@
   }
   function clearSize(n) {
     var f = firstBox(n);
-    ["width", "max-width", "flex", "min-height"].forEach(function (p) { n.style.removeProperty(p); });
+    ["width", "max-width", "flex", "min-height", "grid-column"].forEach(function (p) { n.style.removeProperty(p); });
     if (f) { f.style.removeProperty("min-height"); f.style.removeProperty("box-sizing"); }
   }
   // The shortest height the content allows, so a card or group is never made smaller than what it holds.
@@ -417,8 +476,31 @@
     }
     return { el: g, key: key, base: base };
   }
+  // A card in a list that is laid out in columns (the two players of the media group, the tiles of the stats) cannot be wider than its column, so it has two sizes: its column, or the whole row. Pulled past the middle of the way, it takes the whole row and what follows moves below it. The widest size stored (MAXW) means the whole row.
+  function columns(n) {
+    var ul = n.parentNode, cs;
+    if (kindOf(n) !== "card" || !ul || ul.nodeType !== 1) return null;
+    cs = window.getComputedStyle(ul);
+    var cols = cs.gridTemplateColumns.split(" ");
+    if (cs.display !== "grid" || cols.length < 2) return null;
+    // The width of a column is worked out from the list, not read from the tracks: a card with a width of its own makes its track as wide.
+    var row = ul.getBoundingClientRect().width, gap = parseFloat(cs.columnGap) || 0;
+    return { col: (row - gap * (cols.length - 1)) / cols.length, row: row };
+  }
+  function putRow(n, want, c) {
+    var full = want > (c.col + c.row) / 2, s = n.style;
+    s.setProperty("grid-column", full ? "1 / -1" : "auto", "important");
+    if (full) {
+      s.setProperty("width", "auto", "important");
+      s.setProperty("max-width", "100%", "important");
+      return { g: undefined, gshown: 0, w: MAXW, shown: c.row };
+    }
+    var t = settleWidth(n, want);
+    return { g: undefined, gshown: 0, w: t.full ? null : t.w, shown: t.shown };
+  }
   function putWidth(n, want, grp) {
-    var out = { g: undefined, gshown: 0 };
+    var out = { g: undefined, gshown: 0 }, cols = columns(n);
+    if (cols) return putRow(n, want, cols);
     if (grp) {
       var b = grp.base, ckey = n.getAttribute("data-hl-size"), needs = gneed[grp.key] || (gneed[grp.key] = {}), top = want;
       Object.keys(needs).forEach(function (k) { if (k !== ckey && needs[k] > top) top = needs[k]; });
@@ -471,13 +553,18 @@
     if (cur.w === undefined && cur.h === undefined) delete sized[key]; else sized[key] = cur;
   }
   function sizeText(w, h, k) {
-    var ws = w === null ? "full width" : w + (k === "top" ? " px wide" : "");
+    var ws = w === null ? "full width" : w >= MAXW && k === "card" ? "whole row" : w + (k === "top" ? " px wide" : "");
     return k === "top" ? ws : ws + " × " + h;
   }
   function startResize(e, z) {
     var n = z.parentNode, side = z.getAttribute("data-hl-side"), r = n.getBoundingClientRect(), k = kindOf(n), fl = FLOOR[k] || FLOOR.card;
     rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, w: side !== "s", h: side !== "e" && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: side === "s" ? null : groupOf(n), put: null };
     e.preventDefault();
+  }
+  // The label that follows the pointer stays inside the window, also at the right edge.
+  function ghostAt(g, e) {
+    var x = Math.max(4, Math.min(e.clientX + 14, window.innerWidth - g.offsetWidth - 8)), y = Math.min(e.clientY + 14, window.innerHeight - g.offsetHeight - 4);
+    g.style.transform = "translate(" + x + "px," + Math.max(4, y) + "px)";
   }
   function moveResize(e) {
     if (!rz.on) {
@@ -492,9 +579,10 @@
     if (rz.w) {
       rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + e.clientX - rz.x))), rz.grp);
       rz.nw = rz.put.w;
+      rowFix();
     }
     rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh : visibleH(rz.el), k);
-    rz.ghost.style.transform = "translate(" + (e.clientX + 14) + "px," + (e.clientY + 14) + "px)";
+    ghostAt(rz.ghost, e);
   }
   function endResize() {
     var d = rz;
@@ -506,6 +594,7 @@
     noteGroup(d.grp, d.put);
     if (kindOf(d.el) === "group") forgetGroup(d.el);
     discard = 0;
+    rowFix();
     refresh();
   }
   // A double click on a handle takes the size back to automatic. The saved size stays on the page until Save, so the element is marked and the saved rule steps aside.
@@ -514,6 +603,7 @@
     clearSize(n);
     n.setAttribute("data-hl-reset", "1");
     sized[key] = null;
+    rowFix();
     if (kindOf(n) === "group") forgetGroup(n);
     else { var gp = n.closest(".services-group"), gk = gp && gp.getAttribute("data-hl-size"); if (gk && gneed[gk]) delete gneed[gk][key]; }
     discard = 0;
@@ -546,7 +636,7 @@
       document.body.appendChild(drag.ghost);
       document.documentElement.classList.add("hl-dragmode");
     }
-    drag.ghost.style.transform = "translate(" + (e.clientX + 14) + "px," + (e.clientY + 14) + "px)";
+    ghostAt(drag.ghost, e);
     drag.cx = e.clientX;
     drag.cy = e.clientY;
     put(drag);
@@ -593,7 +683,7 @@
     var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), snap(r.height) + dy)) : undefined;
     var put = null;
     if (h) showSize(n, 0, h);
-    if (w) put = putWidth(n, w, grp);
+    if (w) { put = putWidth(n, w, grp); rowFix(); }
     noteSize(n, put ? put.w : undefined, h, -1000, -1000, put ? put.shown : 0);
     noteGroup(grp, put);
     if (k === "group") forgetGroup(n);
@@ -680,6 +770,7 @@
   function init() {
     buildBar();
     draw();
+    rowsSoon();
     again();
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("pointermove", onMove);
@@ -690,6 +781,7 @@
     document.addEventListener("click", function (e) {
       if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit, .hl-dl-head")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
+    document.addEventListener("click", tabClick, true);
     document.addEventListener("dragstart", function (e) { if (mode) e.preventDefault(); }, true);
     window.addEventListener("beforeunload", function (e) { if (mode && dirty && !leaving) { e.preventDefault(); e.returnValue = ""; } });
     window.addEventListener("resize", function () { draw(); soon(); });

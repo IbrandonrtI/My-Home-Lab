@@ -587,7 +587,7 @@ li[id^="stat-"], li[id^="cal-"] { position: relative !important; background-colo
 #stat-music, #stat-songs { --accent: 236, 72, 153; }
 #cal-month { --accent: 36, 140, 255; }
 #cal-agenda { --accent: 147, 51, 234; }
-.services-group:has(li[id^="stat-"]), .services-group:has(li[id^="cal-"]) { padding-bottom: 1.1rem !important; }
+.services-group:has(li[id^="stat-"]) { padding-bottom: 1.1rem !important; }
 li[id^="stat-"] .service-block-value { font-size: 1rem !important; font-weight: 600 !important; color: var(--lk-text); }
 li[id^="stat-"] .service-block-label { opacity: 0.7; }
 
@@ -672,7 +672,15 @@ li[id^="stat-"] .service-block-label { opacity: 0.7; }
 @media (max-width: 520px) { #inner_wrapper .hl-gheight + .hl-height-pop { right: 8px; top: 38px; width: calc(100% - 16px); } }
 html.hl-player-min #inner_wrapper #navidrome-card .hl-shrink::before { transform: translate(-50%, -25%) rotate(-135deg); }
 #inner_wrapper #navidrome-card div:has(> iframe) { max-height: calc(var(--lk-player-h) + 8px); transition: max-height 0.35s ease, opacity 0.25s ease 0.05s; }
-html.hl-player-min #inner_wrapper #navidrome-card div:has(> iframe) { max-height: 0 !important; opacity: 0; transition: max-height 0.35s ease, opacity 0.2s ease; }
+html.hl-player-min #inner_wrapper #navidrome-card .service-card > div:has(> iframe) { max-height: 0 !important; opacity: 0; transition: max-height 0.35s ease, opacity 0.2s ease; }
+/* The player fills its card, so a taller card (pulled by hand, or stretched by the card beside it) gives a taller player. The card is a column, the box of the player takes the room that is left, and closing the player slides that room away. */
+#inner_wrapper #navidrome-card .service-card:has(> .service-container) { display: flex !important; flex-direction: column; }
+#inner_wrapper #navidrome-card .service-card > .service-container { flex: 1 1 auto; min-height: 0; display: grid !important; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; transition: grid-template-rows 0.35s ease; }
+#inner_wrapper #navidrome-card .service-container > div:has(> iframe) { max-height: none; min-height: 0; }
+#inner_wrapper #navidrome-card .service-container iframe { flex: 1 1 0; height: auto !important; min-height: var(--lk-player-h); }
+html.hl-player-min #inner_wrapper #navidrome-card .service-card > .service-container { grid-template-rows: 0fr; }
+html.hl-player-min #inner_wrapper #navidrome-card .service-container > div:has(> iframe) { opacity: 0; transition: opacity 0.2s ease; }
+@media (prefers-reduced-motion: reduce) { #inner_wrapper #navidrome-card .service-card > .service-container { transition: none !important; } }
 #inner_wrapper #navidrome-card .service-card { transition: border-color 0.2s ease; }
 @media (prefers-reduced-motion: reduce) { #inner_wrapper #navidrome-card div:has(> iframe) { transition: none !important; } }
 
@@ -1618,7 +1626,6 @@ html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { conten
 @media (max-width: 700px) { #hl-editbar { display: none !important; } }
 
 html.hl-editing #inner_wrapper { padding-bottom: 90px; }
-html.hl-editing #myTab button { pointer-events: none; opacity: 0.55; }
 html.hl-editing iframe:not(#hl-edit-bridge) { pointer-events: none; }
 html.hl-editing li.service, html.hl-editing li.service a, html.hl-editing li.service img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 html.hl-editing li.service[data-hl-move="1"] { position: relative; cursor: grab; }
@@ -1804,4 +1811,6 @@ html.hl-edit-login #hl-edit-bridge {
   padding: 7px 18px; border-radius: 999px; color: #eef2f9; border: 1px solid rgba(255, 255, 255, 0.25); background: rgba(255, 255, 255, 0.08);
 }
 @media (prefers-reduced-motion: reduce) { #hl-editbar, .hl-ghost { transition: none; } }
+/* A group that sits below a group that was given a width of its own takes a row of its own, so it does not move up beside the group that was pushed down (see rowFix in the Edit script). */
+#inner_wrapper #layout-groups > .services-group[data-hl-row] { flex: 1 1 100% !important; max-width: 100% !important; }
 /* <<< homelab tabs <<< */
