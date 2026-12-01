@@ -143,6 +143,20 @@ Take a backup of `bookmarks.yaml`, `settings.yaml` and `custom.css` first. Press
 - **70.** A stale Save. Open the Links tab in Edit mode in one window and, in a second browser context, add a link in the Customize panel. Then move a link in the first window and press Save: it is refused with a message that says the links were changed, the page stays in Edit mode, and only the second window's change is in `bookmarks.yaml`. Then put everything back.
 - **71.** Survival. After a Save of moves, run `sudo homelab-setup refresh` twice and check that the order is as saved. Edit a link's name with the pencil afterwards and check that the order stays.
 
+**K. Look: themes** (added with Stage 3c-1)
+
+Take a backup of `settings.yaml`, `custom.css`, `.panel-themes.json` and `.panel-schedule.json` first (a file that does not exist is fine). Press Edit on the Home tab at 1440 px wide, then **Look**. Put everything back at the end (Undo, one step per Save; delete the themes you made) and compare with the backup.
+
+- **72.** The drawer. Look opens a drawer on the right with ten theme tiles (name, short text, a small preview), the picture box, Your Themes (only when there are some), *Make a Theme from These Settings* and Day and Night. It sits above the bottom bar and does not overlap it, also when the bar's message is long. Look again or Close shuts it. Check at 1440, 1200 and 1024 px, and that the buttons below the fold can be reached by scrolling the drawer.
+- **73.** Preview. Choose three themes one after another. Each shows on the page behind the drawer within a second (colors, glass, shapes, the picture), the chosen tile is marked, and Save turns on. Nothing is written: `custom.css` and `settings.yaml` are the same as in the backup.
+- **74.** Cancel. After choosing a theme, Cancel and *Discard changes?*: the page reloads with the old look, and no file changed.
+- **75.** Save. Choose a theme and Save. The page reloads with the theme, `custom.css` and `settings.yaml` have changed (the picture is in `settings.yaml`), and Look shows that theme as chosen with Save off. One Undo in the Customize panel takes it back.
+- **76.** The picture box. With the box cleared, choose a theme and Save: the colors change and the picture stays. With the box ticked, the picture changes too.
+- **77.** Your themes. Make a theme with Look and Background Picture ticked: it appears under Your Themes with chips, and `.panel-themes.json` has it. Rename it. Use it after choosing another theme: its colors and picture come back as a draft. Try an existing name: the message in the bar says it is taken. Delete it.
+- **78.** A theme with layout or cards. Make a theme that also contains the layout, change the layout, then use the theme: a window explains that it is written at once. After the reload the layout is back, and Undo takes it back.
+- **79.** Day and Night. Tick the box, choose fixed times and two themes: Save turns on, and nothing is written yet. Save: `.panel-schedule.json` is enabled with those times and the dashboard switches theme. Open Look again: the box is ticked and Save is off. Clear the box and Save: it is off in the file.
+- **80.** Unsaved changes. After choosing a theme, the pencil on a card says to press Save or Cancel first. A move of a card and a theme chosen together are kept by one Save.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:

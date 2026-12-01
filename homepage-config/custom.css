@@ -1703,6 +1703,39 @@ html.hl-editing .bookmark-group-name.hl-trim { max-width: var(--hl-name-max); ov
 .hl-dlg .hl-item-t { display: flex; flex-direction: column; min-width: 0; flex: 1 1 auto; }
 .hl-dlg .hl-item-t span { font-size: 12px; color: var(--lk-muted, #a9b4c7); }
 .hl-dlg .hl-badge { flex: 0 0 auto; font-size: 11px; padding: 2px 8px; border-radius: 999px; background: rgba(var(--lk-ink, 255, 255, 255), 0.1); }
+/* Look: a drawer on the right side of the window with the themes. The page behind it shows the draft as you choose. It sits above the bottom bar and below the windows. */
+.hl-look { position: fixed; z-index: 1400; top: max(16px, env(safe-area-inset-top, 0px)); right: max(18px, env(safe-area-inset-right, 0px)); bottom: calc(max(18px, env(safe-area-inset-bottom, 0px)) + 64px); width: min(400px, calc(100vw - 36px)); max-height: none; padding: 0; display: flex; flex-direction: column; overflow: hidden; }
+.hl-look .hl-look-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 10px; border-bottom: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.12); }
+.hl-look .hl-look-head h2 { margin: 0; }
+.hl-look .hl-look-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 12px 16px 16px; }
+.hl-look .hl-look-body h3 { margin: 16px 0 6px; }
+.hl-look .hl-note { margin: 0 0 10px; }
+.hl-look .hl-themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; }
+.hl-look .hl-theme { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; padding: 6px; border-radius: 12px; font: inherit; text-align: left; color: inherit; cursor: pointer; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.16); background: rgba(var(--lk-ink, 255, 255, 255), 0.05); }
+.hl-look .hl-theme:hover:not(:disabled) { background: rgba(var(--lk-ink, 255, 255, 255), 0.12); }
+.hl-look .hl-theme[aria-pressed="true"] { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.9); box-shadow: 0 0 0 1px rgba(var(--lk-accent, 138, 180, 255), 0.9); }
+.hl-look .hl-theme:disabled { opacity: 0.6; cursor: default; }
+.hl-look .hl-theme:focus-visible { outline: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.9); outline-offset: 1px; }
+.hl-look .hl-theme-b { font-size: 11px; color: var(--lk-muted, #a9b4c7); overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.hl-look .hl-shot { display: flex; flex-direction: column; gap: 6px; height: 64px; padding: 7px; border-radius: 8px; overflow: hidden; background: linear-gradient(135deg, #1d2f4d, #3b2a52 60%, #1b3b3a); }
+.hl-look .hl-shot-tabs { display: flex; gap: 3px; }
+.hl-look .hl-shot-tabs span { width: 18px; height: 6px; border-radius: 99px; background: rgba(var(--pg), var(--pa)); border: 1px solid rgba(255, 255, 255, var(--pe)); }
+.hl-look .hl-shot-tabs span.on { background: rgb(var(--pc)); border-color: rgb(var(--pc)); }
+.hl-look .hl-shot-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; flex: 1; }
+.hl-look .hl-shot-cards i { border-radius: var(--pr); background: linear-gradient(135deg, rgba(var(--c), 0.6), rgba(var(--c), 0.12) 70%), rgba(var(--pg), var(--pa)); border: 1px solid rgba(255, 255, 255, var(--pe)); box-shadow: var(--prm, none); }
+.hl-look .hl-mine { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.hl-look .hl-mine .hl-actions { flex-wrap: wrap; margin: 0; }
+.hl-look .hl-mine .hl-btn { padding: 4px 10px; font-size: 12px; }
+.hl-look .hl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 8px; }
+.hl-look .hl-tag { padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.2); color: var(--lk-muted, #a9b4c7); }
+.hl-look .hl-btn[aria-pressed="true"] { background: rgba(var(--lk-accent, 138, 180, 255), 0.35); border-color: rgba(var(--lk-accent, 138, 180, 255), 0.8); }
+.hl-look .hl-check { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; cursor: pointer; }
+.hl-look input[type="time"] { box-sizing: border-box; width: 100%; padding: 8px 10px; border-radius: 10px; font: inherit; color: inherit; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.22); background: rgba(var(--lk-ink, 255, 255, 255), 0.06); }
+.hl-part { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 8px; }
+.hl-part > span { display: flex; flex-direction: column; }
+#hl-editbtn > .hl-lookbtn[aria-pressed="true"] { background: rgba(var(--lk-accent, 138, 180, 255), 0.35); }
+#hl-editbtn > .hl-lookbtn[hidden] { display: none; }
+@media (max-height: 560px) { .hl-look { bottom: 16px; } }
 /* Resizing: the right edge, the bottom edge and the corner of a card, a group or a widget of the top bar. A group's handles sit just outside it, so they never share a spot with the handles of the cards inside. */
 html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz { position: absolute; z-index: 7; box-sizing: border-box; touch-action: none; border-radius: 6px; }

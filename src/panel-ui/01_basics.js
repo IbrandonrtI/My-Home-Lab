@@ -17,7 +17,7 @@ const framed = window.parent !== window;
 let S = null;
 let view = "look";
 let stripEl = null;
-let lookW = null, bgW = null, layW = null, linkW = null, linkBase = "", schedW = null;
+let lookW = null, bgW = null, layW = null, linkW = null, linkBase = "", schedW = null, schedOn = null;
 const root = document.getElementById("app");
 const LOOKVIEWS = ["look"];
 const BLURS = ["none", "sm", "md", "lg", "xl", "2xl", "3xl"];
@@ -127,7 +127,7 @@ function afterChange(reload) {
   return api("GET", "/api/state").then(s => {
     const y = window.scrollY;
     S = s;
-    lookW = bgW = layW = linkW = schedW = null;
+    lookW = bgW = layW = linkW = schedW = schedOn = null;
     clearDraft();
     render();
     window.scrollTo(0, y);
@@ -264,6 +264,7 @@ window.addEventListener("hashchange", () => {
 
 function render() {
   if (!S) return;
+  if (ONLY === "edit") { applyAccent(); return; }
   try { sessionStorage.setItem("hlp-view", view); } catch (e) {  }
   if (ONLY !== "links" && location.hash.slice(1) !== view) { try { history.replaceState(null, "", "#" + view); } catch (e) {  } }
   const fns = { look: viewLook, layout: viewLayout, cards: viewCards, drives: viewDrives, upload: viewUpload, backups: viewBackups, updates: viewUpdates, links: viewLinks };

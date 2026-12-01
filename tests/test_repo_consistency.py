@@ -239,6 +239,26 @@ class PageScripts(unittest.TestCase):
         for cls in (".hl-ggrip", 'li.bookmark[data-hl-move="1"]', 'li.bookmark[data-hl-move="1"] > a *', '.bookmark-group[data-hl-move="1"]'):
             self.assertIn(cls, css)
 
+    def test_the_look_drawer_on_the_page_uses_the_actions_fields_and_class_names_the_panel_and_the_stylesheet_know(self):
+        """The drawer sends actions to the panel's hidden copy, reads the fields of its answer and is drawn by the stylesheet. The preview comes from the panel through the messages the dashboard already accepts."""
+        js, css, ui = read("homepage-config/custom.js"), read("homepage-config/custom.css"), read("panel/ui/app.js")
+        ops = re.search(r"const EDIT_LOOK_OPS = \{(.*?)\n\};\nObject\.assign\(EDIT_OPS, EDIT_LOOK_OPS\)", ui, re.S)
+        self.assertTrue(ops, "the panel passes the look actions into the bridge")
+        known = set(re.findall(r'^  "?(look[a-z-]*)"?: async', ops.group(1), re.M))
+        used = set(re.findall(r'(?:call|lkAsk)\("(look[a-z-]*)"', js))
+        self.assertEqual(used, known, "every action the drawer sends is in the panel's list, and every action in the list is used")
+        reply = ui[ui.index("function editLookReply"):ui.index("function editTheme")]
+        for key in set(re.findall(r"\blk\.([a-z]+)\b", js)) | set(re.findall(r"\br\.([a-z]+)\b", js[js.index("var lk = null"):js.index("function lkBar")])):
+            self.assertIn(key + ":", reply + ops.group(1), "the drawer reads %s, which the panel must send" % key)
+        for key in set(re.findall(r"\bs\.([a-zA-Z]+)\b", js[js.index("function lkSched"):js.index("function lkDraw")])):
+            self.assertIn(key + ":", ui[ui.index("function schedState"):ui.index("function schedDirty")], "the Day and Night part reads %s" % key)
+        for key in set(re.findall(r"\bt\.([a-z]+)\b", js[js.index("function lkSwatch"):js.index("function lkTile")])):
+            self.assertIn(key + ":", ui[ui.index("function themeTileData"):ui.index("function themeTile(")], "the tile reads %s" % key)
+        self.assertIn('frames[i].id === "hl-edit-bridge"', js, "the dashboard accepts the preview from the hidden copy")
+        for cls in (".hl-look", ".hl-themes", ".hl-theme", ".hl-shot", ".hl-shot-tabs", ".hl-shot-cards", ".hl-mine", ".hl-tag", ".hl-check"):
+            self.assertIn(cls, css)
+            self.assertIn(cls[1:], js, "the page script uses " + cls)
+
     def test_resizing_uses_the_same_names_in_the_page_script_the_stylesheet_and_the_panel(self):
         """The page script marks what can be resized, the panel writes the rules, and the stylesheet draws the handles. A name that differs in one place makes resizing stop without any error."""
         js, css, ui, panel = read("homepage-config/custom.js"), read("homepage-config/custom.css"), read("panel/ui/app.js"), read("scripts/homelab-panel")

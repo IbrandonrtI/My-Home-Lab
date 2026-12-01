@@ -43,6 +43,10 @@ async function chooseMyTheme(t) {
     try { await api("POST", "/api/mytheme", { op: "apply", id: t.id }); await afterChange(true); } catch (e) { return fail(e); }
     if (framed && autoReload()) await new Promise(r => setTimeout(r, 1400));
   }
+  useMyThemeLook(t);
+}
+// The colors and the picture of one of your own themes become the draft. The layout and the cards of a theme are written by the panel, not here.
+function useMyThemeLook(t) {
   const def = S.look.defaults;
   if (t.parts.includes("look")) {
     const base = clone(def); base.tabs = Object.assign({}, def.tabs);
@@ -58,6 +62,18 @@ async function chooseMyTheme(t) {
 }
 async function refreshMyThemes() { const s = await api("GET", "/api/state"); S.mythemes = s.mythemes; S.undo = s.undo; render(); }
 // The dialog that saves the current look as a new theme.
+// What a new theme of your own is saved with: the look and the picture as they are on screen now, also what is not saved yet.
+function themeBody(name, blurb, chosen) {
+  const cur = allThemes().find(x => x.id === lookW.theme);
+  const B = bgW || savedBg(), sb = S.background;
+  return { op: "create", name, blurb, parts: chosen, look: lookOut(), ui: cur && cur.ui,
+    background: { image: B.url || sb.image || "", blur: B.blur || "none", saturate: B.saturate, brightness: B.brightness, opacity: B.opacity } };
+}
+async function makeTheme(body, chosen) {
+  const r = await api("POST", "/api/mytheme", body);
+  await refreshMyThemes();
+  if (chosen.includes("look")) { lookW.theme = r.id; lookChanged(); render(); }
+}
 function createThemeDialog() {
   const name = h("input", { type: "text", maxlength: 30, placeholder: "For example: Movie Night", "aria-label": "Theme name" });
   const blurb = h("input", { type: "text", maxlength: 90, placeholder: "Optional: a few words about it", "aria-label": "Theme description" });
@@ -78,14 +94,10 @@ function createThemeDialog() {
       const chosen = boxes.filter(b => b.box.checked).map(b => b.id);
       if (!name.value.trim()) { err.textContent = "Give the theme a name."; name.focus(); return; }
       if (!chosen.length) { err.textContent = "Select at least one item for the theme to contain."; return; }
-      const cur = allThemes().find(x => x.id === lookW.theme);
-      const B = bgW || savedBg(), sb = S.background;
-      const body = { op: "create", name: name.value.trim(), blurb: blurb.value.trim(), parts: chosen, look: lookOut(), ui: cur && cur.ui,
-        background: { image: B.url || sb.image || "", blur: B.blur || "none", saturate: B.saturate, brightness: B.brightness, opacity: B.opacity } };
+      const body = themeBody(name.value.trim(), blurb.value.trim(), chosen);
       try {
-        const r = await api("POST", "/api/mytheme", body);
-        d.close(); await refreshMyThemes();
-        if (chosen.includes("look")) { lookW.theme = r.id; lookChanged(); render(); }
+        await makeTheme(body, chosen);
+        d.close();
         toast("The theme “" + body.name + "” is saved. It is listed under Your Themes.");
       } catch (e) { err.textContent = e.message; }
     } }, "Save the Theme")));
@@ -110,20 +122,26 @@ function myThemeTile(t) {
         try { await api("POST", "/api/mytheme", { op: "delete", id: t.id }); await refreshMyThemes(); toast("Deleted."); } catch (e) { fail(e); }
       } }, "Delete")));
 }
-function themeTile(t, now, onpick) {
+// What a theme tile shows: the colors, the glass and the three sample cards. The dashboard draws the same tile from this.
+function themeTileData(t) {
   const lk = Object.assign({}, S.look.defaults, t.look);
-  const alpha = glassAlpha(lk);
   const cols = (t.palette && t.palette.length) ? t.palette : t.paintAll ? [t.paintAll].concat(t.paintLinks ? [t.paintLinks] : []) : S.paint.cards.slice(0, 3).map(c => c.color);
+  return { id: t.id, name: t.name, blurb: t.blurb || "", accent: lk.accent, glass: lk.glass, alpha: glassAlpha(lk),
+    radius: Math.round(Math.min(lk.radius, 30) * 0.5), edge: lk.edge / 100, blur: Math.round(lk.glassBlur * 0.5), rim: rimShadow(lk.glassRim, lk.glassBevel, lk.tone),
+    cols: [0, 1, 2].map(i => cols[i % cols.length] || lk.accent) };
+}
+function themeTile(t, now, onpick) {
+  const d = themeTileData(t);
   const shot = h("div", { class: "shot" },
     h("div", { class: "tabs" }, h("span", { class: "on" }), h("span", {}), h("span", {})),
-    h("div", { class: "cards" }, [0, 1, 2].map(i => { const c = h("i", {}); c.style.setProperty("--c", rgb(cols[i % cols.length] || lk.accent).join(", ")); return c; })));
-  shot.style.setProperty("--pc", rgb(lk.accent).join(", "));
-  shot.style.setProperty("--pg", rgb(lk.glass).join(", "));
-  shot.style.setProperty("--pa", alpha);
-  shot.style.setProperty("--pr", Math.round(Math.min(lk.radius, 30) * 0.5) + "px");
-  shot.style.setProperty("--pe", lk.edge / 100);
-  shot.style.setProperty("--bl", Math.round(lk.glassBlur * 0.5) + "px");
-  shot.style.setProperty("--prm", rimShadow(lk.glassRim, lk.glassBevel, lk.tone));
+    h("div", { class: "cards" }, d.cols.map(c => { const i = h("i", {}); i.style.setProperty("--c", rgb(c).join(", ")); return i; })));
+  shot.style.setProperty("--pc", rgb(d.accent).join(", "));
+  shot.style.setProperty("--pg", rgb(d.glass).join(", "));
+  shot.style.setProperty("--pa", d.alpha);
+  shot.style.setProperty("--pr", d.radius + "px");
+  shot.style.setProperty("--pe", d.edge);
+  shot.style.setProperty("--bl", d.blur + "px");
+  shot.style.setProperty("--prm", d.rim);
   return h("button", { class: "theme", "aria-pressed": String(now === t.id), onclick: onpick || (() => chooseTheme(t)) }, shot, h("b", {}, t.name), h("span", { class: "small muted" }, t.blurb));
 }
 function themesCard() {
@@ -175,9 +193,22 @@ function polishCard() {
 }
 
 // Day and night: the server changes the theme at sunrise and sunset.
-function scheduleCard() {
+function scheduleStart() {
   const sc = S.schedule || {};
   if (!schedW) schedW = { mode: sc.mode || "sun", dayAt: sc.dayAt || "07:00", nightAt: sc.nightAt || "19:00", day: sc.dayTheme || "liquid", night: sc.nightTheme || "crystalnight" };
+  return schedW;
+}
+// What the server needs to switch themes by itself: the look and the picture sliders of each theme.
+function schedulePackage(W) {
+  const themes = S.look.themes, pk = id => {
+    const t = themes.find(x => x.id === id), g = t.background || {};
+    return { theme: t.id, look: cleanOut(themeLook(t)), bg: g.url ? { blur: g.blur, saturate: g.saturate, brightness: g.brightness, opacity: g.opacity } : {} };
+  };
+  return { op: "save", mode: W.mode, dayAt: W.dayAt, nightAt: W.nightAt, day: pk(W.day), night: pk(W.night) };
+}
+function scheduleCard() {
+  const sc = S.schedule || {};
+  scheduleStart();
   const W = schedW, themes = S.look.themes;
   const box = h("div", {});
   const pick = (label, key) => {
@@ -210,12 +241,8 @@ function scheduleCard() {
         : "Off. Nothing changes by itself."));
   }
   async function save() {
-    const pk = id => {
-      const t = themes.find(x => x.id === id), g = t.background || {};
-      return { theme: t.id, look: cleanOut(themeLook(t)), bg: g.url ? { blur: g.blur, saturate: g.saturate, brightness: g.brightness, opacity: g.opacity } : {} };
-    };
     try {
-      await api("POST", "/api/schedule", { op: "save", mode: W.mode, dayAt: W.dayAt, nightAt: W.nightAt, day: pk(W.day), night: pk(W.night) });
+      await api("POST", "/api/schedule", schedulePackage(W));
       toast("Saved. The dashboard changes theme at " + (W.mode === "sun" ? "sunrise and sunset." : W.dayAt + " and " + W.nightAt + "."));
       await afterChange(true);
     } catch (e) { fail(e); }

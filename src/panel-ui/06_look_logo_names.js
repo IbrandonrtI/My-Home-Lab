@@ -51,9 +51,10 @@ function refreshLookBar() {
   put(lookBarEl, saveBar(lookDirty() || bgDirty(), saveLook, () => { discardPreview(); render(); }, "Save",
     h("button", { onclick: resetLook }, "Reset All Settings")));
 }
-function lookChanged() { lookPreview(); refreshLookBar(); try { sessionStorage.setItem("hlp-draft", JSON.stringify(lookW)); } catch (e) {  } }
+function lookChanged() { lookPreview(); refreshLookBar(); if (ONLY === "edit") return; try { sessionStorage.setItem("hlp-draft", JSON.stringify(lookW)); } catch (e) {  } }
 function clearDraft() { try { sessionStorage.removeItem("hlp-draft"); } catch (e) {  } }
 function startLook() {
+  if (ONLY === "edit") return clone(S.look.values);
   try {
     const d = JSON.parse(sessionStorage.getItem("hlp-draft") || "null");
     if (d && typeof d === "object") { const l = Object.assign(clone(S.look.values), d); if (!same(lookNorm(l), lookNorm(S.look.values))) return l; }
@@ -61,7 +62,10 @@ function startLook() {
   return clone(S.look.values);
 }
 async function saveLook() {
-  try {
+  try { await saveLookNow(); } catch (e) { fail(e); }
+}
+async function saveLookNow() {
+  {
     const both = lookDirty() && bgDirty();
     let restarting = false;
     const bgSaved = bgDirty();
@@ -80,7 +84,7 @@ async function saveLook() {
     toast(restarting ? what + " The dashboard restarts for about 10 seconds…" : what);
     await afterChange(false);
     if (restarting) setTimeout(() => send({ type: "reload", wait: true }), 4000);
-  } catch (e) { fail(e); }
+  }
 }
 async function resetLook() {
   if (!await confirmBox("Reset All Settings?", "Colors, glass, shapes, names, logo and card and label colors return to the defaults. The picture, cards and layout are unchanged. Undo restores the previous settings.", "Reset All Settings")) return;

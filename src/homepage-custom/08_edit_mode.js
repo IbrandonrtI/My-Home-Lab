@@ -185,10 +185,11 @@
     parts.cancel.disabled = busy;
     parts.cancel.textContent = discard ? "Discard changes?" : "Cancel";
     linkDraw();
+    lkDrawBar();
   }
   function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0; }
   function refresh() {
-    dirty = mode && (cardsChanged() || linksChanged());
+    dirty = mode && (cardsChanged() || linksChanged() || lkChanged());
     draw();
   }
   function place() {
@@ -217,6 +218,7 @@
     parts.cancel.addEventListener("click", cancel);
     [parts.msg, parts.save, parts.cancel].forEach(function (n) { bar.appendChild(n); });
     linkBar();
+    lkBar();
     place();
     copyVars(bar);
   }
@@ -650,6 +652,8 @@
     (cardsChanged() ? call("arrange", data) : Promise.resolve()).then(function () {
       return linksChanged() ? saveLinks() : null;
     }).then(function () {
+      return lkSave();
+    }).then(function () {
       say("Saved. The page reloads in a moment.");
       leaving = true;
       setTimeout(reloadOnFreshPage, 900);
@@ -672,6 +676,7 @@
 
 @@include edit_cards.js@@
 @@include edit_links.js@@
+@@include edit_look.js@@
   function init() {
     buildBar();
     draw();

@@ -25,7 +25,7 @@
   }
   function unsaved() {
     if (!dirty) return false;
-    say("There are moves or sizes that are not saved yet. Press Save or Cancel first.", true);
+    say("There are changes that are not saved yet. Press Save or Cancel first.", true);
     return true;
   }
 

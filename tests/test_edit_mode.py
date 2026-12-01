@@ -230,6 +230,11 @@ class EditMode(unittest.TestCase):
         for path, text in ((cls.services, SERVICES), (cls.settings, SETTINGS), (cls.bookmarks, BOOKMARKS), (os.path.join(os.path.dirname(cls.services), "custom.css"), cls.css_text)):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
+        for name in (".panel-themes.json", ".panel-schedule.json"):
+            try:
+                os.remove(os.path.join(os.path.dirname(cls.services), name))
+            except OSError:
+                pass
 
     def setUp(self):
         self.reset()
@@ -291,7 +296,7 @@ class EditMode(unittest.TestCase):
     def test_the_edit_button_is_there_on_a_desktop_and_gone_on_a_phone(self):
         page = self.open(1200)
         self.assertTrue(page.locator("#hl-editbtn").is_visible())
-        self.assertEqual(page.locator("#hl-editbtn button").all_inner_texts(), ["Edit"])
+        self.assertEqual(page.locator("#hl-editbtn button:visible").all_inner_texts(), ["Edit"])
         self.assertFalse(page.locator("#hl-editbar").is_visible(), "the Save and Cancel bar only shows while editing")
         page.set_viewport_size({"width": 600, "height": 900})
         self.assertFalse(page.locator("#hl-editbar").is_visible())
@@ -398,8 +403,8 @@ class EditMode(unittest.TestCase):
         page = self.open()
         self.edit(page)
         self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Save", "Cancel"])
-        self.assertEqual(page.locator("#hl-editbtn button").all_inner_texts(), ["Editing"])
-        self.assertTrue(page.locator("#hl-editbtn button").is_disabled())
+        self.assertEqual(page.locator("#hl-editbtn button:visible").all_inner_texts(), ["Editing", "Look"])
+        self.assertTrue(page.locator("#hl-editbtn button").first.is_disabled())
         self.assertTrue(self.btn(page, "Save").is_disabled())
         self.assertEqual(page.locator("li.service .hl-cgrip").count(), 6)
         self.assertEqual(page.locator(".services-group > .hl-ggrip").count(), 2, "the group with Navidrome stays at the top and has no handle")
@@ -1611,6 +1616,185 @@ class EditMode(unittest.TestCase):
         for sel in ("li.bookmark", "li.bookmark > a", "li.bookmark .bookmark-icon", "li.bookmark .bookmark-name", "li.bookmark .bookmark-description"):
             self.assertEqual(cur(sel), "grab", sel)
         self.assertEqual(cur("li.bookmark > .hl-bedit"), "pointer")
+
+    # The Look drawer (Stage 3c-1)
+    def css_file(self):
+        with open(os.path.join(os.path.dirname(self.services), "custom.css"), encoding="utf-8") as f:
+            return f.read()
+
+    def look_open(self, page):
+        self.edit(page)
+        self.btn(page, "Look").click()
+        page.wait_for_selector("#hl-look .hl-theme", timeout=15000)
+
+    def test_the_look_button_opens_a_drawer_with_the_ten_themes_and_no_changes(self):
+        page = self.open()
+        look = page.locator("#hl-editbtn button", has_text="Look")
+        self.assertEqual(look.count(), 1)
+        self.assertFalse(look.is_visible(), "only in Edit mode")
+        self.look_open(page)
+        self.assertEqual(page.locator("#hl-look .hl-themes").first.locator(".hl-theme").count(), 10)
+        self.assertLessEqual(page.locator('#hl-look .hl-theme[aria-pressed="true"]').count(), 1)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.btn(page, "Look").click()
+        self.assertEqual(page.locator("#hl-look").count(), 0)
+
+    def test_choosing_a_theme_shows_it_on_the_page_and_cancel_puts_everything_back(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.css_file()
+        other = page.locator("#hl-look .hl-theme").nth(1)
+        want = other.get_attribute("data-theme")
+        other.click()
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        self.assertEqual(page.locator("#hl-look .hl-theme[data-theme='%s']" % want).first.get_attribute("aria-pressed"), "true")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.css_file(), before, "nothing is written before Save")
+        self.btn(page, "Cancel").click()
+        self.btn(page, "Discard changes?").click()
+        page.wait_for_function("() => !document.documentElement.classList.contains('hl-editing') && !document.getElementById('hl-live-look')", timeout=15000)
+        self.assertEqual(page.locator("#hl-live-look").count(), 0)
+        self.assertEqual(self.css_file(), before)
+
+    def test_saving_a_chosen_theme_writes_it_once_and_it_stays_after_the_reload(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.css_file()
+        want = page.locator("#hl-look .hl-theme").nth(1).get_attribute("data-theme")
+        page.locator("#hl-look .hl-theme[data-theme='%s']" % want).first.click()
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        self.save_and_wait(page)
+        self.assertNotEqual(self.css_file(), before)
+        page.wait_for_function("() => document.readyState === 'complete'")
+        self.btn(page, "Edit").click()
+        page.wait_for_selector("html.hl-editing", timeout=15000)
+        self.btn(page, "Look").click()
+        page.wait_for_selector("#hl-look .hl-theme", timeout=15000)
+        self.assertEqual(page.locator("#hl-look .hl-theme[data-theme='%s']" % want).first.get_attribute("aria-pressed"), "true")
+        self.assertFalse(self.btn(page, "Save").is_enabled(), "the saved theme is not a change")
+
+    def reopen_look(self, page):
+        page.wait_for_function("() => document.readyState === 'complete'")
+        self.btn(page, "Edit").click()
+        page.wait_for_selector("html.hl-editing", timeout=15000)
+        self.btn(page, "Look").click()
+        page.wait_for_selector("#hl-look .hl-theme", timeout=15000)
+
+    def hp_file(self, name):
+        path = os.path.join(os.path.dirname(self.services), name)
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_the_background_picture_follows_the_theme_only_while_its_box_is_ticked(self):
+        page = self.open()
+        self.look_open(page)
+        box = page.locator("#hl-look input[aria-label='Also change the background picture']")
+        self.assertTrue(box.is_checked())
+        page.locator("#hl-look .hl-theme").nth(2).click()
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        self.assertNotIn("background:", self.hp_file("settings.yaml"), "nothing is written before Save")
+        self.save_and_wait(page)
+        self.assertRegex(self.hp_file("settings.yaml"), r"background:\s+image: '?https?://[^\n]+theme-pictures/")
+        self.reset()
+        page = self.open()
+        self.look_open(page)
+        page.locator("#hl-look input[aria-label='Also change the background picture']").uncheck()
+        page.locator("#hl-look .hl-theme").nth(2).click()
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        self.save_and_wait(page)
+        self.assertNotIn("background:", self.hp_file("settings.yaml"), "the picture stayed as it was")
+
+    def test_a_theme_of_your_own_can_be_made_renamed_and_deleted_from_the_drawer(self):
+        page = self.open()
+        self.look_open(page)
+        self.assertEqual(page.locator("#hl-look h3", has_text="Your Themes").count(), 0)
+        page.locator("#hl-look .hl-theme").nth(2).click()
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        page.get_by_role("button", name="Make a Theme from These Settings...").click()
+        page.locator(".hl-dlg input[aria-label='Theme name']").fill("Movie Night")
+        page.get_by_role("button", name="Save the Theme", exact=True).click()
+        page.wait_for_selector("#hl-look .hl-mine", timeout=10000)
+        self.assertEqual(page.locator("#hl-look .hl-mine .hl-theme b").all_inner_texts(), ["Movie Night"])
+        self.assertIn("Movie Night", self.hp_file(".panel-themes.json"))
+        self.assertTrue(self.btn(page, "Save").is_enabled(), "the colors are still a draft")
+        page.locator("#hl-look .hl-mine").get_by_role("button", name="Rename").click()
+        page.locator(".hl-dlg input[aria-label='Theme name']").fill("Late Show")
+        page.get_by_role("button", name="Rename", exact=True).last.click()
+        page.wait_for_function("() => document.querySelector('#hl-look .hl-mine .hl-theme b')?.textContent === 'Late Show'", timeout=10000)
+        self.assertNotIn("Movie Night", self.hp_file(".panel-themes.json"))
+        page.locator("#hl-look .hl-mine").get_by_role("button", name="Delete").click()
+        page.get_by_role("button", name="Delete the Theme").click()
+        page.wait_for_function("() => !document.querySelector('#hl-look .hl-mine')", timeout=10000)
+        self.assertNotIn("Late Show", self.hp_file(".panel-themes.json"))
+
+    def test_a_theme_name_that_is_taken_is_refused_and_the_message_says_so(self):
+        page = self.open()
+        self.look_open(page)
+        page.get_by_role("button", name="Make a Theme from These Settings...").click()
+        page.locator(".hl-dlg input[aria-label='Theme name']").fill("Deep Teal")
+        page.get_by_role("button", name="Save the Theme", exact=True).click()
+        page.wait_for_function("() => /already a theme/i.test(document.querySelector('#hl-editbar .hl-edit-msg').textContent)", timeout=10000)
+        self.assertEqual(page.locator("#hl-look .hl-mine").count(), 0)
+
+    def test_day_and_night_is_a_draft_until_save_and_then_the_panel_keeps_it(self):
+        page = self.open()
+        self.look_open(page)
+        box = page.locator("#hl-look input[aria-label='Switch themes by day and night']")
+        self.assertFalse(box.is_checked())
+        box.check()
+        page.get_by_role("button", name="Fixed Times").click()
+        page.locator("#hl-look input[aria-label='Day starts at']").fill("06:30")
+        page.locator("#hl-look input[aria-label='Night starts at']").fill("20:15")
+        page.wait_for_function("() => document.querySelector('#hl-look input[aria-label=\"Night starts at\"]').value === '20:15'")
+        page.wait_for_timeout(600)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertNotIn('"enabled": true', self.hp_file(".panel-schedule.json") or "", "nothing is written before Save")
+        self.save_and_wait(page)
+        saved = json.loads(self.hp_file(".panel-schedule.json"))
+        self.assertTrue(saved["enabled"])
+        self.assertEqual((saved["mode"], saved["dayAt"], saved["nightAt"]), ("fixed", "06:30", "20:15"))
+        self.reopen_look(page)
+        self.assertTrue(page.locator("#hl-look input[aria-label='Switch themes by day and night']").is_checked())
+        self.assertFalse(self.btn(page, "Save").is_enabled(), "what is saved is not a change")
+        page.locator("#hl-look input[aria-label='Switch themes by day and night']").uncheck()
+        page.wait_for_function("() => !document.querySelector('#hl-editbar button[class*=main]').disabled")
+        self.save_and_wait(page)
+        self.assertFalse(json.loads(self.hp_file(".panel-schedule.json"))["enabled"])
+
+    def test_the_bridge_only_passes_look_actions_from_its_list_and_only_known_themes(self):
+        page = self.open()
+        self.edit(page)
+        before = self.css_file()
+        for msg in ({"op": "look-evil"}, {"op": "look-theme", "theme": "../../etc"}, {"op": "look-mine", "theme": "nothing"}, {"op": "look-sched", "on": True, "mode": "fixed", "dayAt": "7", "nightAt": "19:00", "day": "mocha", "night": "mocha"},
+                    {"op": "look-make", "name": "x" * 40, "blurb": "", "parts": ["look"]}, {"op": "look-make", "name": "Ok", "blurb": "", "parts": ["nothing"]}):
+            got = page.evaluate("""m => new Promise(resolve => {
+                const f = document.getElementById('hl-edit-bridge');
+                const o = new URL(f.src).origin;
+                const t = setTimeout(() => resolve({ ok: 'silent' }), 3000);
+                window.addEventListener('message', e => { if (e.data && e.data.type === 'edit-reply') { clearTimeout(t); resolve(e.data); } });
+                f.contentWindow.postMessage(Object.assign({ hle: 1, id: 903 }, m), o);
+            })""", msg)
+            self.assertNotEqual(got["ok"], True, msg)
+        self.assertEqual(self.css_file(), before)
+        self.assertIsNone(self.hp_file(".panel-themes.json"))
+
+    def test_a_theme_chosen_blocks_the_card_pencil_and_one_save_keeps_it_with_a_move_of_cards(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.css_file()
+        page.locator("#hl-look .hl-theme").nth(2).click()
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        self.btn(page, "Look").click()
+        self.pencil(page, "Tailscale").click()
+        self.assertIn("not saved yet", page.locator("#hl-editbar .hl-edit-msg").inner_text())
+        self.assertEqual(page.locator(".hl-dlg").count(), 0)
+        self.drag(page, "#tailscale-card > .hl-cgrip", "#immich-card")
+        self.save_and_wait(page)
+        self.assertNotEqual(self.css_file(), before, "the theme was kept")
+        with open(self.services, encoding="utf-8") as f:
+            self.assertNotEqual(f.read(), SERVICES, "the move was kept")
 
     def test_cancel_after_moving_links_asks_once_and_writes_nothing(self):
         page = self.open(1200, "links.html")
