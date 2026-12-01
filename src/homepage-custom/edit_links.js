@@ -156,13 +156,23 @@
   var TIERS = [["+ Add link", "Edit group"], ["+ Add", "Edit"], ["+", "Edit"]];
   function fit(g, a, e) {
     var h = g.querySelector(".bookmark-group-name"), r = document.createRange(), end = 0, i;
-    if (h) { r.selectNodeContents(h); end = r.getBoundingClientRect().right; }
+    if (h) {
+      h.classList.remove("hl-trim");
+      r.selectNodeContents(h);
+      end = r.getBoundingClientRect().right;
+    }
     for (i = 0; i < TIERS.length; i++) {
       if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
       if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
       e.style.right = (44 + a.offsetWidth + 8) + "px";
       if (e.getBoundingClientRect().left >= end + 40) break;
     }
+    // A name that is still too long is cut with "..." before the buttons. The full name is the tooltip.
+    if (h && e.getBoundingClientRect().left < end + 40) {
+      g.style.setProperty("--hl-name-max", Math.max(60, e.getBoundingClientRect().left - h.getBoundingClientRect().left - 12) + "px");
+      h.classList.add("hl-trim");
+      h.title = bname(g);
+    } else if (h && h.title) h.removeAttribute("title");
   }
   function linkDecorate() {
     bgroups().forEach(function (g) {

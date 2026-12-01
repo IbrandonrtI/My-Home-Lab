@@ -1348,6 +1348,29 @@ class EditMode(unittest.TestCase):
         self.assertIn("+ Add link", seen, "the full words show when there is room")
         self.assertTrue(seen - {"+ Add link"}, "and shorter ones when there is not")
 
+    def test_a_long_group_name_is_cut_with_dots_before_the_buttons_and_a_short_one_is_left_alone(self):
+        long = "Online Shopping and Price Tracking Sites"
+        with open(self.bookmarks, encoding="utf-8") as f:
+            text = f.read()
+        with open(self.bookmarks, "w", encoding="utf-8") as f:
+            f.write(text.replace("- Entertainment:", "- %s:" % long))
+        for width, trimmed in ((701, True), (1200, False)):
+            page = self.open(width, "links.html")
+            page.evaluate("n => { document.querySelector('.bookmark-group-name').textContent = n; }", long)
+            self.edit(page)
+            got = page.evaluate("""() => [...document.querySelectorAll('.bookmark-group')].map(g => {
+                g.scrollIntoView({ block: 'center' });
+                const h = g.querySelector('.bookmark-group-name'), n = h.getBoundingClientRect(), e = g.querySelector('.hl-gedit').getBoundingClientRect();
+                return { name: h.textContent, right: n.right, height: n.height, e: e.left, trim: h.classList.contains('hl-trim'), title: h.title, cut: h.scrollWidth > h.clientWidth };
+            })""")
+            self.assertLessEqual(got[0]["right"], got[0]["e"], "at %d px: %s" % (width, got[0]))
+            self.assertEqual(got[0]["trim"], trimmed, got[0])
+            if trimmed:
+                self.assertEqual(got[0]["title"], long, "the full name is the tooltip")
+                self.assertTrue(got[0]["cut"])
+                self.assertLess(got[0]["height"], 40, "one line, not wrapped")
+            self.assertFalse(got[1]["trim"], "the short name of the other group is left alone")
+
     def test_add_group_is_hidden_when_the_page_has_no_groups_of_links_and_is_not_the_links_tab(self):
         page = self.open()
         self.edit(page)
