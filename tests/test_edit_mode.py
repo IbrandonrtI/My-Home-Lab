@@ -128,8 +128,8 @@ def page_html(links=False):
         lis = "".join('<li id="%s-card" class="service" data-name="%s"><div class="service-card"><a class="service-title-text" href="http://x.test/%s">%s</a></div></li>' % (i, n, i, n) for i, n in cards)
         out.append('<div class="services-group"><button><h2 class="service-group-name">%s</h2></button><div><ul class="services-list">%s</ul></div></div>' % (name.replace("&", "&amp;"), lis))
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="custom.css"><style>'
-            '*{box-sizing:border-box}html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group,.bookmark-group{flex:1 1 30%;min-width:260px;padding:4px}'
-            '#inner_wrapper #hl-stats{display:flex!important}ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}li.bookmark{margin:0 0 8px}li.bookmark>a{display:flex;align-items:center;gap:8px;padding:8px;height:44px}.bookmark-icon{width:28px;height:28px;flex:none}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
+            '*{box-sizing:border-box}html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group,.bookmark-group{flex:1 1 30%;min-width:260px;padding:4px}.bookmark-group{overflow:hidden}'
+            '#inner_wrapper #hl-stats{display:flex!important}ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}li.bookmark{margin:0;padding-bottom:12px}li.bookmark>a{display:flex;align-items:center;gap:8px;padding:8px;height:44px}.bookmark-icon{width:28px;height:28px;flex:none}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
             '<div id="widgets-wrap"><div id="hl-stats"><div class="hl-g hl-g-cpu"><div class="hl-gt"><span class="hl-gn">CPU</span><span class="hl-gv">12%</span></div></div><div class="hl-g hl-g-mem"><div class="hl-gt"><span class="hl-gn">Memory</span><span class="hl-gv">3 GiB free</span></div></div></div><div class="information-widget-datetime">Nov 28, 2026</div></div>'
             '<div id="tabs"><ul id="myTab"><li><button id="Home-tab" aria-selected="true">Home</button></li><li><button id="Customize-tab" aria-selected="false">Customize</button></li></ul></div>'
             '<div id="layout-groups">' + "".join(out) + '</div>' + (bookmarks_html() if links else "") + '<div style="height:1500px"></div></div><script src="custom.js"></script></body></html>')
@@ -1309,9 +1309,19 @@ class EditMode(unittest.TestCase):
                 self.assertLess(box["x"] + box["width"], 1200, sel)
                 hit = page.evaluate("([x, y]) => { const e = document.elementFromPoint(x, y); return e && e.closest('button') ? e.closest('button').className : ''; }", [box["x"] + box["width"] / 2, box["y"] + box["height"] / 2])
                 self.assertIn(sel.split(".")[-1], hit, sel)
+        # A group of links clips what is outside it (as Homepage's own class does), so its two buttons are inside it, on the line of its name, and do not touch each other or the name.
+        for i in range(2):
+            g = page.locator(".bookmark-group").nth(i)
+            gb, ab, eb, nb = g.bounding_box(), g.locator(".hl-ladd").bounding_box(), g.locator(".hl-gedit").bounding_box(), g.locator(".bookmark-group-name").bounding_box()
+            for b in (ab, eb):
+                self.assertTrue(gb["x"] <= b["x"] and b["x"] + b["width"] <= gb["x"] + gb["width"] and gb["y"] <= b["y"] and b["y"] + b["height"] <= gb["y"] + gb["height"], (gb, b))
+                self.assertLessEqual(nb["x"] + nb["width"], b["x"], "not over the name")
+            self.assertLessEqual(eb["x"] + eb["width"], ab["x"], "the two buttons do not touch")
         # The pencil sits inside its link and clear of the text.
         li, pen = page.locator("li.bookmark").first.bounding_box(), page.locator("li.bookmark > .hl-bedit").first.bounding_box()
         name = page.locator("li.bookmark .bookmark-name").first.bounding_box()
+        link = page.locator("li.bookmark > a").first.bounding_box()
+        self.assertLess(abs((pen["y"] + pen["height"] / 2) - (link["y"] + link["height"] / 2)), 1.5, "the pencil is level with the middle of the link, not of the space below it")
         self.assertTrue(li["x"] <= pen["x"] and pen["x"] + pen["width"] <= li["x"] + li["width"] and li["y"] <= pen["y"] and pen["y"] + pen["height"] <= li["y"] + li["height"], (li, pen))
         self.assertLessEqual(name["x"] + name["width"], pen["x"] + 1)
         self.assertEqual(self.errors, [])
@@ -1372,7 +1382,10 @@ class EditMode(unittest.TestCase):
         self.dlg_button(page, "Save").click()
         page.wait_for_function("() => document.querySelector('.hl-dlg .hl-err').textContent.indexOf('already a link') >= 0")
         self.dlg_in(page, "Name").fill("Twitch")
-        self.assertEqual(self.dlg_in(page, "Short label").get_attribute("maxlength"), "6")
+        self.dlg_in(page, "Short label").fill("SEVENAB")
+        self.dlg_button(page, "Save").click()
+        self.assertIn("up to 6 letters or digits", page.locator(".hl-dlg .hl-err").inner_text())
+        self.dlg_in(page, "Short label").fill("TW")
         self.assertEqual(self.dlg_in(page, "Description").get_attribute("maxlength"), "120")
         self.assertEqual(open(self.bookmarks, encoding="utf-8").read(), before)
         self.assertEqual(page.locator(".hl-dlg button:disabled").count(), 0, "the window works again after a refusal")

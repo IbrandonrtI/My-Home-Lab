@@ -3186,7 +3186,7 @@
   function linkForm(box, c) {
     var f = {
       nm: textInput("text", c.name, 60, "Name"), ad: textInput("url", c.href, 0, "Address"), ic: iconField(c.icon),
-      ab: textInput("text", c.abbr, 6, "Short label"), ds: textInput("text", c.description, 120, "Description")
+      ab: textInput("text", c.abbr, 0, "Short label"), ds: textInput("text", c.description, 120, "Description")
     };
     f.ad.placeholder = "https://...";
     kids(box, [field("Name", f.nm), field("Address", f.ad), f.ic.el,
@@ -3200,6 +3200,7 @@
   function linkProblem(v) {
     if (!v.name) return "Type a name for the link.";
     if (!v.href) return "Type the address of the link.";
+    if (!/^[A-Za-z0-9 ]{0,6}$/.test(v.abbr)) return "The short label can have up to 6 letters or digits.";
     return "";
   }
 
@@ -3329,6 +3330,8 @@
         }
         if (!can && pen) pen.remove();
         if (pen) {
+          var a = li.querySelector(":scope > a");
+          if (a) pen.style.top = (a.offsetTop + a.offsetHeight / 2) + "px";
           pen.setAttribute("data-group", n);
           pen.setAttribute("data-link", name);
           pen.title = "Edit " + name;
