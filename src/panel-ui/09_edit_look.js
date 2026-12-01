@@ -14,12 +14,23 @@ function schedDirty() {
   const on = schedOn === null ? !!sc.enabled : schedOn;
   return on !== !!sc.enabled || (on && !same(scheduleStart(), schedSaved()));
 }
+// The single settings of the look that the drawer can change, with what the panel accepts for each. The panel checks them again when it saves.
+const EDIT_LOOK_NUMBERS = { radius: [0, 40], edge: [0, 60], side: [0, 120], veil: [0, 100], glassLevel: [0, 100], glassOpacity: [0, 100], glassRim: [0, 100], glassBevel: [0, 100], glow: [0, 100], paintStrength: [0, 100], cardDepth: [0, 100] };
+const EDIT_LOOK_COLORS = ["accent", "glass", "text", "muted"];
+const EDIT_LOOK_FLAGS = ["glassTint", "glassClear"];
+const EDIT_LOOK_CHOICES = { tone: ["dark", "light"], font: ["default", "apple", "windows", "mono", "rounded"] };
+const HEX6 = /^#[0-9a-f]{6}$/i;
+function editLookValues() {
+  const out = { tabs: Object.assign({}, lookW.tabs || {}) };
+  for (const k of [...Object.keys(EDIT_LOOK_NUMBERS), ...EDIT_LOOK_COLORS, ...EDIT_LOOK_FLAGS, ...Object.keys(EDIT_LOOK_CHOICES)]) out[k] = lookW[k];
+  return out;
+}
 function editLookChanged() { return lookDirty() || bgDirty() || schedDirty(); }
 function editLookReply() {
   if (!lookW) lookW = startLook();
   const tile = t => themeTileData(t);
   return { themes: S.look.themes.map(tile), mine: (S.mythemes || []).map(t => Object.assign(tile(t), { parts: t.parts })), current: lookW.theme,
-    pic: themePic, changed: editLookChanged(), sched: schedState(), undo: S.undo || "" };
+    pic: themePic, changed: editLookChanged(), sched: schedState(), values: editLookValues(), tabNames: S.look.tabNames.slice(), undo: S.undo || "" };
 }
 function editTheme(id, list) {
   const t = typeof id === "string" ? list.find(x => x.id === id) : null;
@@ -42,6 +53,31 @@ const EDIT_LOOK_OPS = {
       return Object.assign(editLookReply(), { reload: true });
     }
     useMyThemeLook(t);
+    return editLookReply();
+  },
+  "look-set": async d => {
+    if (!lookW) lookW = startLook();
+    const v = d.values, next = {}, tabs = {};
+    if (!v || typeof v !== "object" || Array.isArray(v)) throw new Error("That request is not understood.");
+    for (const [k, x] of Object.entries(v)) {
+      if (EDIT_LOOK_NUMBERS[k]) { if (typeof x !== "number" || !(x >= EDIT_LOOK_NUMBERS[k][0] && x <= EDIT_LOOK_NUMBERS[k][1])) throw new Error("That value is not allowed."); next[k] = x; }
+      else if (EDIT_LOOK_COLORS.includes(k)) { if (typeof x !== "string" || !HEX6.test(x)) throw new Error("A color looks like #8ab4ff."); next[k] = x.toLowerCase(); }
+      else if (EDIT_LOOK_FLAGS.includes(k)) { if (typeof x !== "boolean") throw new Error("That value is not allowed."); next[k] = x; }
+      else if (EDIT_LOOK_CHOICES[k]) { if (!EDIT_LOOK_CHOICES[k].includes(x)) throw new Error("That value is not allowed."); next[k] = x; }
+      else if (k === "tabs") {
+        if (!x || typeof x !== "object") throw new Error("That request is not understood.");
+        for (const [n, c] of Object.entries(x)) { if (!S.look.tabNames.includes(n) || typeof c !== "string" || !HEX6.test(c)) throw new Error("That tab color is not allowed."); tabs[n] = c.toLowerCase(); }
+      } else throw new Error("That setting is not known.");
+    }
+    Object.assign(lookW, next);
+    lookW.tabs = Object.assign({}, lookW.tabs || {}, tabs);
+    lookChanged();
+    return { changed: editLookChanged() };
+  },
+  "look-reset": async () => {
+    await api("POST", "/api/look/reset", {});
+    send({ type: "saved" });
+    await afterChange(false);
     return editLookReply();
   },
   "look-pic": async d => {

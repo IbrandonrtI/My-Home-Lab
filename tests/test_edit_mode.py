@@ -1808,6 +1808,171 @@ class EditMode(unittest.TestCase):
         with open(self.services, encoding="utf-8") as f:
             self.assertNotEqual(f.read(), SERVICES, "the move was kept")
 
+    # The Colors and Shape sections of the drawer (Stage 3c-2a)
+    def look_data(self):
+        m = re.search(r"/\* data: (.*?) \*/", self.css_file())
+        return json.loads(m.group(1)) if m else {}
+
+    def look_section(self, page, name):
+        page.locator("#hl-look .hl-looknav").get_by_role("button", name=name, exact=True).click()
+
+    def slide(self, page, label, value):
+        page.locator("#hl-look input[aria-label='%s']" % label).fill(str(value))
+        page.wait_for_timeout(500)
+
+    def test_the_drawer_has_colors_and_shape_sections_with_every_control_of_the_panel(self):
+        page = self.open()
+        self.look_open(page)
+        self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(), ["Themes", "Colors", "Shape"])
+        self.look_section(page, "Colors")
+        for label in ("Main Color", "Glass Color", "Text Color", "Smaller Text Color"):
+            self.assertEqual(page.locator("#hl-look input[aria-label='%s']" % label).count(), 1, label)
+        for label in ("How Solid the Glass Is", "Shine on the Glass Edge", "Raised Glass Edge", "Glow Around Cards", "How Strong the Colors Are", "Card Depth"):
+            self.assertEqual(page.locator("#hl-look input[type=range][aria-label='%s']" % label).count(), 1, label)
+        for name in ("Tint On", "No Tint", "Tinted", "Transparent", "Dark", "Light", "Dashboard Default", "Apple", "Windows", "Monospace", "Rounded"):
+            self.assertEqual(page.locator("#hl-look .hl-fld button", has_text=name).count(), 1, name)
+        self.assertEqual(page.locator("#hl-look .hl-tabrow").count(), 2, "one row for each tab")
+        self.look_section(page, "Shape")
+        self.assertEqual(page.locator("#hl-look input[type=range]").evaluate_all("els => els.map(e => e.getAttribute('aria-label'))"),
+                         ["How Round the Corners Are", "Brightness of the Card Edge", "Space at the Left and Right", "Darkness Over the Picture"])
+        self.assertEqual(page.locator("#hl-look button", has_text="Reset All Settings").count(), 1)
+
+    def test_a_slider_previews_at_once_writes_nothing_and_cancel_puts_the_page_back(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.css_file()
+        self.look_section(page, "Shape")
+        self.slide(page, "How Round the Corners Are", 33)
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        self.assertIn("33", page.locator("#hl-live-look").inner_text())
+        self.assertEqual(page.locator("#hl-look .hl-val").first.inner_text(), "33 px")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.css_file(), before, "nothing is written before Save")
+        self.btn(page, "Cancel").click()
+        self.btn(page, "Discard changes?").click()
+        page.wait_for_function("() => !document.documentElement.classList.contains('hl-editing') && !document.getElementById('hl-live-look')", timeout=15000)
+        self.assertEqual(self.css_file(), before)
+
+    def test_several_quick_changes_are_kept_by_one_save_as_the_last_values_and_stay_after_the_reload(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Shape")
+        for v in (10, 20, 30):
+            page.locator("#hl-look input[aria-label='How Round the Corners Are']").fill(str(v))
+        page.locator("#hl-look input[aria-label='Space at the Left and Right']").fill("40")
+        self.btn(page, "Save").click()
+        page.wait_for_function("() => !document.documentElement.classList.contains('hl-editing')", timeout=20000)
+        got = self.look_data()
+        self.assertEqual((got["radius"], got["side"]), (30, 40), "Save keeps the last value of each slider, even when it is pressed at once")
+        self.reopen_look(page)
+        self.look_section(page, "Shape")
+        self.assertEqual(page.locator("#hl-look input[aria-label='How Round the Corners Are']").input_value(), "30")
+        self.assertFalse(self.btn(page, "Save").is_enabled(), "what is saved is not a change")
+
+    def test_a_slider_put_back_to_its_saved_value_is_no_change_again(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Shape")
+        saved = page.locator("#hl-look input[aria-label='How Round the Corners Are']").input_value()
+        self.slide(page, "How Round the Corners Are", 3)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.slide(page, "How Round the Corners Are", saved)
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-eb-main').disabled", timeout=5000)
+
+    def test_a_color_typed_or_picked_from_a_swatch_is_previewed_and_saved(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Colors")
+        hexbox = page.locator("#hl-look input[aria-label='Main Color (hex code)']")
+        hexbox.fill("#ff0000")
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        self.assertIn("--lk-accent: 255, 0, 0", page.locator("#hl-live-look").inner_text())
+        page.locator("#hl-look .hl-fld", has=page.locator("input[aria-label='Text Color']")).locator(".hl-swatch").nth(5).click()
+        page.wait_for_timeout(500)
+        hexbox.fill("not a color")
+        hexbox.blur()
+        self.assertEqual(hexbox.input_value(), "#ff0000", "a wrong color goes back to the last good one")
+        self.save_and_wait(page)
+        got = self.look_data()
+        self.assertEqual((got["accent"], got["text"]), ("#ff0000", "#1a2233"))
+
+    def test_turning_the_card_tint_off_hides_the_glass_style_and_turning_it_on_shows_it_again(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Colors")
+        self.assertEqual(page.locator("#hl-look .hl-fld button", has_text="Transparent").count(), 1)
+        page.locator("#hl-look .hl-fld button", has_text="No Tint").click()
+        page.wait_for_function("() => !document.querySelector('#hl-look .hl-fld-l') || ![...document.querySelectorAll('#hl-look .hl-fld-l')].some(e => e.textContent === 'Glass Style')", timeout=5000)
+        page.locator("#hl-look .hl-fld button", has_text="Tint On").click()
+        page.wait_for_function("() => [...document.querySelectorAll('#hl-look .hl-fld-l')].some(e => e.textContent === 'Glass Style')", timeout=5000)
+        page.locator("#hl-look .hl-fld button", has_text="Transparent").click()
+        page.wait_for_function("() => [...document.querySelectorAll('#hl-look .hl-fld-l')].some(e => e.textContent === 'How Transparent')", timeout=5000)
+
+    def test_the_text_style_the_light_look_and_a_tab_color_are_saved(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Colors")
+        page.locator("#hl-look .hl-fld button", has_text="Monospace").click()
+        page.locator("#hl-look .hl-fld button", has_text="Light").click()
+        row = page.locator("#hl-look .hl-tabrow").nth(1)
+        row.locator("input[type=color]").fill("#00ff00")
+        page.wait_for_timeout(600)
+        self.save_and_wait(page)
+        got = self.look_data()
+        self.assertEqual((got["font"], got["tone"]), ("mono", "light"))
+        self.assertEqual(list(got["tabs"].values()), ["#00ff00"])
+
+    def test_reset_all_settings_asks_first_writes_at_once_and_the_sliders_work_after_it(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Shape")
+        self.slide(page, "How Round the Corners Are", 33)
+        self.save_and_wait(page)
+        self.assertEqual(self.look_data()["radius"], 33)
+        self.reopen_look(page)
+        self.look_section(page, "Shape")
+        page.locator("#hl-look button", has_text="Reset All Settings").click()
+        page.locator(".hl-dlg-back").get_by_role("button", name="Cancel").click()
+        self.assertEqual(self.look_data()["radius"], 33, "Cancel changes nothing")
+        page.locator("#hl-look button", has_text="Reset All Settings").click()
+        page.locator(".hl-dlg-back").get_by_role("button", name="Reset All Settings").click()
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('back to the defaults')", timeout=10000)
+        self.assertNotIn("radius", self.look_data())
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.slide(page, "How Round the Corners Are", 12)
+        page.wait_for_selector("#hl-live-look", state="attached", timeout=10000)
+        self.assertTrue(self.btn(page, "Save").is_enabled(), "a slider still previews and can be saved after a reset")
+
+    def test_the_bridge_only_takes_known_settings_with_allowed_values(self):
+        page = self.open()
+        self.edit(page)
+        before = self.css_file()
+        bad = ({"foo": 1}, {"radius": 99}, {"radius": "5"}, {"accent": "red"}, {"accent": "#ff00"}, {"glassTint": "yes"}, {"tone": "blue"}, {"font": "comic"}, {"tabs": {"Nothing": "#ffffff"}}, {"tabs": {"Home": "white"}}, {"theme": "mocha"}, {"names": {"homelab": "x"}})
+        for values in bad:
+            got = page.evaluate("""v => new Promise(resolve => {
+                const f = document.getElementById('hl-edit-bridge');
+                const o = new URL(f.src).origin;
+                const t = setTimeout(() => resolve({ ok: 'silent' }), 3000);
+                window.addEventListener('message', e => { if (e.data && e.data.type === 'edit-reply') { clearTimeout(t); resolve(e.data); } });
+                f.contentWindow.postMessage({ hle: 1, id: 904, op: 'look-set', values: v }, o);
+            })""", values)
+            self.assertNotEqual(got["ok"], True, values)
+        self.assertEqual(self.css_file(), before)
+
+    def test_a_look_change_and_a_card_move_are_kept_by_one_save(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.css_file()
+        self.look_section(page, "Shape")
+        self.slide(page, "How Round the Corners Are", 25)
+        self.btn(page, "Look").click()
+        self.drag(page, "#tailscale-card > .hl-cgrip", "#immich-card")
+        self.save_and_wait(page)
+        self.assertNotEqual(self.css_file(), before)
+        self.assertEqual(self.look_data()["radius"], 25)
+        with open(self.services, encoding="utf-8") as f:
+            self.assertNotEqual(f.read(), SERVICES)
+
     def test_cancel_after_moving_links_asks_once_and_writes_nothing(self):
         page = self.open(1200, "links.html")
         self.edit_links(page)

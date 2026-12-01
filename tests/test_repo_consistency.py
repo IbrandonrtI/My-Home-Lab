@@ -259,6 +259,32 @@ class PageScripts(unittest.TestCase):
             self.assertIn(cls, css)
             self.assertIn(cls[1:], js, "the page script uses " + cls)
 
+    def test_the_colors_and_shape_controls_of_the_drawer_use_settings_and_limits_the_panel_accepts(self):
+        """Every setting the drawer changes must be one the bridge allows and the panel saves, with the same limits. A name or limit that differs makes the Save fail or silently drop the value."""
+        js, css, ui, panel = read("homepage-config/custom.js"), read("homepage-config/custom.css"), read("panel/ui/app.js"), read("scripts/homelab-panel")
+        numbers = {k: (int(a), int(b)) for k, a, b in re.findall(r"(\w+): \[(\d+), (\d+)\]", re.search(r"const EDIT_LOOK_NUMBERS = \{(.*?)\};", ui).group(1))}
+        colors = re.findall(r'"(\w+)"', re.search(r"const EDIT_LOOK_COLORS = \[(.*?)\];", ui).group(1))
+        flags = re.findall(r'"(\w+)"', re.search(r"const EDIT_LOOK_FLAGS = \[(.*?)\];", ui).group(1))
+        choices = re.search(r"const EDIT_LOOK_CHOICES = \{(.*?)\};", ui).group(1)
+        clean = panel[panel.index("def look_clean"):panel.index("def look_clean") + 6000]
+        for key, (lo, hi) in numbers.items():
+            self.assertRegex(clean, r'"%s" in raw:\s+out\["%s"\] = number\(raw\["%s"\], "[^"]+", %d, %d\)' % (key, key, key, lo, hi), "the panel accepts %s from %d to %d" % (key, lo, hi))
+        for key in colors:
+            self.assertRegex(clean, r'"%s" in raw:\s+out\["%s"\] = rgb_hex' % (key, key), key)
+        for key in flags:
+            self.assertRegex(clean, r'"%s" in raw:\s+out\["%s"\] = bool' % (key, key), key)
+        for key in ("tone", "font"):
+            self.assertIn('"%s" in raw' % key, clean)
+            self.assertIn(key + ":", choices)
+        for key in set(re.findall(r'lk(?:Slider|Color)\("[^"]+", "(\w+)"', js)):
+            self.assertTrue(key in numbers or key in colors, "the drawer changes %s, which the bridge must allow" % key)
+        for key in set(re.findall(r'lkSet\("(\w+)"', js)):
+            self.assertTrue(key in numbers or key in colors or key in flags or key in ("tone", "font", "tabs"), "the drawer sets %s, which the bridge must allow" % key)
+        self.assertIn("tabNames", ui, "the bridge checks tab names")
+        for cls in (".hl-looknav", ".hl-slider-h", ".hl-val", ".hl-colorrow", ".hl-swatches", ".hl-swatch", ".hl-tabrow"):
+            self.assertIn(cls, css)
+            self.assertIn(cls[1:], js, "the page script uses " + cls)
+
     def test_resizing_uses_the_same_names_in_the_page_script_the_stylesheet_and_the_panel(self):
         """The page script marks what can be resized, the panel writes the rules, and the stylesheet draws the handles. A name that differs in one place makes resizing stop without any error."""
         js, css, ui, panel = read("homepage-config/custom.js"), read("homepage-config/custom.css"), read("panel/ui/app.js"), read("scripts/homelab-panel")

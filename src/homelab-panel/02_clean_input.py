@@ -341,7 +341,7 @@ def look_clean(raw):
     if "dock" in raw:
         out["dock"] = dock_ids(raw["dock"])
     if "theme" in raw:
-        if raw["theme"] not in THEME_IDS and not MYTHEME_ID.match(str(raw["theme"])):
+        if raw["theme"] not in THEME_IDS and raw["theme"] != LOOK_DEFAULT["theme"] and not MYTHEME_ID.match(str(raw["theme"])):
             raise Fail("The theme is not understood.")
         out["theme"] = raw["theme"]
     if "playerHeight" in raw:

@@ -157,6 +157,19 @@ Take a backup of `settings.yaml`, `custom.css`, `.panel-themes.json` and `.panel
 - **79.** Day and Night. Tick the box, choose fixed times and two themes: Save turns on, and nothing is written yet. Save: `.panel-schedule.json` is enabled with those times and the dashboard switches theme. Open Look again: the box is ticked and Save is off. Clear the box and Save: it is off in the file.
 - **80.** Unsaved changes. After choosing a theme, the pencil on a card says to press Save or Cancel first. A move of a card and a theme chosen together are kept by one Save.
 
+**L. Look: colors and shape** (added with Stage 3c-2a)
+
+Take a backup of `settings.yaml` and `custom.css` first. Press Edit on the Home tab at 1440 px wide, then **Look**, then **Colors** or **Shape** at the top of the drawer. Put everything back at the end (Undo, one step per Save) and compare with the backup.
+
+- **81.** Sections. The drawer has *Themes*, *Colors* and *Shape*. Colors has four color fields (a picker, a hex box and swatches each), Card Tint, the glass sliders, Light or Dark Look, Text Style, How Strong the Colors Are, Card Depth and a color row for every tab. Shape has four sliders. Reset All Settings is below each. The drawer does not overlap the bar, also at 1024 px, and the lower controls can be reached by scrolling the drawer.
+- **82.** Preview. Move *How Round the Corners Are* and *Darkness Over the Picture*: the cards on the page behind the drawer change as the slider moves, the number next to the slider follows, and Save turns on. Nothing is written: `custom.css` and `settings.yaml` are the same as in the backup. Move the slider back to its first value: Save turns off again.
+- **83.** Colors. Type `#ff0000` in the Main Color box: the active tab, the icons and the edge of a card you point at turn red at once. Type a wrong text such as `red` and leave the box: it goes back to the last good color. Click a swatch of Text Color: the text on the cards changes. Choose a color for one tab with its picker: that tab changes. Save: the page reloads with these colors and Look shows the saved values with Save off.
+- **84.** Card Tint and glass. *No Tint* hides the glass style and the glass sliders, and the cards lose their colored layer. *Tint On* brings them back. *Transparent* shows *How Transparent*, *Tinted* shows *How Solid the Glass Is*. Check light with *Light*, and a text style with *Monospace*: the page uses the font. Cancel and *Discard changes?* puts all of it back.
+- **85.** Many quick changes. Drag a slider quickly back and forth and press Save at once: the value in `custom.css` is the last one shown. Reopen Look: the slider shows that value.
+- **86.** Reset All Settings. Cancel in the question changes nothing. Reset All Settings then writes the defaults at once: `custom.css` loses the saved values, the message in the bar says the defaults are back, and Save is off. A slider can be moved after that and saved. One Undo in the Customize panel brings the earlier look back.
+- **87.** Together. Move a slider and a card, then press Save: one Save keeps both, and one Undo takes back the last change in the Customize panel only. The pencil of a card says to press Save or Cancel first while a slider has been moved.
+- **88.** Survival. After a Save, run `sudo homelab-setup refresh` twice: the look is as saved.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:

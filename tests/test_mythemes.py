@@ -54,5 +54,13 @@ class MyThemes(unittest.TestCase):
         self.assertFalse(os.path.exists(copy2), "an unused copy is removed")
 
 
+class LookWithoutATheme(unittest.TestCase):
+    def test_the_look_that_a_reset_leaves_is_accepted_so_sliders_and_save_still_work(self):
+        p = helpers.panel()
+        self.assertEqual(p.look_clean({"theme": p.LOOK_DEFAULT["theme"], "radius": 20})["radius"], 20)
+        with self.assertRaises(p.Fail):
+            p.look_clean({"theme": "../nothing"})
+
+
 if __name__ == "__main__":
     unittest.main()

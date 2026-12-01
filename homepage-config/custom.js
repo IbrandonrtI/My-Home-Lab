@@ -3488,7 +3488,7 @@
   }
   // The Look drawer. The panel keeps the colors and the picture as a draft and previews them on this page. They are written with Save, together with the moves.
   var lk = null, lkDrawer = null, lkBody = null, lkBusy = false, lkOn = false, lkBtn = null;
-  function lkChanged() { return !!(lk && lk.changed); }
+  function lkChanged() { return !!(lk && (lk.changed || lkHasPending())); }
   // The panel sends hex colors, and the styles of the small preview take the three numbers of a color.
   function lkRgb(hex) {
     var m = /^#?([0-9a-f]{6})$/i.exec(hex || ""), n = m ? parseInt(m[1], 16) : 0;
@@ -3647,11 +3647,115 @@
     }
     return box;
   }
-  function lkDraw() {
-    if (!lkBody) return;
-    lkBody.replaceChildren();
-    if (!lk) { lkBody.appendChild(el("p", "hl-note", "Loading...")); return; }
-    var tiles = el("div", "hl-themes");
+  // Sliders, colors and chips send their value at once, and several values that follow each other are sent as one request. The panel previews them on this page.
+  var lkPend = {}, lkFlying = false, lkSec = "themes";
+  function lkHasPending() { return Object.keys(lkPend).length > 0; }
+  function lkSet(key, value, redraw) {
+    if (key === "tabs") { lkPend.tabs = Object.assign(lkPend.tabs || {}, value); lk.values.tabs = Object.assign({}, lk.values.tabs, value); }
+    else { lkPend[key] = value; lk.values[key] = value; }
+    lk.changed = true;
+    refresh();
+    lkFlush(redraw);
+  }
+  function lkFlush(redraw) {
+    if (lkFlying || !lkHasPending()) return;
+    var batch = lkPend;
+    lkPend = {};
+    lkFlying = true;
+    call("look-set", { values: batch }).then(function (r) {
+      lkFlying = false;
+      lk.changed = r.changed || lkHasPending();
+      refresh();
+      if (redraw) lkDraw();
+      lkFlush();
+    }).catch(function (err) {
+      lkFlying = false;
+      lkPend = {};
+      say(err.message, true);
+      call("look").then(function (r) { lk = r; refresh(); lkDraw(); });
+    });
+  }
+  // Save waits for the last value to reach the panel.
+  function lkIdle() {
+    return new Promise(function (ok) { (function wait() { if (!lkFlying && !lkHasPending()) ok(); else setTimeout(wait, 40); })(); });
+  }
+  function lkChip(text, on, fn) {
+    var b = button(text, "", fn);
+    b.setAttribute("aria-pressed", String(!!on));
+    return b;
+  }
+  function lkSlider(label, key, lo, hi, step, unit, hint) {
+    var val = el("span", "hl-val", lk.values[key] + unit), inp = el("input");
+    inp.type = "range";
+    inp.min = lo;
+    inp.max = hi;
+    inp.step = step;
+    inp.value = lk.values[key];
+    inp.setAttribute("aria-label", label);
+    inp.addEventListener("input", function () { var n = Number(inp.value); val.textContent = n + unit; lkSet(key, n); });
+    return kids(el("div", "hl-fld"), [kids(el("div", "hl-slider-h"), [el("span", "hl-fld-l", label), val]), inp, hint ? el("span", "hl-fld-h", hint) : null]);
+  }
+  function lkColor(label, key, hint, swatches) {
+    var pick = textInput("color", lk.values[key], 0, label), hex = textInput("text", lk.values[key], 7, label + " (hex code)"), sw = el("div", "hl-swatches");
+    function put(v) { pick.value = v; hex.value = v; lkSet(key, v); }
+    pick.addEventListener("input", function () { put(pick.value); });
+    hex.addEventListener("input", function () { var v = hex.value.trim().toLowerCase(); if (/^#[0-9a-f]{6}$/.test(v) && v !== lk.values[key]) { pick.value = v; lkSet(key, v); } });
+    hex.addEventListener("change", function () { var v = hex.value.trim().toLowerCase(); hex.value = /^#[0-9a-f]{6}$/.test(v) ? v : lk.values[key]; });
+    swatches.forEach(function (c) {
+      var b = el("button", "hl-swatch");
+      b.type = "button";
+      b.style.background = c;
+      b.title = c;
+      b.setAttribute("aria-label", "Use " + c);
+      b.addEventListener("click", function () { put(c); });
+      sw.appendChild(b);
+    });
+    return kids(el("div", "hl-fld"), [el("span", "hl-fld-l", label), kids(el("div", "hl-colorrow"), [pick, hex]), sw, hint ? el("span", "hl-fld-h", hint) : null]);
+  }
+  function lkChoice(label, hint, options) { return kids(el("div", "hl-fld"), [el("span", "hl-fld-l", label), kids(el("div", "hl-chips"), options), hint ? el("span", "hl-fld-h", hint) : null]); }
+  function lkColors() {
+    var v = lk.values, tint = v.glassTint !== false, box = el("div");
+    var nowTint = function (on) { return function () { lkSet("glassTint", on, true); }; };
+    kids(box, [
+      lkColor("Main Color", "accent", "The color of the active tab, bars, icons and the edge of a card you point at.", ["#8ab4ff", "#5ec8ff", "#7ee0a0", "#ffa66b", "#ff8fb5", "#c9a0ff", "#ffd36b", "#c3cad6"]),
+      lkColor("Glass Color", "glass", "The tint of every card and tile (only when Card Tint is on).", ["#0d121e", "#06141f", "#07150d", "#1c0f12", "#1a0c16", "#111214"]),
+      lkColor("Text Color", "text", "The names and numbers on cards, tiles and bookmarks. Choose a light color on a dark picture and a dark color on a bright one.", ["#eef2f9", "#ffffff", "#fff6ee", "#f2fcff", "#fff2f7", "#1a2233"]),
+      lkColor("Smaller Text Color", "muted", "The descriptions and labels under the names.", ["#a9b4c7", "#dde8f8", "#ecd0bf", "#bcdbe8", "#efcadb", "#4a5568"]),
+      lkChoice("Card Tint", "No Tint removes the colored glass layer from the cards, so only the blur remains. Colors set for single cards are kept.", [lkChip("Tint On", tint, nowTint(true)), lkChip("No Tint", !tint, nowTint(false))])]);
+    if (tint) {
+      kids(box, [lkChoice("Glass Style", "Transparent glass lets the picture and the colors of the cards show through.", [lkChip("Tinted", !v.glassClear, function () { lkSet("glassClear", false, true); }), lkChip("Transparent", !!v.glassClear, function () { lkSet("glassClear", true, true); })]),
+        v.glassClear ? lkSlider("How Transparent", "glassLevel", 0, 100, 1, "%", "A higher value is clearer. 100% is plain frosted glass with no tint.") : lkSlider("How Solid the Glass Is", "glassOpacity", 0, 100, 1, "%", "A low value shows the picture through the cards. A high value makes them solid.")]);
+    }
+    kids(box, [
+      lkSlider("Shine on the Glass Edge", "glassRim", 0, 100, 1, "%", "A thin bright line around the glass. 0% turns it off."),
+      lkSlider("Raised Glass Edge", "glassBevel", 0, 100, 1, "%", "A rounded, raised edge with a soft shadow, like thick glass. It looks best on light glass. 0% turns it off."),
+      lkSlider("Glow Around Cards", "glow", 0, 100, 1, "%", "A soft glow in the color of each card. 0% turns it off."),
+      lkChoice("Light or Dark Look", "Light changes the shadows, the lines and the layer over the picture to suit light glass. Also set the text colors to dark colors.", [lkChip("Dark", v.tone !== "light", function () { lkSet("tone", "dark", true); }), lkChip("Light", v.tone === "light", function () { lkSet("tone", "light", true); })]),
+      lkChoice("Text Style", "Uses a font that is already on the device that shows the dashboard, so it can look different on another device.", [["default", "Dashboard Default"], ["apple", "Apple"], ["windows", "Windows"], ["mono", "Monospace"], ["rounded", "Rounded"]].map(function (f) {
+        return lkChip(f[1], (v.font || "default") === f[0], function () { lkSet("font", f[0], true); });
+      })),
+      lkSlider("How Strong the Colors Are", "paintStrength", 0, 100, 1, "%", "How strong the colors of the cards, tiles and bookmarks are."),
+      lkSlider("Card Depth", "cardDepth", 0, 100, 1, "%", "A darker shade of each card's own color under the bright color. 0% turns it off."),
+      el("h3", "", "Color of Each Tab")]);
+    lk.tabNames.forEach(function (name) {
+      var cur = v.tabs[name] || v.accent, pick = textInput("color", cur, 0, "Color of the tab " + name), row = el("div", "hl-tabrow");
+      pick.addEventListener("input", function () { var t = {}; t[name] = pick.value; lkSet("tabs", t); });
+      var reset = button("Use Main Color", "", function () { var t = {}; t[name] = lk.values.accent; lkSet("tabs", t, true); });
+      kids(row, [pick, el("span", "hl-grow", name), reset]);
+      box.appendChild(row);
+    });
+    return box;
+  }
+  function lkShape() {
+    return kids(el("div"), [
+      lkSlider("How Round the Corners Are", "radius", 0, 40, 1, " px"),
+      lkSlider("Brightness of the Card Edge", "edge", 0, 60, 0.5, "%"),
+      lkSlider("Space at the Left and Right", "side", 0, 120, 2, " px"),
+      lkSlider("Darkness Over the Picture", "veil", 0, 100, 1, "%", "A dark layer between the picture and the cards that keeps the text readable. 0% shows the picture as it is."),
+      el("p", "hl-note", "The height of the music player is changed on the dashboard itself, with the small arrows button next to the shrink button on the player.")]);
+  }
+  function lkThemes() {
+    var tiles = el("div", "hl-themes"), box = el("div");
     lk.themes.forEach(function (t) { tiles.appendChild(lkTile(t, function () { lkAsk("look-theme", { theme: t.id }); })); });
     var pic = el("input"), picRow = el("label", "hl-check");
     pic.type = "checkbox";
@@ -3662,13 +3766,39 @@
     kids(picRow, [pic, el("span", "", "Also change the background picture")]);
     var make = button("Make a Theme from These Settings...", "", lkMake);
     make.disabled = lkBusy;
-    kids(lkBody, [el("p", "hl-note", "Choose a theme to see it on this page. It is kept when you press Save, and Cancel puts the page back."), tiles, picRow]);
+    kids(box, [el("p", "hl-note", "Choose a theme to see it on this page. It is kept when you press Save, and Cancel puts the page back."), tiles, picRow]);
     if (lk.mine.length) {
       var mine = el("div", "hl-themes");
       lk.mine.forEach(function (t) { mine.appendChild(lkMine(t)); });
-      kids(lkBody, [el("h3", "", "Your Themes"), mine]);
+      kids(box, [el("h3", "", "Your Themes"), mine]);
     }
-    kids(lkBody, [make, el("h3", "", "Day and Night"), lkSched()]);
+    kids(box, [make, el("h3", "", "Day and Night"), lkSched()]);
+    return box;
+  }
+  var LKSECTIONS = [["themes", "Themes", lkThemes], ["colors", "Colors", lkColors], ["shape", "Shape", lkShape]];
+  function lkReset() {
+    lkConfirm("Reset All Settings?", "Colors, glass, shapes, names, logo and card and label colors return to the defaults. The picture, cards and layout are unchanged. Look changes that are not saved yet are dropped. It is written right away, and Undo in the control panel restores the previous settings.", "Reset All Settings", function () {
+      lkPend = {};
+      lkAsk("look-reset", {}, function () { say("All settings are back to the defaults. Undo is in the control panel."); });
+    });
+  }
+  function lkDraw() {
+    if (!lkBody) return;
+    var keep = lkBody.scrollTop;
+    lkBody.replaceChildren();
+    if (!lk) { lkBody.appendChild(el("p", "hl-note", "Loading...")); return; }
+    var nav = el("nav", "hl-looknav");
+    nav.setAttribute("aria-label", "Look sections");
+    LKSECTIONS.forEach(function (s) {
+      var b = lkChip(s[1], lkSec === s[0], function () { lkSec = s[0]; lkDraw(); lkBody.scrollTop = 0; });
+      b.disabled = lkBusy;
+      nav.appendChild(b);
+    });
+    var cur = LKSECTIONS.filter(function (s) { return s[0] === lkSec; })[0] || LKSECTIONS[0];
+    var reset = button("Reset All Settings", "hl-bad", lkReset);
+    reset.disabled = lkBusy;
+    kids(lkBody, [nav, cur[2](), kids(el("div", "hl-actions"), [reset])]);
+    lkBody.scrollTop = keep;
   }
   function lkOpen() {
     if (!mode || lkOn) return;
@@ -3714,7 +3844,7 @@
     lkDrawer.style.top = Math.max(16, Math.min(high, window.innerHeight * 0.5)) + "px";
   }
   function lkDrawBar() { if (lkBtn) { lkBtn.hidden = !mode; lkBtn.disabled = busy; } lkPlace(); }
-  function lkSave() { return lkChanged() ? call("look-save") : null; }
+  function lkSave() { return lkIdle().then(function () { return lkChanged() ? call("look-save") : null; }); }
   function init() {
     buildBar();
     draw();
