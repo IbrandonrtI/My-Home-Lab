@@ -1326,6 +1326,28 @@ class EditMode(unittest.TestCase):
         self.assertLessEqual(name["x"] + name["width"], pen["x"] + 1)
         self.assertEqual(self.errors, [])
 
+    def test_the_buttons_of_a_group_of_links_stay_clear_of_its_name_and_get_shorter_when_the_group_is_narrow(self):
+        seen = set()
+        for width in (701, 760, 900, 1200):
+            page = self.open(width, "links.html")
+            self.edit(page)
+            got = page.evaluate("""() => [...document.querySelectorAll('.bookmark-group')].map(g => {
+                g.scrollIntoView({ block: 'center' });
+                const r = document.createRange(); r.selectNodeContents(g.querySelector('.bookmark-group-name'));
+                const n = r.getBoundingClientRect(), a = g.querySelector('.hl-ladd').getBoundingClientRect(), e = g.querySelector('.hl-gedit').getBoundingClientRect(), b = g.getBoundingClientRect();
+                return { name: n.right, aLeft: a.left, aRight: a.right, eLeft: e.left, eRight: e.right, right: b.right, add: g.querySelector('.hl-ladd').textContent, edit: g.querySelector('.hl-gedit').textContent,
+                         hit: [a, e].map(x => { const el = document.elementFromPoint(x.left + x.width / 2, x.top + x.height / 2); return el && el.className; }) };
+            })""")
+            for g in got:
+                seen.add(g["add"])
+                self.assertGreaterEqual(g["eLeft"], g["name"] + 36, "at %d px: %s" % (width, g))
+                self.assertGreaterEqual(g["aLeft"], g["eRight"], "the two buttons do not touch at %d px" % width)
+                self.assertLessEqual(g["aRight"], g["right"])
+                self.assertIn("hl-gedit", g["hit"][1])
+                self.assertIn("hl-ladd", g["hit"][0])
+        self.assertIn("+ Add link", seen, "the full words show when there is room")
+        self.assertTrue(seen - {"+ Add link"}, "and shorter ones when there is not")
+
     def test_add_group_is_hidden_when_the_page_has_no_groups_of_links_and_is_not_the_links_tab(self):
         page = self.open()
         self.edit(page)

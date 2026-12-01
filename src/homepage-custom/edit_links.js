@@ -152,6 +152,18 @@
     }
     return b;
   }
+  // The two buttons of a group stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add" and "Edit", then "+" and "Edit". The full words stay in the label for screen readers.
+  var TIERS = [["+ Add link", "Edit group"], ["+ Add", "Edit"], ["+", "Edit"]];
+  function fit(g, a, e) {
+    var h = g.querySelector(".bookmark-group-name"), r = document.createRange(), end = 0, i;
+    if (h) { r.selectNodeContents(h); end = r.getBoundingClientRect().right; }
+    for (i = 0; i < TIERS.length; i++) {
+      if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
+      if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
+      e.style.right = (44 + a.offsetWidth + 8) + "px";
+      if (e.getBoundingClientRect().left >= end + 40) break;
+    }
+  }
   function linkDecorate() {
     bgroups().forEach(function (g) {
       var n = bname(g), known = !!linkGroup(n);
@@ -165,6 +177,7 @@
       a.setAttribute("aria-label", "Add a link to " + n);
       e.setAttribute("data-group", n);
       e.setAttribute("aria-label", "Edit the group " + n);
+      fit(g, a, e);
       bmarks(g).forEach(function (li) {
         var name = bmName(li), can = !!linkInfo(n, name), pen = li.querySelector(":scope > .hl-bedit");
         if (can && !pen) {
