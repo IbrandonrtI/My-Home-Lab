@@ -2609,6 +2609,23 @@ def common_color(names, colors):
     return max(seen, key=seen.count) if seen else ""
 
 
+def links_layout_order(tx, order):
+    """The dashboard shows groups in the order of the `layout` in settings.yaml, so the groups of links are put into that list in the order they now have. They
+    take the places the groups of links already had there, and every other group (the cards, the Edit Links group) stays where it is."""
+    text = tx.get(SETTINGS)
+    gs = layout_groups(text)
+    slots = [i for i, x in enumerate(gs) if x["name"] in order]
+    byname = {x["name"]: x for x in gs if x["name"] in order}
+    now = [byname[n] for n in order if n in byname]
+    if len(slots) != len(now):
+        return
+    moved = list(gs)
+    for i, x in zip(slots, now):
+        moved[i] = x
+    if [x["name"] for x in moved] != [x["name"] for x in gs]:
+        tx.put(SETTINGS, layout_write(text, moved))
+
+
 def links_apply(tx, head, old_groups, want, values):
     """Replace the bookmarks with the list the Links screen sends: the groups in order, each with its links. Everything is checked first and written as one
     change. Links keep their extra lines and their color when they are renamed or moved, and a new link takes the color of the others in its group."""
@@ -2708,6 +2725,7 @@ def links_apply(tx, head, old_groups, want, values):
         tx.put(SETTINGS, layout_write(text, gs))
     for n, tab in new_tabs.items():
         ensure_layout_group(tx, n, tab)
+    links_layout_order(tx, [g["name"] for g in new_groups])
     tx.put(BOOKMARKS, marks_write(head, new_groups))
 
 

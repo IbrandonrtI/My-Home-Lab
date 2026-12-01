@@ -129,7 +129,7 @@ def page_html(links=False):
         out.append('<div class="services-group"><button><h2 class="service-group-name">%s</h2></button><div><ul class="services-list">%s</ul></div></div>' % (name.replace("&", "&amp;"), lis))
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="custom.css"><style>'
             '*{box-sizing:border-box}html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group,.bookmark-group{flex:1 1 30%;min-width:260px;padding:4px}.bookmark-group{overflow:hidden}'
-            '#inner_wrapper #hl-stats{display:flex!important}ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}li.bookmark{margin:0;padding-bottom:12px}li.bookmark>a{display:flex;align-items:center;gap:8px;padding:8px;height:44px}.bookmark-icon{width:28px;height:28px;flex:none}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
+            '#inner_wrapper #hl-stats{display:flex!important}ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}li.bookmark{margin:0;padding-bottom:12px}li.bookmark a,li.bookmark a *{cursor:pointer}li.bookmark>a{display:flex;align-items:center;gap:8px;padding:8px;height:44px}.bookmark-icon{width:28px;height:28px;flex:none}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
             '<div id="widgets-wrap"><div id="hl-stats"><div class="hl-g hl-g-cpu"><div class="hl-gt"><span class="hl-gn">CPU</span><span class="hl-gv">12%</span></div></div><div class="hl-g hl-g-mem"><div class="hl-gt"><span class="hl-gn">Memory</span><span class="hl-gv">3 GiB free</span></div></div></div><div class="information-widget-datetime">Nov 28, 2026</div></div>'
             '<div id="tabs"><ul id="myTab"><li><button id="Home-tab" aria-selected="true">Home</button></li><li><button id="Customize-tab" aria-selected="false">Customize</button></li></ul></div>'
             '<div id="layout-groups">' + "".join(out) + '</div>' + (bookmarks_html() if links else "") + '<div style="height:1500px"></div></div><script src="custom.js"></script></body></html>')
@@ -1590,7 +1590,9 @@ class EditMode(unittest.TestCase):
         self.assertNotIn("Productivity", self.file_groups(), "the group that has no links left is gone from the layout too")
         self.assertEqual(self.errors, [])
 
-    def test_a_group_of_links_dragged_by_its_handle_is_saved_in_the_new_order(self):
+    def test_a_group_of_links_dragged_by_its_handle_is_saved_in_the_new_order_in_the_bookmarks_and_in_the_layout_the_page_follows(self):
+        with open(self.settings, "a", encoding="utf-8") as f:
+            f.write("  Entertainment:\n    tab: Links\n  Productivity:\n    tab: Links\n")
         page = self.open(1200, "links.html")
         self.edit_links(page)
         self.drag(page, self.lgrip("Productivity"), ".bookmark-group:first-of-type .bookmark-group-name")
@@ -1598,6 +1600,17 @@ class EditMode(unittest.TestCase):
         self.save_and_wait(page)
         self.assertEqual(list(self.file_links()), ["Productivity", "Entertainment"])
         self.assertEqual(self.file_links()["Entertainment"], ["YouTube", "Twitch"])
+        groups = self.file_groups()
+        self.assertEqual(groups[-2:], ["Productivity", "Entertainment"], "the page follows the layout, so the order is there too")
+        self.assertEqual(groups[:-2], [g for g in groups if g not in ("Productivity", "Entertainment")], "the other groups kept their places")
+
+    def test_the_grab_cursor_shows_over_the_whole_link_but_the_pencil_keeps_the_pointer(self):
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        cur = lambda sel: page.locator(sel).first.evaluate("e => getComputedStyle(e).cursor")
+        for sel in ("li.bookmark", "li.bookmark > a", "li.bookmark .bookmark-icon", "li.bookmark .bookmark-name", "li.bookmark .bookmark-description"):
+            self.assertEqual(cur(sel), "grab", sel)
+        self.assertEqual(cur("li.bookmark > .hl-bedit"), "pointer")
 
     def test_cancel_after_moving_links_asks_once_and_writes_nothing(self):
         page = self.open(1200, "links.html")

@@ -236,7 +236,7 @@ class PageScripts(unittest.TestCase):
         self.assertIn('body.get("version") != marks_version()', link_api)
         for word in ("data-hl-move", "data-hl-drop", "hl-ggrip", "placeLink", "placeBGroup"):
             self.assertIn(word, js)
-        for cls in (".hl-ggrip", 'li.bookmark[data-hl-move="1"]', '.bookmark-group[data-hl-move="1"]'):
+        for cls in (".hl-ggrip", 'li.bookmark[data-hl-move="1"]', 'li.bookmark[data-hl-move="1"] > a *', '.bookmark-group[data-hl-move="1"]'):
             self.assertIn(cls, css)
 
     def test_resizing_uses_the_same_names_in_the_page_script_the_stylesheet_and_the_panel(self):
