@@ -681,6 +681,9 @@ html.hl-player-min #inner_wrapper #navidrome-card .service-card > div:has(> ifra
 html.hl-player-min #inner_wrapper #navidrome-card .service-card > .service-container { grid-template-rows: 0fr; }
 html.hl-player-min #inner_wrapper #navidrome-card .service-container > div:has(> iframe) { opacity: 0; transition: opacity 0.2s ease; }
 @media (prefers-reduced-motion: reduce) { #inner_wrapper #navidrome-card .service-card > .service-container { transition: none !important; } }
+/* A closed player leaves a slim card, whatever height was saved for the open one, and the card beside it does not hold it open. */
+html.hl-player-min #inner_wrapper #navidrome-card { align-self: start !important; }
+html.hl-player-min body #inner_wrapper #navidrome-card:not([data-hl-reset]), html.hl-player-min body #inner_wrapper #navidrome-card:not([data-hl-reset]) > div:first-child { min-height: 0 !important; }
 #inner_wrapper #navidrome-card .service-card { transition: border-color 0.2s ease; }
 @media (prefers-reduced-motion: reduce) { #inner_wrapper #navidrome-card div:has(> iframe) { transition: none !important; } }
 

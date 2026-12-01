@@ -628,6 +628,7 @@ class EditMode(unittest.TestCase):
 
     def three_groups(self, page):
         """Network & DNS, a copy of Files & Photos in the middle, and Files & Photos: three groups that share one row."""
+        page.wait_for_selector(".services-group[data-hl-group='Files & Photos']", state="attached")
         page.evaluate("""() => { const f = document.querySelector('.services-group[data-hl-group="Files & Photos"]'), g = f.cloneNode(true);
             g.setAttribute('data-hl-group', 'Monitoring'); g.querySelector('.service-group-name').textContent = 'Monitoring';
             g.querySelectorAll('li').forEach(l => l.removeAttribute('id'));
@@ -729,8 +730,54 @@ class EditMode(unittest.TestCase):
         page.wait_for_timeout(700)
         self.assertEqual(page.eval_on_selector("#navidrome-card iframe", "e => Math.round(e.parentElement.getBoundingClientRect().height)"), 0)
 
+    def test_a_busy_page_does_not_keep_a_new_tab_from_counting_moves(self):
+        page = self.open(1400)
+        page.evaluate("""() => { document.querySelectorAll('#myTab button').forEach(b => b.addEventListener('click', () => {
+            document.querySelectorAll('#myTab button').forEach(x => x.setAttribute('aria-selected', String(x === b))); }));
+            setInterval(() => { const s = document.createElement('span'); document.body.appendChild(s); s.remove(); }, 40); }""")
+        self.edit(page)
+        page.locator("#Customize-tab").click()
+        page.locator("#Home-tab").click()
+        page.wait_for_timeout(1500)
+        self.drag(page, "#navidrome-card", "#jellyfin-card")
+        self.assertTrue(self.btn(page, "Save").is_enabled(), "the move counts although the page never rests")
+        page.locator("#Customize-tab").click()
+        self.assertEqual(page.get_attribute("#Home-tab", "aria-selected"), "true", "and it is not dropped by the next tab press")
+
+    def test_the_edit_button_and_bar_do_not_rewrite_themselves_all_the_time(self):
+        page = self.open(1400)
+        self.edit(page)
+        page.wait_for_timeout(500)
+        n = page.evaluate("""() => new Promise(done => { let c = 0; const o = new MutationObserver(r => { c += r.length; });
+            o.observe(document.getElementById('hl-editbtn'), { childList: true, subtree: true, characterData: true });
+            o.observe(document.getElementById('hl-editbar'), { childList: true, subtree: true, characterData: true });
+            setTimeout(() => { o.disconnect(); done(c); }, 2000); })""")
+        self.assertLess(n, 6, "the button and the bar are quiet while nothing happens")
+
+    def test_a_closed_player_leaves_a_slim_card_and_can_be_closed_and_opened_while_editing(self):
+        page = self.open(1400)
+        self.lists_in_columns(page)
+        page.add_style_tag(content="html body #inner_wrapper #navidrome-card:not([data-hl-reset]) { min-height: 620px !important; } html body #inner_wrapper #navidrome-card:not([data-hl-reset]) > div:first-child { min-height: 620px !important; box-sizing: border-box !important; }")
+        self.real_player(page)
+        page.evaluate("""() => { const b = document.createElement('button'); b.className = 'hl-shrink'; b.id = 'sh'; b.addEventListener('click', () => { const on = !document.documentElement.classList.contains('hl-player-min'); localStorage.setItem('hl-player-shrunk', on ? '1' : '0'); document.documentElement.classList.toggle('hl-player-min', on); }); document.querySelector('#navidrome-card .service-card').appendChild(b); }""")
+        h = lambda: page.evaluate("Math.round(document.getElementById('navidrome-card').getBoundingClientRect().height)")
+        self.edit(page)
+        page.evaluate("localStorage.setItem('hl-player-shrunk', '0'); document.documentElement.classList.remove('hl-player-min')")
+        page.wait_for_timeout(500)
+        self.assertGreaterEqual(h(), 620)
+        page.evaluate("document.getElementById('sh').style.cssText = 'position:absolute;top:4px;right:40px;width:28px;height:28px;z-index:9'")
+        page.locator("#sh").click()
+        page.wait_for_timeout(700)
+        self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-player-min')"), "closed while editing")
+        self.assertLess(h(), 200, "a slim card")
+        page.locator("#sh").click()
+        page.wait_for_timeout(700)
+        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-player-min')"), "opened again")
+        self.assertGreaterEqual(h(), 620)
+
     def test_the_calendar_group_ends_as_low_as_the_other_groups_of_the_home_page(self):
         page = self.open(1400)
+        page.wait_for_selector(".services-group[data-hl-group='Network & DNS']", state="attached")
         page.evaluate("""() => { const g = document.querySelector('.services-group[data-hl-group="Network & DNS"]').cloneNode(true);
             g.querySelector('.service-group-name').textContent = 'Calendar'; g.querySelector('li').id = 'cal-agenda'; g.removeAttribute('data-hl-group'); g.classList.add('cal');
             document.getElementById('layout-groups').appendChild(g); }""")

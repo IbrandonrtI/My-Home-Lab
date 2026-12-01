@@ -175,7 +175,8 @@
     var shown = visible(), tabs = !!document.getElementById("tabs");
     wrap.hidden = !shown || !tabs;
     wrap.classList.toggle("hl-open", mode);
-    parts.edit.textContent = mode ? "Editing" : "Edit";
+    var editText = mode ? "Editing" : "Edit";
+    if (parts.edit.textContent !== editText) parts.edit.textContent = editText;
     parts.edit.setAttribute("aria-pressed", String(mode));
     bar.hidden = !mode && !busy && !parts.msg.textContent;
     parts.save.hidden = !mode;
@@ -183,7 +184,8 @@
     parts.edit.disabled = busy || mode;
     parts.save.disabled = !dirty || busy;
     parts.cancel.disabled = busy;
-    parts.cancel.textContent = discard ? "Discard changes?" : "Cancel";
+    var cancelText = discard ? "Discard changes?" : "Cancel";
+    if (parts.cancel.textContent !== cancelText) parts.cancel.textContent = cancelText;
     linkDraw();
     lkDrawBar();
   }
@@ -326,22 +328,30 @@
       z.setAttribute("aria-label", label + ". " + (side === "e" ? "Press the left or right arrow key to change the width." : side === "s" ? "Press the up or down arrow key to change the height." : "Press an arrow key to change the size."));
     });
   }
-  // Another tab was opened while editing. Homepage draws the groups of the new tab a moment later, so Edit mode takes that page as the new starting point once it has stopped changing, and nothing is saved from the old tab.
+  // Another tab was opened while editing. Homepage draws the groups of the new tab a moment later, so Edit mode takes that page as the new starting point once the list of groups and cards has stopped changing (two looks, 300 ms apart, that agree; at the latest after 4 seconds), and nothing is saved from the old tab. The wait does not depend on how busy the rest of the page is.
   function settle() {
     window.clearTimeout(settling);
-    settling = window.setTimeout(function () {
-      settling = 0;
-      if (!mode) return;
-      start = JSON.stringify(read());
-      linkStart();
-      sized = {};
-      gbase = {};
-      gneed = {};
-      dirty = false;
-      decorate();
-      say(hintNow());
-      draw();
-    }, 400);
+    var t0 = Date.now(), last = "";
+    function look() {
+      if (!mode) { settling = 0; return; }
+      var now = JSON.stringify(read());
+      if ((now === last && groups().length) || Date.now() - t0 > 4000) {
+        settling = 0;
+        start = now;
+        linkStart();
+        sized = {};
+        gbase = {};
+        gneed = {};
+        dirty = false;
+        decorate();
+        say(hintNow());
+        draw();
+        return;
+      }
+      last = now;
+      settling = window.setTimeout(look, 300);
+    }
+    look();
   }
   function tabClick(e) {
     var b = mode && e.target.closest && e.target.closest("#myTab button");
@@ -384,7 +394,6 @@
     rowsBusy = window.requestAnimationFrame(rowFix);
   }
   function soon() {
-    if (settling) settle();
     rowsSoon();
     if (queued) return;
     queued = true;
@@ -779,13 +788,19 @@
     document.addEventListener("keydown", onKey);
     document.addEventListener("dblclick", function (e) { var z = mode && e.target.closest && e.target.closest(".hl-rz"); if (z && !busy) resetSize(z); });
     document.addEventListener("click", function (e) {
-      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit, .hl-dl-head")) { e.preventDefault(); e.stopPropagation(); }
+      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit, .hl-dl-head, .hl-shrink")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("click", tabClick, true);
     document.addEventListener("dragstart", function (e) { if (mode) e.preventDefault(); }, true);
     window.addEventListener("beforeunload", function (e) { if (mode && dirty && !leaving) { e.preventDefault(); e.returnValue = ""; } });
     window.addEventListener("resize", function () { draw(); soon(); });
-    watch = new MutationObserver(soon);
+    // The button and the bar of Edit mode change themselves; that must not start another round.
+    watch = new MutationObserver(function (recs) {
+      for (var i = 0; i < recs.length; i++) {
+        var t = recs[i].target;
+        if (!(t && t.closest && t.closest("#hl-editbtn, #hl-editbar"))) { soon(); return; }
+      }
+    });
     watch.observe(document.body, { childList: true, subtree: true });
   }
   if (document.body) init(); else document.addEventListener("DOMContentLoaded", init);
