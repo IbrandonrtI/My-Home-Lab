@@ -2795,14 +2795,63 @@ class EditMode(unittest.TestCase):
         self.assertTrue(got["src"].startswith("data:image/png;base64,"))
         self.assertEqual((got["link"], got["size"]), ("https://example.test/home", 70))
         self.assertNotIn("off", got)
+        self.assertEqual(got["art"]["i"], 1, "the saved logo remembers which ready-made one it is")
+        self.assertRegex(got["art"]["color"], r"^#[0-9a-f]{6}$")
         self.reopen_look(page)
         self.look_section(page, "Logo")
         page.wait_for_selector("#hl-look input[aria-label='Web address the logo opens']", timeout=10000)
         self.assertEqual(page.locator("#hl-look input[aria-label='Web address the logo opens']").input_value(), "https://example.test/home")
+        page.wait_for_function("() => document.querySelector('#hl-look .hl-logo-now .hl-fld-h').textContent === 'House'", timeout=10000)
+        self.assertEqual(page.locator("#hl-look .hl-logo-tile[aria-pressed=true]").get_attribute("aria-label"), "Use the House logo", "after a reload the saved logo still has its name")
         page.locator("#hl-look input[aria-label='Show the logo at the top of the page']").uncheck()
         page.wait_for_timeout(600)
         self.save_and_wait(page)
         self.assertTrue(self.look_data()["logo"]["off"])
+
+    def logo_name(self, page):
+        return page.locator("#hl-look .hl-logo-now .hl-fld-h").text_content()
+
+    def test_a_ready_made_logo_keeps_its_name_when_its_color_changes_and_loses_it_for_another_picture(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Logo")
+        page.wait_for_selector("#hl-look .hl-logo-tile img", timeout=10000)
+        page.locator("#hl-look .hl-logo-tile").nth(2).click()
+        page.wait_for_function("() => document.querySelector('#hl-look .hl-logo-now .hl-fld-h').textContent === 'Cloud'", timeout=10000)
+        page.locator("#hl-look input[aria-label='Color of the ready-made logos']").fill("#336699")
+        page.wait_for_timeout(1200)
+        self.assertEqual(self.logo_name(page), "Cloud")
+        self.save_and_wait(page)
+        art = self.look_data()["logo"]["art"]
+        self.assertEqual(art, {"i": 2, "color": "#336699"})
+        self.reopen_look(page)
+        self.look_section(page, "Logo")
+        page.wait_for_function("() => document.querySelector('#hl-look .hl-logo-now .hl-fld-h').textContent === 'Cloud'", timeout=10000)
+        page.locator("#hl-look input[type=file]").set_input_files({"name": "mine.png", "mimeType": "image/png", "buffer": self.PIXEL})
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('The logo is ready')", timeout=10000)
+        self.assertEqual(self.logo_name(page), "Your picture")
+        self.save_and_wait(page)
+        self.assertNotIn("art", self.look_data()["logo"], "a picture of your own is not a ready-made logo")
+        self.reopen_look(page)
+        self.look_section(page, "Logo")
+        page.wait_for_selector("#hl-look .hl-logo-now img", timeout=10000)
+        page.wait_for_timeout(800)
+        self.assertEqual(self.logo_name(page), "Your picture")
+
+    def test_a_saved_logo_whose_picture_is_not_the_ready_made_one_is_not_given_its_name(self):
+        page = self.open()
+        self.edit(page)
+        mine = "data:image/png;base64," + base64.b64encode(self.PIXEL).decode()
+        reply = self.bridge(page, "look-set", values={"logo": {"src": mine, "art": {"i": 2, "color": "#336699"}}})
+        self.assertTrue(reply["ok"], reply)
+        self.assertTrue(self.bridge(page, "look-save")["ok"])
+        self.assertEqual(self.look_data()["logo"]["art"], {"i": 2, "color": "#336699"})
+        page.reload()
+        self.reopen_look(page)
+        self.look_section(page, "Logo")
+        page.wait_for_selector("#hl-look .hl-logo-now img", timeout=10000)
+        page.wait_for_timeout(1200)
+        self.assertEqual(self.logo_name(page), "Your picture", "the check draws the logo again and sees a different picture")
 
     def test_a_web_address_and_a_picture_from_this_computer_become_the_logo(self):
         page = self.open()
@@ -2840,7 +2889,9 @@ class EditMode(unittest.TestCase):
         bad = ({"logo": "x"}, {"logo": []}, {"logo": {"src": 5}}, {"logo": {"src": "javascript:alert(1)"}}, {"logo": {"src": "http://x y"}}, {"logo": {"src": "data:text/html;base64,AAAA"}},
                {"logo": {"src": "data:image/svg+xml;base64,AAAA"}}, {"logo": {"src": "data:image/png;base64," + "A" * 150000}}, {"logo": {"src": "https://x.test/a.png", "size": 10}}, {"logo": {"src": "https://x.test/a.png", "size": 97}},
                {"logo": {"src": "https://x.test/a.png", "size": "50"}}, {"logo": {"src": "https://x.test/a.png", "size": 50.5}}, {"logo": {"src": "https://x.test/a.png", "off": "yes"}},
-               {"logo": {"src": "https://x.test/a.png", "link": "javascript:alert(1)"}}, {"logo": {"src": "https://x.test/a.png", "link": "https://x.test/a b"}}, {"logo": {"src": "https://x.test/a.png", "extra": 1}})
+               {"logo": {"src": "https://x.test/a.png", "link": "javascript:alert(1)"}}, {"logo": {"src": "https://x.test/a.png", "link": "https://x.test/a b"}}, {"logo": {"src": "https://x.test/a.png", "extra": 1}},
+               {"logo": {"src": "https://x.test/a.png", "art": 3}}, {"logo": {"src": "https://x.test/a.png", "art": {"i": 10, "color": "#112233"}}}, {"logo": {"src": "https://x.test/a.png", "art": {"i": -1, "color": "#112233"}}},
+               {"logo": {"src": "https://x.test/a.png", "art": {"i": "1", "color": "#112233"}}}, {"logo": {"src": "https://x.test/a.png", "art": {"i": 1, "color": "red"}}}, {"logo": {"src": "https://x.test/a.png", "art": {"i": 1, "color": "#112233", "x": 1}}})
         for values in bad:
             self.assertNotEqual(self.bridge(page, "look-set", values=values)["ok"], True, str(values)[:80])
         self.assertEqual(self.css_file(), before)
@@ -2851,6 +2902,9 @@ class EditMode(unittest.TestCase):
         reply = self.bridge(page, "look-set", values={"logo": {"src": " https://x.test/a.png ", "link": "https://x.test/", "size": 48}})
         self.assertTrue(reply["ok"], reply)
         self.assertEqual(self.bridge(page, "look")["values"]["logo"], {"src": "https://x.test/a.png", "link": "https://x.test/"})
+        reply = self.bridge(page, "look-set", values={"logo": {"src": "https://x.test/a.png", "art": {"i": 1, "color": "#ABCDEF"}}})
+        self.assertTrue(reply["ok"], reply)
+        self.assertEqual(self.bridge(page, "look")["values"]["logo"], {"src": "https://x.test/a.png"}, "a web address is never a ready-made logo")
 
     def test_the_time_zone_and_city_section_searches_and_saves_at_once_without_save(self):
         page = self.open()

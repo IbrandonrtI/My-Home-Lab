@@ -179,6 +179,7 @@ NAME_KEYS = {"main": "Main Pool", "backup": "Backup Pool"}
 OLD_NAME_KEYS = ("homelab",)
 LOGO_DATA_MAX = 150_000
 LOGO_SIZE = (24, 96)
+LOGO_ART_COUNT = 10
 
 
 def names_clean(raw):
@@ -204,7 +205,7 @@ def names_clean(raw):
 
 
 def logo_clean(raw):
-    """Check the logo settings: `src` (a web address of a picture, or the picture itself as a data: address), `link` (optional), `size` (height in pixels) and `off`."""
+    """Check the logo settings: `src` (a web address of a picture, or the picture itself as a data: address), `link` (optional), `size` (height in pixels), `off`, and `art` (which ready-made logo and color made the picture, so its name can be shown again)."""
     if raw in (None, {}):
         return {}
     if not isinstance(raw, dict):
@@ -232,6 +233,13 @@ def logo_clean(raw):
     out = {"src": src}
     if raw.get("off"):
         out["off"] = True
+    art = raw.get("art")
+    if art not in (None, {}):
+        if (not isinstance(art, dict) or set(art) - {"i", "color"} or type(art.get("i")) is not int or not 0 <= art["i"] < LOGO_ART_COUNT
+                or not isinstance(art.get("color"), str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", art["color"])):
+            raise Fail("The ready-made logo choice is not understood.")
+        if src.startswith("data:"):
+            out["art"] = {"i": art["i"], "color": art["color"].lower()}
     link = clean_url(raw.get("link"), "The logo link")
     if link:
         if "\\" in link:

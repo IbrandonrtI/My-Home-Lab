@@ -532,9 +532,22 @@
     Object.keys(change).forEach(function (k) { if (change[k] === null) delete cur[k]; else cur[k] = change[k]; });
     lkSet("logo", cur, redraw);
   }
+  // A saved ready-made logo has its name back after a reload: the panel keeps which logo and color made the picture, and the picture is drawn again to check it is still the same.
+  var lkArtKey = "";
+  function lkLogoVerify(lg) {
+    var a = lg.art, key = a.i + ":" + a.color + ":" + lg.src.length;
+    if (lkArtKey === key) return;
+    lkArtKey = key;
+    call("logo-art", { i: a.i, color: a.color }).then(function (r) {
+      if (r.src !== ((lk && lk.values.logo) || {}).src) return;
+      lkLogoPick = { i: a.i, name: r.name, src: r.src };
+      if (lkSec === "logo") lkDraw();
+    }).catch(function () {  });
+  }
   function lkLogo() {
     var lg = lk.values.logo || {}, has = !!lg.src, on = has && !lg.off, box = el("div"), color = lkLogoColor || lk.values.accent;
     var known = has && lkLogoPick.src === lg.src && lkLogoPick.i >= 0;
+    if (has && !known && lg.art) lkLogoVerify(lg);
     var now = el("div", "hl-logo-now");
     if (has) { var im = el("img"); im.alt = ""; im.src = lg.src; im.style.opacity = on ? "1" : "0.4"; now.appendChild(im); }
     kids(now, [el("span", "hl-fld-h", !has ? "No logo chosen" : (known ? lkLogoPick.name : "Your picture") + (on ? "" : " (hidden)"))]);
@@ -556,9 +569,10 @@
           b.type = "button";
           buttons[i] = b;
           b.addEventListener("click", function () {
-            call("logo-art", { i: i, color: lkLogoColor || lk.values.accent }).then(function (r) {
+            var chosen = lkLogoColor || lk.values.accent;
+            call("logo-art", { i: i, color: chosen }).then(function (r) {
               lkLogoPick = { i: i, name: names[i], src: r.src };
-              lkLogoSet({ src: r.src, off: null }, true);
+              lkLogoSet({ src: r.src, off: null, art: { i: i, color: chosen } }, true);
               say("The logo is ready. Press Save to keep it.");
             }).catch(function (err) { say(err.message, true); });
           });
@@ -580,7 +594,7 @@
       lkLogoColor = pick.value;
       load(pick.value);
       if (lkLogoPick.i >= 0 && lkLogoPick.src === (lk.values.logo || {}).src) {
-        call("logo-art", { i: lkLogoPick.i, color: pick.value }).then(function (r) { lkLogoPick.src = r.src; lkLogoSet({ src: r.src }); }).catch(function () {  });
+        call("logo-art", { i: lkLogoPick.i, color: pick.value }).then(function (r) { lkLogoPick.src = r.src; lkLogoSet({ src: r.src, art: { i: lkLogoPick.i, color: pick.value } }); }).catch(function () {  });
       }
     });
     load(color);
@@ -592,13 +606,13 @@
       var f = file.files[0];
       file.value = "";
       if (!f) return;
-      call("logo-file", { file: f }).then(function (r) { lkLogoPick = { i: -1, src: r.src }; lkLogoSet({ src: r.src, off: null }, true); say("The logo is ready. Press Save to keep it."); }).catch(function (err) { say(err.message, true); });
+      call("logo-file", { file: f }).then(function (r) { lkLogoPick = { i: -1, src: r.src }; lkLogoSet({ src: r.src, off: null, art: null }, true); say("The logo is ready. Press Save to keep it."); }).catch(function (err) { say(err.message, true); });
     });
     var up = button("Choose a Picture from This Computer...", "hl-main", function () { file.click(); }), use = button("Use This Address", "", function () {
       var v = addr.value.trim();
       if (!LKWEB.test(v) || v.length > 600) { say("Type a web address that starts with http:// or https:// first.", true); return; }
       lkLogoPick = { i: -1, src: v };
-      lkLogoSet({ src: v, off: null }, true);
+      lkLogoSet({ src: v, off: null, art: null }, true);
       say("Press Save to keep it.");
     });
     kids(box, [el("h3", "", "Ready-Made Logos"), tiles, kids(el("div", "hl-colorrow"), [pick, el("span", "hl-fld-h", "Color of the ready-made logos")]),

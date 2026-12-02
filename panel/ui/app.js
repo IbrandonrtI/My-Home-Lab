@@ -3235,15 +3235,20 @@ const EDIT_LOGO_FILE_MAX = 15 * 1024 * 1024;
 const EDIT_LOGO_DATA_MAX = 150000;
 const EDIT_WEB = /^https?:\/\/[^\s"'<>\\]+$/;
 const EDIT_LOGO_DATA = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/]+={0,2}$/;
-// The logo as the panel keeps it: a picture, and optionally "off", a link and a size. Anything else is refused.
+// The logo as the panel keeps it: a picture, and optionally "off", a link, a size and which ready-made logo (and color) made the picture. Anything else is refused.
 function editLogo(x) {
-  if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).some(k => !["src", "off", "link", "size"].includes(k))) throw new Error("That request is not understood.");
+  if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).some(k => !["src", "off", "link", "size", "art"].includes(k))) throw new Error("That request is not understood.");
   const src = typeof x.src === "string" ? x.src.trim() : null;
   if (src === null || (src && !((EDIT_WEB.test(src) && src.length <= 600) || (EDIT_LOGO_DATA.test(src) && src.length <= EDIT_LOGO_DATA_MAX)))) throw new Error("That logo picture cannot be used. Choose a PNG, JPG, WebP or GIF picture or a web address that starts with http:// or https://.");
   if (!src) return {};
   const out = { src };
   if (x.off !== undefined && typeof x.off !== "boolean") throw new Error("That value is not allowed.");
   if (x.off) out.off = true;
+  if (x.art !== undefined && x.art !== null) {
+    const a = x.art;
+    if (!a || typeof a !== "object" || Array.isArray(a) || Object.keys(a).some(k => k !== "i" && k !== "color") || !Number.isInteger(a.i) || a.i < 0 || a.i >= LOGO_ART.length || typeof a.color !== "string" || !HEX6.test(a.color)) throw new Error("That request is not understood.");
+    if (src.startsWith("data:")) out.art = { i: a.i, color: a.color.toLowerCase() };
+  }
   if (x.link !== undefined && x.link !== "") {
     if (typeof x.link !== "string" || x.link.length > 600 || !EDIT_WEB.test(x.link.trim())) throw new Error("The logo link must be a web address that starts with http:// or https:// and has no spaces.");
     out.link = x.link.trim();
@@ -3380,7 +3385,7 @@ const EDIT_LOOK_OPS = {
   },
   "logo-art": async d => {
     if (!Number.isInteger(d.i) || d.i < 0 || d.i >= LOGO_ART.length || typeof d.color !== "string" || !HEX6.test(d.color)) throw new Error("That request is not understood.");
-    return { src: await logoPicture(d.i, d.color) };
+    return { src: await logoPicture(d.i, d.color), name: LOGO_ART[d.i][0] };
   },
   "logo-file": async d => {
     const f = d.file;
