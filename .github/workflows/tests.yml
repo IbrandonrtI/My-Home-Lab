@@ -1,0 +1,48 @@
+# Runs the tests in tests/ on every push to main and on pull requests. Read-only.
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: Installer steps, panel login and cross-file checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install PyYAML
+        run: pip install pyyaml==6.0.3
+
+      - name: Run the tests
+        run: python3 -W error::ResourceWarning -m unittest discover -s tests -v
+
+  drives:
+    name: Drives tool on loop devices (real ext4 drives and a real mergerfs pool)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # The first runs show whether GitHub's machines allow loop devices and FUSE. A failure here does not hide the other tests.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install mergerfs, rsync, parted and SnapRAID
+        run: sudo apt-get update && sudo apt-get install -y mergerfs rsync parted snapraid e2fsprogs fuse3
+
+      - name: Run the loop-device tests as root
+        run: sudo "$(which python3)" -W error::ResourceWarning -m unittest -v test_drives_loop
+        working-directory: tests

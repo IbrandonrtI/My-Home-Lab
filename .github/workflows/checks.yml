@@ -27,7 +27,7 @@ jobs:
       - name: Shell syntax and shellcheck (scripts/, setup.sh and tools/)
         run: |
           set -eu
-          files="setup.sh tools/build.sh"
+          files="setup.sh tools/build.sh tests/drives/*.sh"
           for f in scripts/*; do
             case "$f" in
               scripts/*.example) continue ;;
@@ -40,8 +40,8 @@ jobs:
       - name: The installer is the exact join of src/
         run: bash tools/build.sh --check
 
-      - name: Python lint (installer and the check script)
-        run: ruff check installer/homelab-setup scripts/homelab-repocheck
+      - name: Python lint (installer, panel, alerts, check script and tests)
+        run: ruff check installer/homelab-setup scripts/homelab-repocheck scripts/homelab-panel scripts/homelab-alerts scripts/homelab-rename tests
 
       - name: Repository check (links, YAML, code blocks, secrets)
         run: python3 scripts/homelab-repocheck .
