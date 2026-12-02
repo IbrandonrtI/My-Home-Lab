@@ -290,16 +290,42 @@ class Sizes(unittest.TestCase):
                 self.assertTrue(line.startswith("@media (min-width: 701px)") or line.startswith("@media (min-width: 1181px)"), line)
             if "datetime" in line:
                 self.assertTrue(line.startswith("@media (min-width: 1181px) and (max-width: 1479px)"), "the clock and the weather only change size where they have their own row")
-        self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; min-height: 120px !important; }", css)
+        self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; flex: 0 0 auto !important; min-height: 120px !important; }", css)
         self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: 600px !important;', css)
         self.assertIn('[class*="information-widget-datetime"]:not([data-hl-reset]) { width: 180px !important;', css)
 
     def test_the_widest_size_of_a_card_takes_the_whole_row_of_a_list_in_columns(self):
         self.size({"card:navidrome-card": {"w": 2400}, "card:tailscale-card": {"w": 440}, "group:Files & Photos": {"w": 2400}})
         css = self.p.read(self.p.CSS)
-        self.assertIn("#navidrome-card:not([data-hl-reset]) { width: 2400px !important; max-width: 100% !important; grid-column: 1 / -1 !important; }", css)
+        self.assertIn("#navidrome-card:not([data-hl-reset]) { width: 2400px !important; max-width: 100% !important; flex: 0 0 auto !important; grid-column: 1 / -1 !important; }", css)
         self.assertNotIn("grid-column", [l for l in css.split("\n") if "#tailscale-card:not" in l][0], "a narrower card stays in its column")
         self.assertNotIn("grid-column", [l for l in css.split("\n") if 'data-hl-group="Files & Photos"' in l][0], "only cards get it")
+
+    def test_a_group_with_a_card_of_its_own_width_is_saved_as_a_row_that_wraps(self):
+        self.size({"card:tailscale-card": {"w": 440}, "flow:Network & DNS": {"w": 3}})
+        self.assertEqual(self.saved()["flow:Network & DNS"], {"w": 3, "h": None})
+        line = [l for l in self.p.read(self.p.CSS).split("\n") if "flow:Network & DNS|3|" in l][0]
+        base = 'html body #inner_wrapper [data-hl-group="Network & DNS"] .services-list'
+        self.assertTrue(line.startswith("@media (min-width: 701px) { " + base + " { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important;"), line)
+        self.assertIn("@media (min-width: 768px) { " + base + " > li { flex-basis: calc((100% - 1 * 0.5rem) / 2) !important; } }", line)
+        self.assertIn("@media (min-width: 1024px) { " + base + " > li { flex-basis: calc((100% - 2 * 0.5rem) / 3) !important; } }", line)
+        self.size({"flow:Files & Photos": {"w": 1}, "card:immich-card": {"w": 300}})
+        line = [l for l in self.p.read(self.p.CSS).split("\n") if "flow:Files & Photos|1|" in l][0]
+        self.assertIn("{ flex-basis: 100% !important; }", line, "one column stays one whole row")
+
+    def test_the_row_that_wraps_goes_when_no_card_of_the_group_has_a_width_any_more(self):
+        self.size({"card:tailscale-card": {"w": 440, "h": 80}, "card:adguard-card": {"w": 300}, "flow:Network & DNS": {"w": 2}})
+        self.size({"card:tailscale-card": {"w": None}})
+        self.assertIn("flow:Network & DNS", self.saved(), "another card still has a width")
+        self.size({"card:adguard-card": None})
+        self.assertNotIn("flow:Network & DNS", self.saved())
+        self.assertEqual(list(self.saved()), ["card:tailscale-card"], "the height of one card is kept")
+
+    def test_a_row_that_wraps_is_refused_for_anything_but_a_group_and_a_number_of_columns(self):
+        self.size({"card:tailscale-card": {"w": 440}})
+        for bad in ({"flow:Network & DNS": {"w": 0}}, {"flow:Network & DNS": {"w": 9}}, {"flow:Network & DNS": {"w": True}}, {"flow:Network & DNS": {"w": 2, "h": 40}},
+                    {"flow:Network & DNS": {"h": 40}}, {"flow:Network & DNS": 3}, {"flow:Nothing": {"w": 2}}, {'flow:a"b': {"w": 2}}, {"flow:": {"w": 2}}):
+            self.refused_size(bad)
 
     def test_a_second_save_changes_only_what_it_sends(self):
         self.size({"card:tailscale-card": {"w": 440, "h": 120}, "top:datetime": {"w": 180}})

@@ -98,15 +98,30 @@ SIZES_B1 = "/* >>> homelab sizes >>> written by the control panel; change it wit
 SIZES_B2 = "/* <<< homelab sizes <<< */"
 SIZE_STEP = 20
 SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size takes the whole row of a list in columns; must match MAXW in the page script
-SIZE_MARK = re.compile(r"/\* ((?:card|group|top):[^|*]+)\|(\d*)\|(\d*) \*/")
+SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow):[^|*]+)\|(\d*)\|(\d*) \*/")
 SIZE_LIVE = ":not([data-hl-reset])"  # the dashboard sets this while a size is being reset in Edit mode, so the page can show the unsized look before Save
 TOP_RANGE = "(min-width: 1181px) and (max-width: 1479px)"  # must match topCells() in the page script
 TOP_WIDGETS = {"datetime": '[class*="information-widget-datetime"]', "weather": '[class*="information-widget-openmeteo"]'}
 
 
+def flow_rule(name, cols):
+    """The rule that turns the list of cards of a group, which is a grid of equal columns, into a row that wraps: every card keeps its own width, a card that does not fit drops to the next row, and a card without a size keeps the width of a column (`cols` columns from 1024 px, two from 768 px if there were more than one, one below). The dashboard shows the same thing while a card is being resized (the `data-hl-flow` rules in custom.css), so the two must stay alike."""
+    base = 'html body #inner_wrapper [data-hl-group="%s"] .services-list' % name
+
+    def column(c):
+        return "100%" if c <= 1 else "calc((100%% - %d * 0.5rem) / %d)" % (c - 1, c)
+    return ("@media (min-width: 701px) { %s { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; } "
+            "%s > li { flex: 0 0 100%% !important; min-width: 0 !important; } } "
+            "@media (min-width: 768px) { %s > li { flex-basis: %s !important; } } "
+            "@media (min-width: 1024px) { %s > li { flex-basis: %s !important; } } /* flow:%s|%d| */"
+            % (base, base, base, column(1 if cols <= 1 else 2), base, column(cols), name, cols))
+
+
 def size_rule(key, w, h):
     """One line of the sizes block for a card, a group or a widget of the top bar. Only a window wider than a phone gets it, because a phone stacks everything. The clock and the weather only get it between 1181 and 1479 px, where they sit in their own row; from 1480 px they share one row with the numbers of the bar."""
     kind, _, name = key.partition(":")
+    if kind == "flow":
+        return flow_rule(name, w)
     if kind == "card":
         sel, kids, floor = "html body #inner_wrapper #%s%s" % (name, SIZE_LIVE), "html body #inner_wrapper #%s%s > div:first-child" % (name, SIZE_LIVE), 701
     elif kind == "group":
@@ -116,6 +131,8 @@ def size_rule(key, w, h):
     decl = ""
     if w:
         decl += "width: %dpx !important; max-width: 100%% !important; " % w
+        if kind == "card":
+            decl += "flex: 0 0 auto !important; "  # in a list that wraps, the card keeps its width
         if kind == "card" and w >= SIZE_LIMITS["w"][1]:
             decl += "grid-column: 1 / -1 !important; "  # the widest size means the whole row of a list laid out in columns
         if kind == "top":
@@ -164,7 +181,19 @@ def size_known(key, lines):
         return bool(name) and len(name) <= 80 and not re.search(r'[|"\\*/<>{};\n]', name) and name in group_kinds()
     if kind == "top":
         return name in TOP_WIDGETS
+    if kind == "flow":
+        return bool(name) and len(name) <= 80 and not re.search(r'[|"\\*/<>{};\n]', name) and any(g["name"] == name for g in services_parse(lines))
     return False
+
+
+def flow_clean(sizes, lines):
+    """A group keeps its row that wraps only while one of its cards has a width of its own."""
+    wide = set()
+    for g in services_parse(lines):
+        ids = {card_fields(lines, c).get("id") for c in g["cards"]}
+        if any(k.startswith("card:") and k[5:] in ids and v.get("w") for k, v in sizes.items()):
+            wide.add(g["name"])
+    return {k: v for k, v in sizes.items() if not k.startswith("flow:") or k[5:] in wide}
 
 
 def sizes_apply(tx, changes, lines):
@@ -182,6 +211,12 @@ def sizes_apply(tx, changes, lines):
             continue
         if not isinstance(val, dict):
             raise Fail("The sizes are not valid.")
+        if key.startswith("flow:"):
+            cols = val.get("w")
+            if set(val) != {"w"} or isinstance(cols, bool) or not isinstance(cols, int) or not 1 <= cols <= 8:
+                raise Fail("The sizes are not valid.")
+            new[key] = {"w": cols, "h": None}
+            continue
         cur = new.setdefault(key, {"w": None, "h": None})
         for dim, (lo, hi) in SIZE_LIMITS.items():
             if dim not in val:
@@ -193,6 +228,7 @@ def sizes_apply(tx, changes, lines):
                 raise Fail("A size must be a multiple of %d from %d to %d pixels." % (SIZE_STEP, lo, hi))
             else:
                 cur[dim] = v
+    new = flow_clean(new, lines)
     if {k: v for k, v in new.items() if v.get("w") or v.get("h")} != {k: v for k, v in now.items() if v.get("w") or v.get("h")}:
         tx.put(CSS, sizes_put(css, new))
 

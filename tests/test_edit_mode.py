@@ -461,8 +461,11 @@ class EditMode(unittest.TestCase):
         return page.locator(selector).first.evaluate("e => { const r = e.getBoundingClientRect(); return { w: r.width, h: r.height }; }")
 
     def pull(self, page, grip, dx, dy):
-        """Take hold of a resize handle and pull it by dx, dy pixels."""
+        """Take hold of a resize handle and pull it by dx, dy pixels. The top and bottom handles are taken a quarter of the way along, because the move handle of a card sits over their middle."""
         x, y = self.centre(page, grip)
+        if grip.endswith((".hl-rz-n", ".hl-rz-s")):
+            box = page.locator(grip).first.bounding_box()
+            x = box["x"] + box["width"] / 4
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x + dx / 2, y + dy / 2, steps=4)
@@ -476,7 +479,7 @@ class EditMode(unittest.TestCase):
     def saved_sizes(self):
         """The sizes block of custom.css as {key: {"w": px or None, "h": px or None}}, read from the marks at the end of each rule."""
         out = {}
-        for key, w, h in re.findall(r"/\* ((?:card|group|top):[^|*]+)\|(\d*)\|(\d*) \*/", self.saved_css()):
+        for key, w, h in re.findall(r"/\* ((?:card|group|top|flow):[^|*]+)\|(\d*)\|(\d*) \*/", self.saved_css()):
             out[key] = {"w": int(w) if w else None, "h": int(h) if h else None}
         return out
 
@@ -491,7 +494,7 @@ class EditMode(unittest.TestCase):
     def test_cards_groups_and_top_bar_widgets_that_can_move_get_resize_handles(self):
         page = self.open()
         self.edit(page)
-        self.assertEqual(page.locator("li.service[data-hl-size^='card:'] > .hl-rz").count(), 18, "three handles on each of the 6 cards")
+        self.assertEqual(page.locator("li.service[data-hl-size^='card:'] > .hl-rz").count(), 48, "four edges and four corners on each of the 6 cards")
         self.assertEqual(page.locator(".services-group[data-hl-size^='group:'] > .hl-rz").count(), 6, "three handles on each of the 2 groups that can move")
         self.assertEqual(page.locator(".services-group:has(#navidrome-card)[data-hl-size]").count(), 0, "the group that stays at the top is not resized")
         self.assertEqual(page.locator("[data-hl-size^='top:'] > .hl-rz").count(), 1, "the right edge of the clock; the numbers of the bar share their row and keep their size")
@@ -505,7 +508,7 @@ class EditMode(unittest.TestCase):
         self.edit(page)
         self.assertEqual(page.locator("#downloaders-card > .hl-rz").count(), 0)
         self.assertEqual(page.locator("#downloaders-card[data-hl-size]").count(), 0)
-        self.assertEqual(page.locator("#tailscale-card > .hl-rz").count(), 3)
+        self.assertEqual(page.locator("#tailscale-card > .hl-rz").count(), 8)
 
     def test_the_edge_handles_are_drawn_so_they_can_be_found(self):
         page = self.open()
@@ -687,6 +690,86 @@ class EditMode(unittest.TestCase):
     def lists_in_columns(self, page):
         page.evaluate("""() => { const u = document.querySelector('.services-group:has(#navidrome-card) .services-list'); u.style.setProperty('display', 'grid', 'important'); u.style.setProperty('grid-template-columns', '1fr 1fr', 'important'); u.style.setProperty('column-gap', '12px', 'important');
             u.querySelectorAll('li').forEach(l => { l.style.setProperty('flex', 'none', 'important'); }); }""")
+
+    def three_columns(self, page):
+        """Network & DNS as the stats groups are laid out: a grid of three equal columns, the way Homepage does it for `columns: 3` (the stand-in page has two cards there)."""
+        page.wait_for_selector(".services-group[data-hl-group='Network & DNS'] ul.services-list", state="attached")
+        page.add_style_tag(content=".services-group[data-hl-group='Network & DNS'] ul.services-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 0.5rem; }")
+        page.evaluate("() => document.querySelector(\".services-group[data-hl-group='Network & DNS'] ul.services-list\").className += ' grid-cols-1 md:grid-cols-2 lg:grid-cols-3'")
+
+    def card_tops(self, page):
+        return page.evaluate("() => ['tailscale-card', 'adguard-card'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().top))")
+
+    def card_lefts(self, page):
+        return page.evaluate("() => ['tailscale-card', 'adguard-card'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().left))")
+
+    def test_a_card_in_a_row_of_cards_keeps_a_width_of_its_own_and_the_card_to_its_right_drops_down(self):
+        page = self.open(1400)
+        self.three_columns(page)
+        self.edit(page)
+        a, b = self.card_tops(page)
+        self.assertEqual(a, b, "side by side at first")
+        width = page.evaluate("() => Math.round(document.getElementById('adguard-card').getBoundingClientRect().width)")
+        self.pull(page, "#tailscale-card > .hl-rz-e", 40, 0)
+        self.assertEqual(self.card_tops(page)[0], self.card_tops(page)[1], "still room for both")
+        self.assertEqual(page.evaluate("() => Math.round(document.getElementById('adguard-card').getBoundingClientRect().width)"), width, "the other card keeps its width")
+        self.pull(page, "#tailscale-card > .hl-rz-e", 400, 0)
+        a, b = self.card_tops(page)
+        self.assertGreater(b, a, "no room beside it any more, so the card to its right dropped: %s" % [a, b])
+        self.assertEqual(self.errors, [])
+
+    def test_a_card_at_the_right_end_that_is_made_wider_drops_below_the_other(self):
+        page = self.open(1400)
+        self.three_columns(page)
+        self.edit(page)
+        self.pull(page, "#adguard-card > .hl-rz-e", 400, 0)
+        a, b = self.card_tops(page)
+        self.assertGreater(b, a, [a, b])
+        self.assertEqual(self.card_lefts(page)[1], self.card_lefts(page)[0], "on its own row it starts at the left")
+
+    def test_a_card_made_wider_towards_the_left_takes_the_start_of_its_row_and_the_card_on_its_left_drops_down(self):
+        page = self.open(1400)
+        self.three_columns(page)
+        self.edit(page)
+        order = lambda: page.evaluate("() => [...document.querySelectorAll(\".services-group[data-hl-group='Network & DNS'] li.service\")].map(l => l.id)")
+        self.assertEqual(order(), ["tailscale-card", "adguard-card"])
+        x, y = self.centre(page, "#adguard-card > .hl-rz-w")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - 500, y, steps=6)
+        self.assertEqual(order(), ["adguard-card", "tailscale-card"], "it takes the start of the row")
+        a, b = self.card_tops(page)
+        self.assertGreater(a, b, "Tailscale, which was on its left, dropped below it")
+        page.mouse.move(x, y, steps=6)
+        self.assertEqual(order(), ["tailscale-card", "adguard-card"], "made narrower again in the same pull, it goes back to its place")
+        page.mouse.move(x - 500, y, steps=6)
+        page.mouse.up()
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.errors, [])
+
+    def test_the_top_edge_of_a_card_changes_its_height(self):
+        page = self.open(1400)
+        self.edit(page)
+        h = self.rect(page, "#tailscale-card")["h"]
+        self.pull(page, "#tailscale-card > .hl-rz-n", 0, -100)
+        self.assertGreater(self.rect(page, "#tailscale-card")["h"], h + 60)
+
+    def test_the_widths_of_a_row_that_wraps_are_saved_with_the_group_and_look_the_same_after_a_reload(self):
+        page = self.open(1400)
+        self.three_columns(page)
+        self.edit(page)
+        self.pull(page, "#tailscale-card > .hl-rz-e", 300, 0)
+        shown = (self.card_tops(page)[1] - self.card_tops(page)[0], self.card_lefts(page))
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        saved = self.saved_sizes()
+        self.assertEqual(saved["flow:Network & DNS"]["w"], 3)
+        self.assertIsNotNone(saved["card:tailscale-card"]["w"])
+        self.assertIn("--hl-flow: 1", self.saved_css())
+        fresh = self.open(1400)
+        self.three_columns(fresh)
+        fresh.add_style_tag(content=self.saved_css())
+        self.assertEqual((self.card_tops(fresh)[1] - self.card_tops(fresh)[0], self.card_lefts(fresh)), shown, "the saved rule gives the same rows as the preview")
 
     def test_navidrome_can_take_the_whole_row_and_jellyfin_goes_below_it(self):
         page = self.open(1400)

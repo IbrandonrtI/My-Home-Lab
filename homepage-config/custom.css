@@ -1643,7 +1643,7 @@ html.hl-editing .services-group[data-hl-move="1"] { outline: 1.5px dashed rgba(v
   border: 1px solid rgba(255, 255, 255, 0.28);
 }
 .hl-grip:hover, .hl-grip:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
-.hl-cgrip { top: -10px; left: 50%; transform: translateX(-50%); }
+.hl-cgrip { top: -10px; left: 50%; transform: translateX(-50%); z-index: 8; }
 .hl-ggrip { top: -12px; right: 14px; height: 6px; padding: 3px 8px; }
 /* The pencil and Add card are above the resize handles (z-index 7), so a card that touches the one above does not cover them. The pencil sits right of the middle, where the visible line of the resize handle above is not. */
 /* Card editing: a pencil beside the handle of a card, an Add card button beside the handle of a group, and the windows they open. */
@@ -1797,12 +1797,27 @@ html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz-e::after, .hl-rz-s::after { content: ""; position: absolute; border-radius: 3px; background: rgba(var(--lk-accent, 138, 180, 255), 0.55); }
 .hl-rz-e::after { top: 50%; left: 3px; width: 3px; height: min(40px, 60%); transform: translateY(-50%); }
 .hl-rz-s::after { left: 50%; top: 3px; height: 3px; width: min(40px, 60%); transform: translateX(-50%); }
+.hl-rz-w { top: 14px; bottom: 14px; left: -3px; width: 9px; cursor: ew-resize; }
+.hl-rz-n { left: 14px; right: 14px; top: -3px; height: 9px; cursor: ns-resize; }
+.hl-rz-ne { right: -3px; top: -3px; width: 16px; height: 16px; cursor: nesw-resize; border-right: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-top: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-radius: 0 8px 0 0; }
+.hl-rz-nw { left: -3px; top: -3px; width: 16px; height: 16px; cursor: nwse-resize; border-left: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-top: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-radius: 8px 0 0 0; }
+.hl-rz-sw { left: -3px; bottom: -3px; width: 16px; height: 16px; cursor: nesw-resize; border-left: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-bottom: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-radius: 0 0 0 8px; }
+.hl-rz-w::after, .hl-rz-n::after { content: ""; position: absolute; border-radius: 3px; background: rgba(var(--lk-accent, 138, 180, 255), 0.55); }
+.hl-rz-w::after { top: 50%; left: 3px; width: 3px; height: min(40px, 60%); transform: translateY(-50%); }
+.hl-rz-n::after { left: 50%; top: 3px; height: 3px; width: min(40px, 60%); transform: translateX(-50%); }
 .hl-rz:hover::after, .hl-rz:focus-visible::after { background: rgba(var(--lk-accent, 138, 180, 255), 0.95); }
 .services-group[data-hl-size] > .hl-rz { z-index: 6; }
 .services-group[data-hl-size] > .hl-rz-e { right: -11px; }
 .services-group[data-hl-size] > .hl-rz-s { bottom: -11px; }
 .services-group[data-hl-size] > .hl-rz-se { right: -11px; bottom: -11px; }
 [data-hl-size^="top:"] > .hl-rz-e { top: 6px; bottom: 6px; right: 0; }
+/* While a card is resized, its list is a row that wraps (see flow_rule in the control panel, which writes the same thing after Save). The attribute is repeated so that it wins over the special rules of single groups. */
+@media (min-width: 701px) {
+  html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] { display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; }
+  html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex: 0 0 100% !important; min-width: 0 !important; }
+}
+@media (min-width: 768px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-m, 1) - 1) * 0.5rem) / var(--hl-m, 1)) !important; } }
+@media (min-width: 1024px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-n, 1) - 1) * 0.5rem) / var(--hl-n, 1)) !important; } }
 html.hl-dragmode, html.hl-dragmode * { cursor: grabbing !important; }
 .hl-dragging { opacity: 0.4; }
 .hl-ghost {
