@@ -754,6 +754,45 @@ class EditMode(unittest.TestCase):
             setTimeout(() => { o.disconnect(); done(c); }, 2000); })""")
         self.assertLess(n, 6, "the button and the bar are quiet while nothing happens")
 
+    def test_a_move_made_while_a_new_tab_is_opening_is_not_lost_without_a_word(self):
+        page = self.open(1400)
+        page.evaluate("""() => { document.querySelectorAll('#myTab button').forEach(b => b.addEventListener('click', () => {
+            document.querySelectorAll('#myTab button').forEach(x => x.setAttribute('aria-selected', String(x === b))); })); }""")
+        self.edit(page)
+        order = lambda: page.locator(".services-group:has(#navidrome-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))")
+        before = order()
+        page.locator("#Customize-tab").click()
+        page.locator("#Home-tab").click()
+        page.locator("#jellyfin-card > .hl-cgrip").focus()
+        page.keyboard.press("ArrowUp")
+        page.wait_for_timeout(1500)
+        self.assertEqual(order() != before, self.btn(page, "Save").is_enabled(), "a move that happened is kept, or it did not happen")
+        page.keyboard.press("ArrowUp")
+        self.assertEqual(order() != before, self.btn(page, "Save").is_enabled())
+
+    def test_a_closed_player_is_slim_also_after_the_card_was_pulled_taller_and_gets_its_height_back(self):
+        page = self.open(1400)
+        self.lists_in_columns(page)
+        self.real_player(page)
+        page.evaluate("""() => { const b = document.createElement('button'); b.className = 'hl-shrink'; b.id = 'sh'; b.addEventListener('click', () => { const on = !document.documentElement.classList.contains('hl-player-min'); localStorage.setItem('hl-player-shrunk', on ? '1' : '0'); document.documentElement.classList.toggle('hl-player-min', on); });
+            b.style.cssText = 'position:absolute;top:4px;right:40px;width:28px;height:28px;z-index:9'; document.querySelector('#navidrome-card .service-card').appendChild(b); }""")
+        self.edit(page)
+        page.evaluate("localStorage.setItem('hl-player-shrunk', '0'); document.documentElement.classList.remove('hl-player-min')")
+        page.wait_for_timeout(400)
+        h = lambda: page.evaluate("Math.round(document.getElementById('navidrome-card').getBoundingClientRect().height)")
+        h0 = h()
+        page.locator("#navidrome-card > .hl-rz-s").focus()
+        for _ in range(10):
+            page.keyboard.press("ArrowDown")
+        h1 = h()
+        self.assertGreater(h1, h0 + 150)
+        page.locator("#sh").click()
+        page.wait_for_timeout(700)
+        self.assertLess(h(), 200, "slim although it was pulled taller")
+        page.locator("#sh").click()
+        page.wait_for_timeout(700)
+        self.assertAlmostEqual(h(), h1, delta=2)
+
     def test_a_closed_player_leaves_a_slim_card_and_can_be_closed_and_opened_while_editing(self):
         page = self.open(1400)
         self.lists_in_columns(page)

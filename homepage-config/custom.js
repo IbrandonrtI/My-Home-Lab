@@ -2459,6 +2459,24 @@
       z.setAttribute("aria-label", label + ". " + (side === "e" ? "Press the left or right arrow key to change the width." : side === "s" ? "Press the up or down arrow key to change the height." : "Press an arrow key to change the size."));
     });
   }
+  // A height given to the Navidrome card by hand (not saved yet) is an inline style that nothing in the stylesheet can override, so it is put aside while the player is closed, which leaves a slim card, and put back when the player is opened.
+  var held = null;
+  function playerSync() {
+    var n = document.getElementById("navidrome-card"), shut = document.documentElement.classList.contains("hl-player-min");
+    if (!n) return;
+    var f = n.firstElementChild;
+    if (shut && !held) {
+      var a = n.style.getPropertyValue("min-height"), b = f ? f.style.getPropertyValue("min-height") : "";
+      if (!a && !b) return;
+      held = { a: a, b: b };
+      n.style.removeProperty("min-height");
+      if (f) f.style.removeProperty("min-height");
+    } else if (!shut && held) {
+      if (held.a) n.style.setProperty("min-height", held.a, "important");
+      if (f && held.b) f.style.setProperty("min-height", held.b, "important");
+      held = null;
+    }
+  }
   // Another tab was opened while editing. Homepage draws the groups of the new tab a moment later, so Edit mode takes that page as the new starting point once the list of groups and cards has stopped changing (two looks, 300 ms apart, that agree; at the latest after 4 seconds), and nothing is saved from the old tab. The wait does not depend on how busy the rest of the page is.
   function settle() {
     window.clearTimeout(settling);
@@ -2749,9 +2767,16 @@
     discard = 0;
     refresh();
   }
+  // A move or a resize made while a new tab is still being taken over would become part of its starting point and be lost, so it waits for that moment.
+  function waiting() {
+    if (!settling) return false;
+    say("The tab is still opening. Try again in a moment.");
+    return true;
+  }
   function onDown(e) {
     if (!mode || busy || drag || rz || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
     if (e.target.closest(".hl-cedit, .hl-gadd")) return;
+    if (e.target.closest(".hl-rz, .hl-ggrip, li.service, li.bookmark") && waiting()) return;
     var rzone = e.target.closest(".hl-rz");
     if (rzone) { startResize(e, rzone); return; }
     var item = null, kind = "", gg = e.target.closest(".hl-ggrip");
@@ -2833,6 +2858,7 @@
   }
   function onKey(e) {
     if (!mode || !e.target.closest) return;
+    if (e.target.closest(".hl-rz, .hl-grip") && /^Arrow/.test(e.key) && waiting()) { e.preventDefault(); return; }
     var zone = e.target.closest(".hl-rz");
     if (zone) { keySize(e, zone); return; }
     if (linkKey(e)) return;
@@ -4135,6 +4161,7 @@
     window.addEventListener("beforeunload", function (e) { if (mode && dirty && !leaving) { e.preventDefault(); e.returnValue = ""; } });
     window.addEventListener("resize", function () { draw(); soon(); });
     // The button and the bar of Edit mode change themselves; that must not start another round.
+    new MutationObserver(playerSync).observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     watch = new MutationObserver(function (recs) {
       for (var i = 0; i < recs.length; i++) {
         var t = recs[i].target;
