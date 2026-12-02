@@ -2660,6 +2660,7 @@ class EditMode(unittest.TestCase):
         boxes = page.locator("#hl-look input[type=checkbox]")
         self.assertGreater(boxes.count(), 3)
         self.assertEqual(page.locator("#hl-look input[aria-label='Navidrome']").count(), 0, "the music player is not a quick launch card")
+        self.assertEqual(page.locator("#hl-look input[aria-label='Downloaders']").count(), 0, "the row never shows Downloaders, so it is not offered")
         first, second = boxes.nth(0).get_attribute("aria-label"), boxes.nth(1).get_attribute("aria-label")
         boxes.nth(1).check()
         boxes.nth(0).check()
@@ -2716,6 +2717,7 @@ class EditMode(unittest.TestCase):
         page.locator("#hl-look input[aria-label='Server Name']").fill("HomeLab")
         page.wait_for_timeout(500)
         self.assertFalse(self.btn(page, "Save").is_enabled(), "the original name is not a change")
+        self.assertNotIn("cannot have these characters", page.locator("#hl-editbar .hl-edit-msg").inner_text(), "the warning goes when the name is valid again")
 
     def test_the_bridge_only_takes_known_names_motion_icons_and_quick_launch_values(self):
         page = self.open()
@@ -2725,7 +2727,7 @@ class EditMode(unittest.TestCase):
         ids = [c["id"] for c in cards if c["id"] != "navidrome-card"]
         bad = ({"motion": "wild"}, {"iconStyle": "round"}, {"dockMode": "some"}, {"hello": "yes"}, {"helloName": "a<b"}, {"helloName": "x" * 25}, {"helloName": 5},
                {"names": {"nothing": "x"}}, {"names": {"homelab": "x" * 25}}, {"names": {"homelab": 'a"b'}}, {"names": {"homelab": 5}}, {"names": ["x"]}, {"names": {"homelab": "ok", "main": "{x}"}},
-               {"dock": ["nothing"]}, {"dock": "tailscale"}, {"dock": [ids[0], ids[0]]}, {"dock": ["navidrome-card"]}, {"dock": ids * 4}, {"dock": [5]})
+               {"dock": ["nothing"]}, {"dock": "tailscale"}, {"dock": [ids[0], ids[0]]}, {"dock": ["navidrome-card"]}, {"dock": ["downloaders-card"]}, {"dock": ids * 4}, {"dock": [5]})
         for values in bad:
             self.assertNotEqual(self.bridge(page, "look-set", values=values)["ok"], True, values)
         self.assertEqual(self.css_file(), before)

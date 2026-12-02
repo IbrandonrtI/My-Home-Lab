@@ -293,6 +293,8 @@ class PageScripts(unittest.TestCase):
         self.assertIn(r're.search(r"[\x00-\x1f\x7f\"\\<>{}`]", val)', panel)
         self.assertRegex(panel, r"len\(val\) > 12")
         self.assertIn("x.length > 12", ui)
+        self.assertRegex(js, r"SKIP = /\^\(customize\|linkedit\|terminal\|navidrome\|watching\|downloaders\)-card\$/", "the quick launch row skips these cards")
+        self.assertIn('const DOCK_SKIP = ["navidrome-card", "downloaders-card"]', ui, "so the bridge does not offer the cards the row skips")
         for key in ("names", "helloName", "dock"):
             self.assertRegex(clean, r'"%s" in raw|\("names", names_clean\)' % key)
         self.assertEqual(sorted(re.findall(r'"(\w+)"', re.search(r"const EDIT_LOOK_CHOICES = .*?paintStyle: \[(.*?)\]", ui).group(1))), ["gradient", "solid"])

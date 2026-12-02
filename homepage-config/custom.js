@@ -1450,6 +1450,15 @@
     }
     return stops[stops.length - 1].slice(1).join(",");
   }
+  /* The names the person gave the two drives, from the saved look or from a preview in Edit mode. */
+  var namesNow = null;
+  window.addEventListener("hl-names", function (e) { namesNow = e.detail || null; });
+  function driveNames() {
+    if (namesNow) return namesNow;
+    var w = document.getElementById("inner_wrapper"), cs = w ? window.getComputedStyle(w) : null;
+    function one(k) { var v = cs ? (cs.getPropertyValue(k) || "").trim() : ""; return v.length >= 2 && v.charAt(0) === '"' && v.charAt(v.length - 1) === '"' ? v.slice(1, -1) : ""; }
+    return { main: one("--hl-name-main"), backup: one("--hl-name-backup") };
+  }
   function readStats() {
     var wrap = document.getElementById("widgets-wrap"), out = [];
     if (!wrap) return out;
@@ -1477,8 +1486,11 @@
         return;
       }
       if (/no drive|not mounted|not connected/i.test(whole)) return;
-      var free = size(whole, "free"), total = size(whole, "total"), pp = barPct(items[0]), bak = /backup/i.test(label);
-      if (free) out.push({ key: bak ? "bak" : "pool", kind: "ring", name: bak ? "Backup" : (label || "Storage"), value: free + " free", sub: total ? "of " + total : "", pct: pp, warn: pp >= 85, bad: pp >= 95 });
+      var free = size(whole, "free"), total = size(whole, "total"), pp = barPct(items[0]), N = driveNames(), was = label;
+      /* A drive the person has renamed still counts as the one it was: the label is the name they typed, not the shipped one. */
+      if (N.backup && label === N.backup) was = "Backup Pool"; else if (N.main && label === N.main) was = "Main Pool";
+      var bak = /backup/i.test(was);
+      if (free) out.push({ key: bak ? "bak" : "pool", kind: "ring", name: bak ? (N.backup || "Backup") : (label || "Storage"), value: free + " free", sub: total ? "of " + total : "", pct: pp, warn: pp >= 85, bad: pp >= 95 });
     });
     var order = { cpu: 1, mem: 2, temp: 3, pool: 4, bak: 5, net: 6, up: 7 };
     out.sort(function (x, y) { return (order[x.key] || 9) - (order[y.key] || 9); });
@@ -4096,13 +4108,14 @@
       [["auto", "Most Visited"], ["custom", "Choose Cards"], ["off", "Off"]].map(function (m) { return lkChip(m[1], mode === m[0], function () { lkSet("dockMode", m[0], true); }); }))]);
     box.appendChild(el("p", "hl-note", "The row changes on the dashboard after you press Save."));
     if (mode !== "custom") return box;
-    lk.paint.cards.filter(function (c) { return c.id !== "navidrome-card"; }).forEach(function (c) {
+    var offered = lk.paint.cards.filter(function (c) { return lk.dockSkip.indexOf(c.id) < 0; }), known = offered.map(function (c) { return c.id; });
+    offered.forEach(function (c) {
       var on = v.dock.indexOf(c.id) >= 0, row = el("label", "hl-check"), inp = el("input"), t = el("span");
       inp.type = "checkbox";
       inp.checked = on;
       inp.setAttribute("aria-label", c.name);
       inp.addEventListener("change", function () {
-        var cur = v.dock.slice();
+        var cur = v.dock.filter(function (id) { return known.indexOf(id) >= 0; });
         if (inp.checked) {
           if (cur.length >= 12) { inp.checked = false; say("Up to 12 cards can be in quick launch.", true); return; }
           cur.push(c.id);
@@ -4117,11 +4130,13 @@
   }
   // The names of the server and the drives, and the name at the top of the page.
   var LKNAMEBAD = /[\x00-\x1f\x7f"\\<>{}`]/;
+  var lkWarned = false;
   function lkNameField(label, hint, shown, now, send) {
     var inp = textInput("text", now, 24, label);
     inp.placeholder = shown;
     inp.addEventListener("input", function () {
-      if (LKNAMEBAD.test(inp.value)) { say("A name cannot have these characters:  \" \\ < > { } `  or line breaks.", true); return; }
+      if (LKNAMEBAD.test(inp.value)) { lkWarned = true; say("A name cannot have these characters:  \" \\ < > { } `  or line breaks.", true); return; }
+      if (lkWarned) { lkWarned = false; say(hintNow()); }
       send(inp.value);
     });
     return kids(el("div", "hl-fld"), [el("span", "hl-fld-l", label), inp, hint ? el("span", "hl-fld-h", hint) : null]);
@@ -4134,6 +4149,7 @@
     var restore = button("Restore Original Names", "", function () {
       var c = {};
       lk.shipped.forEach(function (n) { c[n.key] = ""; });
+      if (lkWarned) { lkWarned = false; say(hintNow()); }
       lkSet("names", c, true);
     });
     var show = el("label", "hl-check"), tick = el("input");

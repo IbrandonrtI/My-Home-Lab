@@ -42,6 +42,41 @@ class StatsStripDesktop(unittest.TestCase):
         cls.pw.stop()
         shutil.rmtree(cls.dir, True)
 
+    def drive_tiles(self, page_html, width=1440):
+        with open(os.path.join(self.dir, "named.html"), "w", encoding="utf-8") as f:
+            f.write(page_html)
+        ctx = self.browser.new_context(viewport={"width": width, "height": 500})
+        self.addCleanup(ctx.close)
+        p = ctx.new_page()
+        p.goto("file://" + os.path.join(self.dir, "named.html"))
+        p.wait_for_timeout(1000)
+        # Homepage refreshes the numbers every few seconds, and the stats bar reads the widgets again each time, after the names were put in.
+        p.evaluate("""() => { const w = document.createTreeWalker(document.getElementById('widgets-wrap'), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) if (/ free /.test(n.nodeValue)) n.nodeValue = n.nodeValue + ' '; }""")
+        p.wait_for_timeout(600)
+        return p.evaluate("""() => [...document.querySelectorAll('#hl-stats .hl-g-pool, #hl-stats .hl-g-bak')].map(t => [t.className.match(/hl-g-(pool|bak)/)[1], t.innerText.replace(/\\s+/g, ' ').trim()])""")
+
+    def test_a_renamed_backup_drive_keeps_its_own_tile_and_the_main_drive_keeps_its_tile(self):
+        named = PAGE.replace('<div>Backup</div>', '<div>Backup Pool</div>').replace("--hl-hello:", '--hl-name-main: "Pool Alpha"; --hl-name-backup: "Pool Beta"; --hl-hello:')
+        got = self.drive_tiles(named)
+        self.assertEqual([k for k, _ in got], ["pool", "bak"], got)
+        self.assertIn("Pool Alpha", got[0][1])
+        self.assertIn("1.68 TB free", got[0][1])
+        self.assertIn("Pool Beta", got[1][1])
+        self.assertIn("437 GB free", got[1][1])
+
+    def test_a_main_drive_named_with_the_word_backup_is_still_the_main_drive(self):
+        named = PAGE.replace('<div>Backup</div>', '<div>Backup Pool</div>').replace("--hl-hello:", '--hl-name-main: "Backup Photos"; --hl-hello:')
+        got = self.drive_tiles(named)
+        self.assertEqual([k for k, _ in got], ["pool", "bak"], got)
+        self.assertIn("Backup Photos", got[0][1])
+        self.assertIn("1.68 TB free", got[0][1])
+
+    def test_without_names_the_two_drive_tiles_are_main_pool_and_backup(self):
+        got = self.drive_tiles(PAGE)
+        self.assertEqual([k for k, _ in got], ["pool", "bak"], got)
+        self.assertIn("Main Pool", got[0][1])
+        self.assertIn("Backup", got[1][1])
+
     def test_the_network_graph_stays_in_its_cell_at_every_wide_width(self):
         for width in (1200, 1300, 1480, 1560, 1700, 1920, 2200):
             with self.subTest(width=width):

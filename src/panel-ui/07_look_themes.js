@@ -167,7 +167,7 @@ function polishCard() {
   const box = h("div", {});
   const chip = (on, text, set) => h("button", { class: "chip", "aria-pressed": String(on), onclick: () => { set(); lookChanged(); draw(); } }, text);
   function draw() {
-    const cards = (S.paint.cards || []).filter(c => c.id !== "navidrome-card");
+    const cards = (S.paint.cards || []).filter(c => !DOCK_SKIP.includes(c.id));
     const mode = L.dockMode || "auto";
     const picked = Array.isArray(L.dock) ? L.dock : [];
     put(box,

@@ -121,6 +121,15 @@
     }
     return stops[stops.length - 1].slice(1).join(",");
   }
+  /* The names the person gave the two drives, from the saved look or from a preview in Edit mode. */
+  var namesNow = null;
+  window.addEventListener("hl-names", function (e) { namesNow = e.detail || null; });
+  function driveNames() {
+    if (namesNow) return namesNow;
+    var w = document.getElementById("inner_wrapper"), cs = w ? window.getComputedStyle(w) : null;
+    function one(k) { var v = cs ? (cs.getPropertyValue(k) || "").trim() : ""; return v.length >= 2 && v.charAt(0) === '"' && v.charAt(v.length - 1) === '"' ? v.slice(1, -1) : ""; }
+    return { main: one("--hl-name-main"), backup: one("--hl-name-backup") };
+  }
   function readStats() {
     var wrap = document.getElementById("widgets-wrap"), out = [];
     if (!wrap) return out;
@@ -148,8 +157,11 @@
         return;
       }
       if (/no drive|not mounted|not connected/i.test(whole)) return;
-      var free = size(whole, "free"), total = size(whole, "total"), pp = barPct(items[0]), bak = /backup/i.test(label);
-      if (free) out.push({ key: bak ? "bak" : "pool", kind: "ring", name: bak ? "Backup" : (label || "Storage"), value: free + " free", sub: total ? "of " + total : "", pct: pp, warn: pp >= 85, bad: pp >= 95 });
+      var free = size(whole, "free"), total = size(whole, "total"), pp = barPct(items[0]), N = driveNames(), was = label;
+      /* A drive the person has renamed still counts as the one it was: the label is the name they typed, not the shipped one. */
+      if (N.backup && label === N.backup) was = "Backup Pool"; else if (N.main && label === N.main) was = "Main Pool";
+      var bak = /backup/i.test(was);
+      if (free) out.push({ key: bak ? "bak" : "pool", kind: "ring", name: bak ? (N.backup || "Backup") : (label || "Storage"), value: free + " free", sub: total ? "of " + total : "", pct: pp, warn: pp >= 85, bad: pp >= 95 });
     });
     var order = { cpu: 1, mem: 2, temp: 3, pool: 4, bak: 5, net: 6, up: 7 };
     out.sort(function (x, y) { return (order[x.key] || 9) - (order[y.key] || 9); });
