@@ -2460,7 +2460,7 @@
     });
   }
   // A height given to the Navidrome card by hand (not saved yet) is an inline style that nothing in the stylesheet can override, so it is put aside while the player is closed, which leaves a slim card, and put back when the player is opened.
-  var held = null;
+  var held = null, refusedAt = 0;
   function playerSync() {
     var n = document.getElementById("navidrome-card"), shut = document.documentElement.classList.contains("hl-player-min");
     if (!n) return;
@@ -2493,7 +2493,7 @@
         gneed = {};
         dirty = false;
         decorate();
-        say(hintNow());
+        say(Date.now() - refusedAt < 2500 ? "The tab is open now. Try again." : hintNow());
         draw();
         return;
       }
@@ -2770,6 +2770,7 @@
   // A move or a resize made while a new tab is still being taken over would become part of its starting point and be lost, so it waits for that moment.
   function waiting() {
     if (!settling) return false;
+    refusedAt = Date.now();
     say("The tab is still opening. Try again in a moment.");
     return true;
   }

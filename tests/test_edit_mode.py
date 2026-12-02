@@ -767,6 +767,8 @@ class EditMode(unittest.TestCase):
         page.keyboard.press("ArrowUp")
         page.wait_for_timeout(1500)
         self.assertEqual(order() != before, self.btn(page, "Save").is_enabled(), "a move that happened is kept, or it did not happen")
+        if order() == before:
+            self.assertIn("open now", page.locator("#hl-editbar").inner_text(), "a refused move is answered when the tab is ready, not by the usual hint")
         page.keyboard.press("ArrowUp")
         self.assertEqual(order() != before, self.btn(page, "Save").is_enabled())
 
