@@ -136,7 +136,7 @@ class PageScripts(unittest.TestCase):
         js, css, setup = read("homepage-config/custom.js"), read("homepage-config/custom.css"), read("installer/homelab-setup")
         self.assertIn('WATCHING_ID = "watching-card"', setup)
         self.assertIn('getElementById("watching-card")', js)
-        self.assertRegex(js, r"\(customize\|linkedit\|terminal\|navidrome\|watching\|downloaders\)-card")
+        self.assertRegex(js, r"\(customize\|terminal\|navidrome\|watching\|downloaders\)-card")
         self.assertIn("li#watching-card", css)
 
     def test_the_downloaders_dropdown_names_the_same_cards_everywhere(self):
@@ -180,8 +180,8 @@ class PageScripts(unittest.TestCase):
         self.assertIsNotNone(ops)
         self.assertIsNotNone(fields)
         ops, fields = re.findall(r'"([^"]+)"', ops.group(1)), re.findall(r'"([^"]+)"', fields.group(1))
-        sent_ops = set(re.findall(r'applyCard\(\{ op: "([a-z-]+)"', js))
-        self.assertEqual(sent_ops, {"add", "edit", "remove", "add-list"})
+        sent_ops = set(re.findall(r'applyCard\(\{ op: "([a-z-]+)"', js)) | set(re.findall(r'\{ op: "(edit|move)", group:', js[js.index("function editCard"):js.index("function addCard")]))
+        self.assertEqual(sent_ops, {"add", "edit", "remove", "add-list", "move"})
         self.assertTrue(sent_ops <= set(ops), "every action the page sends is in the bridge list")
         for op in ops:
             self.assertIn('op == "%s"' % op, panel, "the panel knows the action %s" % op)
@@ -191,7 +191,8 @@ class PageScripts(unittest.TestCase):
         self.assertTrue(sent_fields <= set(fields), "fields sent by the page but not passed by the bridge: %s" % sorted(sent_fields - set(fields)))
         for field in fields:
             self.assertIn('body.get("%s"' % field, panel, "the panel reads the field %s" % field)
-        self.assertNotIn("secrets", fields, "keys of widgets are never set from the page")
+        self.assertIn("secrets", fields, "the key boxes of the card window send the key or password")
+        self.assertIn('textInput("password"', js[js.index("function editCard"):js.index("function addCard")], "the key boxes hide what is typed")
         for cls in ("hl-cedit", "hl-gadd", "hl-dlg-back", "hl-dlg", "hl-gadd-solo", "hl-pick-grid", "hl-confirm", "hl-actions", "hl-err", "hl-badge"):
             self.assertIn(cls, js)
             self.assertIn("." + cls, css)
@@ -210,7 +211,7 @@ class PageScripts(unittest.TestCase):
         self.assertIsNotNone(ops)
         self.assertIsNotNone(fields)
         ops, fields = re.findall(r'"([^"]+)"', ops.group(1)), re.findall(r'"([^"]+)"', fields.group(1))
-        sent_ops = set(re.findall(r'applyLink\(\{ op: "([a-z-]+)"', js))
+        sent_ops = set(re.findall(r'applyLink\(\{ op: "([a-z-]+)"', js)) | set(re.findall(r'applyChange\(\{ link: \{ op: "([a-z-]+)"', js))
         self.assertEqual(sent_ops, {"add", "edit", "remove", "group-rename", "group-remove"})
         self.assertIn('call("link", { link: { op: "save", version: info.linksVersion', js, "Save sends the whole list with the version it was given")
         self.assertEqual(sent_ops | {"save"}, set(ops), "the bridge passes the actions the page sends and no others")
@@ -310,7 +311,7 @@ class PageScripts(unittest.TestCase):
         for op in ("logo-tiles", "logo-art", "logo-file", "place-search", "place-save"):
             self.assertIn('"%s"' % op, js, "the drawer asks for " + op)
             self.assertIn('"%s": async' % op, ui, "the bridge answers " + op)
-        self.assertRegex(js, r"SKIP = /\^\(customize\|linkedit\|terminal\|navidrome\|watching\|downloaders\)-card\$/", "the quick launch row skips these cards")
+        self.assertRegex(js, r"SKIP = /\^\(customize\|terminal\|navidrome\|watching\|downloaders\)-card\$/", "the quick launch row skips these cards")
         self.assertIn('const DOCK_SKIP = ["navidrome-card", "downloaders-card"]', ui, "so the bridge does not offer the cards the row skips")
         for key in ("names", "helloName", "dock"):
             self.assertRegex(clean, r'"%s" in raw|\("names", names_clean\)' % key)

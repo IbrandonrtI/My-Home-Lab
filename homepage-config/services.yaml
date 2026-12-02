@@ -384,7 +384,7 @@
     - Control panel:
         id: customize-card
         icon: mdi-tune
-        description: Look, layout, cards and links
+        description: Drives, uploads, backups and updates
         widget:
           type: iframe
           name: control-panel
@@ -393,20 +393,6 @@
           allowScrolling: yes
           loadingStrategy: lazy
 
-
-- Edit Links:
-
-    - Link editor:
-        id: linkedit-card
-        icon: mdi-pencil
-        description: Add, change, move or remove bookmarks
-        widget:
-          type: iframe
-          name: link-editor
-          src: https://pc.your-tailnet.ts.net:1100/?only=links
-          classes: h-96 sm:h-96 md:h-96 lg:h-96 xl:h-96 2xl:h-96
-          allowScrolling: yes
-          loadingStrategy: lazy
 
 - Terminal:
 

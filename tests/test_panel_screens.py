@@ -1,4 +1,4 @@
-"""The Customize panel's screens, in a real browser against the real panel server: Upload and Backups have tabs of their own, the panel opens on Layout and has no Look screen. Needs Python Playwright and a Chromium browser, and is
+"""The Customize panel's screens, in a real browser against the real panel server: Upload and Backups have tabs of their own, the panel opens on Drives and has no Look, Layout, Cards or Links screen (Edit mode on the dashboard does all of that). Needs Python Playwright and a Chromium browser, and is
 skipped without them."""
 import os
 import shutil
@@ -86,7 +86,7 @@ class PanelScreens(unittest.TestCase):
 
     def test_upload_and_backups_have_their_own_tabs(self):
         page = self.open("drives")
-        self.assertEqual(self.tabs(page), ["Layout", "Cards", "Drives", "Upload", "Backups", "Updates"])
+        self.assertEqual(self.tabs(page), ["Drives", "Upload", "Backups", "Updates"])
         page.wait_for_timeout(800)
         heads = page.locator("h2").all_inner_texts()
         self.assertFalse([t for t in heads if t.startswith("Upload") or t.startswith("Backups")], "the Drives tab no longer holds them: %s" % heads)
@@ -97,29 +97,38 @@ class PanelScreens(unittest.TestCase):
         self.assertEqual(page.evaluate("location.hash"), "#backups")
         self.assertEqual(self.errors, [])
 
-    def test_screens_that_act_at_once_have_no_save_or_undo(self):
-        page = self.open("upload")
-        names = page.locator("header.top button").all_inner_texts()
-        self.assertNotIn("Save", names)
-        self.assertNotIn("Undo", names)
-        page.get_by_role("tab", name="Layout").click()
-        names = page.locator("header.top button").all_inner_texts()
-        self.assertIn("Save", names)
-        self.assertIn("Undo", names)
+    def test_every_screen_acts_at_once_so_the_header_has_undo_but_no_save(self):
+        for view in ("drives", "upload", "backups", "updates"):
+            page = self.open(view)
+            names = page.locator("header.top button").all_inner_texts()
+            self.assertIn("Undo", names, view)
+            self.assertNotIn("Save", names, view)
+            self.assertNotIn("Discard Changes", names, view)
+            self.assertIn("Log Out", names, view)
 
-    def test_the_panel_has_no_look_screen_and_opens_on_layout(self):
-        page = self.open("look")
-        self.assertEqual(self.tabs(page), ["Layout", "Cards", "Drives", "Upload", "Backups", "Updates"])
-        self.assertEqual(page.evaluate("location.hash"), "#layout", "an old #look address falls back to Layout")
-        self.assertEqual(page.locator("nav.lookmenu, .substrip, #mock, section.lookpane").count(), 0)
-        page.evaluate("sessionStorage.setItem('hlp-view', 'look'); sessionStorage.setItem('hlp-draft', '{}')")
+    def test_the_panel_has_no_look_layout_cards_or_links_screen_and_opens_on_drives(self):
+        for old in ("look", "layout", "cards", "links"):
+            page = self.open(old)
+            self.assertEqual(self.tabs(page), ["Drives", "Upload", "Backups", "Updates"])
+            self.assertEqual(page.evaluate("location.hash"), "#drives", "an old #%s address falls back to Drives" % old)
+            self.assertEqual(page.locator("nav.lookmenu, .substrip, #mock, section.lookpane, .group-card, .linkbar").count(), 0)
+            page.close()
+        page = self.open("drives")
+        page.evaluate("sessionStorage.setItem('hlp-view', 'layout'); sessionStorage.setItem('hlp-draft', '{}')")
         page.goto("http://127.0.0.1:%d/" % self.port)
         page.wait_for_selector("nav.tabs")
-        self.assertEqual(page.locator("nav.tabs button[aria-selected=true]").all_inner_texts(), ["Layout"])
+        self.assertEqual(page.locator("nav.tabs button[aria-selected=true]").all_inner_texts(), ["Drives"])
+        self.assertEqual(self.errors, [])
+
+    def test_the_old_edit_links_address_shows_the_normal_panel_not_a_links_screen(self):
+        page = self.open("drives")
+        page.goto("http://127.0.0.1:%d/?only=links" % self.port)
+        page.wait_for_selector("nav.tabs")
+        self.assertEqual(self.tabs(page), ["Drives", "Upload", "Backups", "Updates"])
         self.assertEqual(self.errors, [])
 
     def test_on_a_phone_the_tabs_fit_without_a_look_menu(self):
-        page = self.open("layout", width=390)
+        page = self.open("drives", width=390)
         self.assertEqual(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), True)
         self.assertEqual(page.locator(".stickytop .substrip").count(), 0)
 

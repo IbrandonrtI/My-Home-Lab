@@ -97,11 +97,12 @@ class HistoryCharts(unittest.TestCase):
 
     def test_it_sits_before_the_docker_charts_and_the_cards(self):
         pg = self.open(history())
-        order = pg.evaluate("[...document.getElementById('hl-history').parentNode.children].map(e => e.id).filter(Boolean)")
-        self.assertLess(order.index("hl-history"), order.index("layout-groups"))
+        order = pg.evaluate("[...document.getElementById('hl-graphs').children].map(e => e.id).filter(Boolean)")
+        self.assertIn("hl-history", order)
         if "hl-docker" in order:
             self.assertEqual(order.index("hl-history") + 1, order.index("hl-docker"))
-            self.assertEqual(order.index("hl-docker") + 1, order.index("layout-groups"))
+        outer = pg.evaluate("[...document.getElementById('hl-graphs').parentNode.children].map(e => e.id).filter(Boolean)")
+        self.assertLess(outer.index("hl-graphs"), outer.index("layout-groups"), "the charts box is above the cards")
 
     def test_the_two_charts_sit_side_by_side(self):
         pg = self.open(history())

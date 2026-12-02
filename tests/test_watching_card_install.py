@@ -1,4 +1,4 @@
-"""The Continue Watching card: refresh adds it once, under the Jellyfin card, and puts Jellyfin right under Navidrome so the order on the Cards screen matches what the dashboard shows.
+"""The Continue Watching card: refresh adds it once, under the Jellyfin card, and puts Jellyfin right under Navidrome so the order in Edit mode matches what the dashboard shows.
 A card the person removes later is not added again, and Navidrome is no longer forced to the top of its group."""
 import os
 import unittest

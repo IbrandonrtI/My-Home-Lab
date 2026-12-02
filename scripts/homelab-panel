@@ -421,7 +421,7 @@ FONTS = {"default": "inherit",
          "mono": 'ui-monospace, "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace',
          "rounded": 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif'}
 PAINT_STYLES = ("gradient", "solid")
-NO_PAINT = ("customize-card", "linkedit-card", "terminal-card")
+NO_PAINT = ("customize-card", "terminal-card")
 # Bump the number when the pictures change, so a picture stored by an older version is fetched again.
 THEME_PIC_REV = "-v3"
 THEME_PICTURES = "https://raw.githubusercontent.com/IbrandonrtI/My-Home-Lab/main/theme-pictures/"
@@ -1423,7 +1423,7 @@ HL_BLOCKS = (("# >>> homelab stats >>>", "# <<< homelab stats <<<"), ("# >>> hom
 HL_GROUP_LOOK = {"Preview": ("mdi-view-dashboard", 4, "Stats"), "Music Library": ("mdi-music", 2, "Stats"), "Library Totals": ("mdi-image-multiple", 2, "Stats"),
                  "Storage": ("mdi-harddisk", 2, "Stats"),
                  "Calendar": ("mdi-calendar-month", 2, "Home")}
-PROTECTED = {"Customize", "Edit Links", "Terminal"}
+PROTECTED = {"Customize", "Terminal"}
 
 
 def layout_span(lines):
@@ -1538,62 +1538,94 @@ SIZES_B1 = "/* >>> homelab sizes >>> written by the control panel; change it wit
 SIZES_B2 = "/* <<< homelab sizes <<< */"
 SIZE_STEP = 20
 SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size takes the whole row of a list in columns; must match MAXW in the page script
-SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow):[^|*]+)\|(\d*)\|(\d*) \*/")
+SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*)\|(\d*)(?:\|(\d*))? \*/")
 SIZE_LIVE = ":not([data-hl-reset])"  # the dashboard sets this while a size is being reset in Edit mode, so the page can show the unsized look before Save
 TOP_RANGE = "(min-width: 1181px) and (max-width: 1479px)"  # must match topCells() in the page script
 TOP_WIDGETS = {"datetime": '[class*="information-widget-datetime"]', "weather": '[class*="information-widget-openmeteo"]'}
+GRAPHS = ("docker-cpu", "docker-mem", "temp", "plays")  # the charts of the Stats tab, in the order they are drawn
+LINK_TAB = '#layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))'  # the tabs that only hold links; must match the grid rule in custom.css
+PLAIN_NAME = re.compile(r'[^|"\\*/<>{};\n]+')
 
 
-def flow_rule(name, cols):
-    """The rule that turns the list of cards of a group, which is a grid of equal columns, into a row that wraps: every card keeps its own width, a card that does not fit drops to the next row, and a card without a size keeps the width of a column (`cols` columns from 1024 px, two from 768 px if there were more than one, one below). The dashboard shows the same thing while a card is being resized (the `data-hl-flow` rules in custom.css), so the two must stay alike."""
-    base = 'html body #inner_wrapper [data-hl-group="%s"] .services-list' % name
-
+def flow_rule(base, key, cols):
+    """The rule that turns a list of cards or links, which is a grid of equal columns, into a row that wraps: every item keeps its own width, an item that does not fit drops to the next row, and an item without a size keeps the width of a column (`cols` columns from 1024 px, two from 768 px if there were more than one, one below). The dashboard shows the same thing while an item is being resized (the `data-hl-flow` rules in custom.css), so the two must stay alike."""
     def column(c):
         return "100%" if c <= 1 else "calc((100%% - %d * 0.5rem) / %d)" % (c - 1, c)
     return ("@media (min-width: 701px) { %s { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; } "
             "%s > li { flex: 0 0 100%% !important; min-width: 0 !important; } } "
             "@media (min-width: 768px) { %s > li { flex-basis: %s !important; } } "
-            "@media (min-width: 1024px) { %s > li { flex-basis: %s !important; } } /* flow:%s|%d| */"
-            % (base, base, base, column(1 if cols <= 1 else 2), base, column(cols), name, cols))
+            "@media (min-width: 1024px) { %s > li { flex-basis: %s !important; } } /* %s|%d|| */"
+            % (base, base, base, column(1 if cols <= 1 else 2), base, column(cols), key, cols))
 
 
-def size_rule(key, w, h):
-    """One line of the sizes block for a card, a group or a widget of the top bar. Only a window wider than a phone gets it, because a phone stacks everything. The clock and the weather only get it between 1181 and 1479 px, where they sit in their own row; from 1480 px they share one row with the numbers of the bar."""
+def key_target(key):
+    """Where a key of the sizes and colors blocks lives on the page: (the element, the box inside it that is drawn with a background, or "", the smallest window width a size applies to). Everything is written with enough weight to win over the stylesheet of the theme."""
+    kind, _, name = key.partition(":")
+    pre = "html body #inner_wrapper "
+    if kind == "card":
+        return pre + "#" + name, pre + "#%s > div:first-child" % name, 701
+    if kind == "group":
+        return pre + '[data-hl-group="%s"]' % name, "", 701
+    if kind == "bgroup":
+        return pre + LINK_TAB + ' > .bookmark-group[data-group="%s"][data-group="%s"]' % (name, name), "", 701
+    if kind == "link":
+        gs, _, bs = name.partition("/")
+        el = pre + '.bookmark-group[data-group="%s"] li.bookmark:has(> a[data-bm="%s"])' % (gs, bs)
+        return el, el + " > a", 701
+    if kind == "graph":
+        return pre + '#hl-graphs [data-hl-graph="%s"]' % name, "", 701
+    return pre + TOP_WIDGETS[name], "", TOP_RANGE
+
+
+def size_rule(key, w, h, o=None):
+    """One line of the sizes block for a card, a group, a link, a link group, a chart or a widget of the top bar. Only a window wider than a phone gets it, because a phone stacks everything. The clock and the weather only get it between 1181 and 1479 px, where they sit in their own row; from 1480 px they share one row with the numbers of the bar."""
     kind, _, name = key.partition(":")
     if kind == "flow":
-        return flow_rule(name, w)
-    if kind == "card":
-        sel, kids, floor = "html body #inner_wrapper #%s%s" % (name, SIZE_LIVE), "html body #inner_wrapper #%s%s > div:first-child" % (name, SIZE_LIVE), 701
-    elif kind == "group":
-        sel, kids, floor = 'html body #inner_wrapper [data-hl-group="%s"]%s' % (name, SIZE_LIVE), "", 701
-    else:
-        sel, kids, floor = "html body #inner_wrapper %s%s" % (TOP_WIDGETS[name], SIZE_LIVE), "", TOP_RANGE
+        return flow_rule('html body #inner_wrapper [data-hl-group="%s"] .services-list' % name, key, w)
+    if kind == "lflow":
+        return flow_rule('html body #inner_wrapper .bookmark-group[data-group="%s"] ul' % name, key, w)
+    sel, kids, floor = key_target(key)
+    raw = sel
+    sel = ", ".join(x + SIZE_LIVE for x in sel.split(", "))
+    if kids.startswith(raw):
+        kids = sel + kids[len(raw):]  # the box inside steps aside too while the size is being reset
     decl = ""
     if w:
         decl += "width: %dpx !important; max-width: 100%% !important; " % w
-        if kind == "card":
-            decl += "flex: 0 0 auto !important; "  # in a list that wraps, the card keeps its width
+        if kind in ("card", "link", "top", "group", "bgroup", "graph"):
+            decl += "flex: 0 0 auto !important; "  # in a list or a row that wraps, the item keeps its width
         if kind == "card" and w >= SIZE_LIMITS["w"][1]:
             decl += "grid-column: 1 / -1 !important; "  # the widest size means the whole row of a list laid out in columns
-        if kind == "top":
-            decl += "flex: 0 0 auto !important; "
-        elif kind == "group":
-            decl += "flex: 0 0 auto !important; "
     if h:
         decl += "min-height: %dpx !important; " % h
+    if o:
+        decl += "order: %d !important; " % o
     rule = "@media %s { %s { %s}" % (floor if kind == "top" else "(min-width: %dpx)" % floor, sel, decl)
     if kids and h:
         rule += " %s { box-sizing: border-box !important; min-height: %dpx !important; }" % (kids, h)
-    return "%s } /* %s|%s|%s */" % (rule, key, w or "", h or "")
+    return "%s } /* %s|%s|%s|%s */" % (rule, key, w or "", h or "", o or "")
+
+
+def bflow_rule(names):
+    """The tab of links that holds a sized group becomes a row that wraps, like the list of cards above: a group that does not fit drops to the next row, and a group without a size keeps the width of a column of the tab."""
+    has = ", ".join('> .bookmark-group[data-group="%s"]' % n for n in names)
+    box = "html body #inner_wrapper %s:has(%s)" % (LINK_TAB, has)
+    return ("@media (min-width: 701px) { %s { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important; align-items: flex-start !important; column-gap: 18px !important; row-gap: 8px !important; } "
+            "%s > .bookmark-group { flex: 0 0 max(260px, calc((100%% - (var(--hl-cols, 2) - 1) * 18px) / var(--hl-cols, 2) - 1px)) !important; width: auto !important; } } /* bflow */" % (box, box))
 
 
 def sizes_get(css):
-    """Read the saved sizes from the block in custom.css: {key: {"w": width or None, "h": height or None}}."""
+    """Read the saved sizes from the block in custom.css: {key: {"w": width or None, "h": height or None, "o": order or None}}."""
     a = css.find(SIZES_B1)
     z = css.find(SIZES_B2, a) if a >= 0 else -1
     if a < 0 or z < 0:
         return {}
-    return {m.group(1): {"w": int(m.group(2)) if m.group(2) else None, "h": int(m.group(3)) if m.group(3) else None} for m in SIZE_MARK.finditer(css[a:z])}
+    out = {}
+    for m in SIZE_MARK.finditer(css[a:z]):
+        out[m.group(1)] = {"w": int(m.group(2)) if m.group(2) else None, "h": int(m.group(3)) if m.group(3) else None}
+        if m.group(4):
+            out[m.group(1)]["o"] = int(m.group(4))
+    return out
 
 
 def sizes_put(css, sizes):
@@ -1605,39 +1637,61 @@ def sizes_put(css, sizes):
         if css[end:end + 1] == "\n":
             end += 1
         css = css[:a].rstrip("\n") + ("\n" if css[:a].strip() else "") + css[end:]
-    sizes = {k: v for k, v in sizes.items() if v.get("w") or v.get("h")}
+    sizes = {k: v for k, v in sizes.items() if v.get("w") or v.get("h") or v.get("o")}
     if not sizes:
         return css
-    block = "\n".join([SIZES_B1] + [size_rule(k, sizes[k].get("w"), sizes[k].get("h")) for k in sorted(sizes)] + [SIZES_B2]) + "\n"
+    lines = [SIZES_B1] + [size_rule(k, sizes[k].get("w"), sizes[k].get("h"), sizes[k].get("o")) for k in sorted(sizes)]
+    wide = sorted(k[7:] for k in sizes if k.startswith("bgroup:") and sizes[k].get("w"))
+    if wide:
+        lines.append(bflow_rule(wide))
+    block = "\n".join(lines + [SIZES_B2]) + "\n"
     return css.rstrip("\n") + "\n\n" + block
 
 
+def link_slugs(text=None):
+    """{group slug: set of link slugs} of bookmarks.yaml (or of the text of it that is given). The page puts the same slugs on the groups and links (data-group, data-bm)."""
+    out = {}
+    for g in marks_parse(read(BOOKMARKS) if text is None else text)[1]:
+        out.setdefault(slugify(g["name"]), set()).update(slugify(l["name"]) for l in g["links"])
+    return out
+
+
 def size_known(key, lines):
-    """True when the key names a card, a group or a top bar widget that exists. The key ends up inside a CSS rule, so only plain names pass."""
+    """True when the key names a card, a group, a link, a chart or a top bar widget that exists. The key ends up inside a CSS rule, so only plain names pass."""
     kind, _, name = key.partition(":") if isinstance(key, str) else ("", "", "")
     if kind == "card":
         return bool(re.fullmatch(r"[A-Za-z0-9_-]{1,80}", name)) and any(card_fields(lines, c).get("id") == name for g in services_parse(lines) for c in g["cards"])
-    if kind == "group":
-        return bool(name) and len(name) <= 80 and not re.search(r'[|"\\*/<>{};\n]', name) and name in group_kinds()
+    if kind in ("group", "flow"):
+        if not name or len(name) > 80 or not PLAIN_NAME.fullmatch(name):
+            return False
+        return name in group_kinds() if kind == "group" else any(g["name"] == name for g in services_parse(lines))
     if kind == "top":
         return name in TOP_WIDGETS
-    if kind == "flow":
-        return bool(name) and len(name) <= 80 and not re.search(r'[|"\\*/<>{};\n]', name) and any(g["name"] == name for g in services_parse(lines))
+    if kind in ("bgroup", "lflow"):
+        return bool(re.fullmatch(r"[a-z0-9-]{1,80}", name)) and name in link_slugs()
+    if kind == "link":
+        gs, _, bs = name.partition("/")
+        return bool(re.fullmatch(r"[a-z0-9-]{1,80}", gs)) and bool(re.fullmatch(r"[a-z0-9-]{1,80}", bs)) and bs in link_slugs().get(gs, ())
+    if kind == "graph":
+        return name in GRAPHS
     return False
 
 
 def flow_clean(sizes, lines):
-    """A group keeps its row that wraps only while one of its cards has a width of its own."""
-    wide = set()
+    """A group keeps its row that wraps only while one of its cards or links has a width of its own."""
+    wide, lwide = set(), set()
     for g in services_parse(lines):
         ids = {card_fields(lines, c).get("id") for c in g["cards"]}
         if any(k.startswith("card:") and k[5:] in ids and v.get("w") for k, v in sizes.items()):
             wide.add(g["name"])
-    return {k: v for k, v in sizes.items() if not k.startswith("flow:") or k[5:] in wide}
+    for k, v in sizes.items():
+        if k.startswith("link:") and v.get("w"):
+            lwide.add(k[5:].partition("/")[0])
+    return {k: v for k, v in sizes.items() if not (k.startswith("flow:") and k[5:] not in wide) and not (k.startswith("lflow:") and k[6:] not in lwide)}
 
 
 def sizes_apply(tx, changes, lines):
-    """Merge the sizes sent from the dashboard into the sizes block: {key: {"w": px, "h": px}} sets the dimensions that are given, and None takes the size of that key away."""
+    """Merge the sizes sent from the dashboard into the sizes block: {key: {"w": px, "h": px, "o": place}} sets the dimensions that are given, and None takes the size of that key away. "o" is the place of a chart among the charts."""
     if not isinstance(changes, dict) or len(changes) > 300:
         raise Fail("The sizes are not valid.")
     css = tx.get(CSS)
@@ -1651,13 +1705,20 @@ def sizes_apply(tx, changes, lines):
             continue
         if not isinstance(val, dict):
             raise Fail("The sizes are not valid.")
-        if key.startswith("flow:"):
+        if key.startswith(("flow:", "lflow:")):
             cols = val.get("w")
             if set(val) != {"w"} or isinstance(cols, bool) or not isinstance(cols, int) or not 1 <= cols <= 8:
                 raise Fail("The sizes are not valid.")
             new[key] = {"w": cols, "h": None}
             continue
         cur = new.setdefault(key, {"w": None, "h": None})
+        if "o" in val:
+            o = val["o"]
+            if o is not None and (key[:6] != "graph:" or isinstance(o, bool) or not isinstance(o, int) or not 1 <= o <= len(GRAPHS)):
+                raise Fail("The place of a chart must be a number from 1 to %d." % len(GRAPHS))
+            cur["o"] = o
+            if o is None:
+                del cur["o"]
         for dim, (lo, hi) in SIZE_LIMITS.items():
             if dim not in val:
                 continue
@@ -1669,12 +1730,131 @@ def sizes_apply(tx, changes, lines):
             else:
                 cur[dim] = v
     new = flow_clean(new, lines)
-    if {k: v for k, v in new.items() if v.get("w") or v.get("h")} != {k: v for k, v in now.items() if v.get("w") or v.get("h")}:
+    keep = lambda d: {k: v for k, v in d.items() if v.get("w") or v.get("h") or v.get("o")}
+    if keep(new) != keep(now):
         tx.put(CSS, sizes_put(css, new))
 
 
+COLORS_B1 = "/* >>> homelab colors >>> written by the control panel; change it with Edit on the dashboard */"
+COLORS_B2 = "/* <<< homelab colors <<< */"
+LIVE_COLOR = ":not([data-hl-nocolor])"  # the dashboard sets this while a color is being taken away in Edit mode
+COLOR_MARK = re.compile(r"/\* color:((?:card|group|link|bgroup|graph):[^|*]+)\|(#[0-9a-f]{6}) \*/")
+
+
+def color_rule(key, value):
+    """One line of the colors block: the accent of the item takes the color, and its box a tint of it. A group has no box, so its name takes the color and the cards or links inside it take the accent."""
+    sel, box, _ = key_target(key)
+    sel, box = (", ".join(x + LIVE_COLOR for x in v.split(", ")) if v else v for v in (sel, box))
+    r, g, b = (int(value[i:i + 2], 16) for i in (1, 3, 5))
+    rgb = "%d, %d, %d" % (r, g, b)
+    kind = key.partition(":")[0]
+    lines = ["%s { --lk-accent: %s !important; }" % (sel, rgb)]
+    if kind in ("group", "bgroup"):
+        lines.append("%s :is(.service-group-name, .bookmark-group-name) { color: rgb(%s) !important; }" % (sel, rgb))
+    else:
+        edge = box or sel
+        lines.append("%s { background: color-mix(in srgb, rgb(%s) 26%%, rgba(var(--lk-glass), var(--lk-glass-a))) !important; border-color: rgba(%s, 0.65) !important; }" % (edge, rgb, rgb))
+    return "%s /* color:%s|%s */" % (" ".join(lines), key, value)
+
+
+def colors_get(css):
+    """Read the saved colors from the block in custom.css: {key: "#rrggbb"}."""
+    a = css.find(COLORS_B1)
+    z = css.find(COLORS_B2, a) if a >= 0 else -1
+    if a < 0 or z < 0:
+        return {}
+    return {m.group(1): m.group(2) for m in COLOR_MARK.finditer(css[a:z])}
+
+
+def colors_put(css, colors):
+    """Write the colors block of custom.css (removed when no item has a color). Everything else in the file is left as it was."""
+    a = css.find(COLORS_B1)
+    z = css.find(COLORS_B2, a) if a >= 0 else -1
+    if a >= 0 and z >= 0:
+        end = z + len(COLORS_B2)
+        if css[end:end + 1] == "\n":
+            end += 1
+        css = css[:a].rstrip("\n") + ("\n" if css[:a].strip() else "") + css[end:]
+    if not colors:
+        return css
+    block = "\n".join([COLORS_B1] + [color_rule(k, colors[k]) for k in sorted(colors)] + [COLORS_B2]) + "\n"
+    return css.rstrip("\n") + "\n\n" + block
+
+
+def restyle(tx, fn):
+    """Give the sizes and colors of renamed items their new keys: fn(key) returns the new key, or the same one when nothing changed. A card keeps its size because its key is its id; the links and groups of links are named by their names, so a rename has to carry them over."""
+    css = tx.get(CSS)
+    sizes, colors = sizes_get(css), colors_get(css)
+    new_sizes, new_colors = {fn(k): v for k, v in sizes.items()}, {fn(k): v for k, v in colors.items()}
+    if new_sizes != sizes or new_colors != colors:
+        out = colors_put(sizes_put(css, new_sizes), new_colors)
+        tx.put(CSS, out)
+
+
+def rename_group_keys(old, new):
+    """The keys of a group of cards or a group of links that gets a new name."""
+    os_, ns = slugify(old), slugify(new)
+
+    def fn(key):
+        kind, _, name = key.partition(":")
+        if kind in ("group", "flow") and name == old:
+            return "%s:%s" % (kind, new)
+        if kind in ("bgroup", "lflow") and name == os_:
+            return "%s:%s" % (kind, ns)
+        if kind == "link" and name.partition("/")[0] == os_:
+            return "link:%s/%s" % (ns, name.partition("/")[2])
+        return key
+    return fn
+
+
+def rename_link_keys(group, old, new):
+    """The keys of a link that gets a new name."""
+    old_key = "link:%s/%s" % (slugify(group), slugify(old))
+    new_key = "link:%s/%s" % (slugify(group), slugify(new))
+    return lambda key: new_key if key == old_key else key
+
+
+def prune_styles(tx):
+    """Take the sizes and colors of links and groups of links that are gone out of custom.css, so they do not pile up. A link is gone after it was removed or moved into another group."""
+    slugs = link_slugs(tx.get(BOOKMARKS))
+
+    def known(key):
+        kind, _, name = key.partition(":")
+        if kind in ("bgroup", "lflow"):
+            return name in slugs
+        if kind == "link":
+            gs, _, bs = name.partition("/")
+            return bs in slugs.get(gs, ())
+        return True
+    css = tx.get(CSS)
+    sizes, colors = sizes_get(css), colors_get(css)
+    new_sizes, new_colors = {k: v for k, v in sizes.items() if known(k)}, {k: v for k, v in colors.items() if known(k)}
+    if new_sizes != sizes or new_colors != colors:
+        tx.put(CSS, colors_put(sizes_put(css, new_sizes), new_colors))
+
+
+def colors_apply(tx, changes, lines):
+    """Merge the colors sent from the dashboard into the colors block: {key: "#rrggbb"} sets a color and None takes it away."""
+    if not isinstance(changes, dict) or len(changes) > 300:
+        raise Fail("The colors are not valid.")
+    css = tx.get(CSS)
+    now = colors_get(css)
+    new = dict(now)
+    for key, val in changes.items():
+        if not isinstance(key, str) or not key.startswith(("card:", "group:", "link:", "bgroup:", "graph:")) or not size_known(key, lines):
+            raise Fail("Something that was colored is not on the dashboard any more. Reload the dashboard and try again.")
+        if val is None:
+            new.pop(key, None)
+        elif isinstance(val, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", val):
+            new[key] = val.lower()
+        else:
+            raise Fail("A color must be written like #3a7bd5.")
+    if new != now:
+        tx.put(CSS, colors_put(css, new))
+
+
 def tab_takes_rows(groups, kinds):
-    """True for a tab that holds bookmark groups and nothing but bookmark groups and the Edit Links box: the only kind of tab where groups sit side by side."""
+    """True for a tab that holds bookmark groups and nothing but bookmark groups (and the Customize and Terminal boxes): the only kind of tab where groups sit side by side."""
     names = [g["name"] for g in groups]
     has = any("bookmarks" in kinds.get(n, ()) for n in names)
     other = any(n not in PROTECTED and "bookmarks" not in kinds.get(n, ()) for n in names)
@@ -2127,10 +2307,12 @@ def card_move(tx, lines, group, name, to, tab=None, before=None, keep_empty=Fals
 
 
 def api_arrange(body):
-    """Apply an arrangement made on the dashboard itself: the order of the groups on one tab, the cards in each group and, when they are sent, the sizes of cards, groups and top bar widgets. It is one change, so Undo takes it back in one step. A card is looked up only inside the groups that were sent, because other tabs may hold a card with the same name."""
+    """Apply an arrangement made on the dashboard itself: the order of the groups on one tab, the cards in each group and, when they are sent, the sizes of cards, groups, links, charts and top bar widgets. It is one change, so Undo takes it back in one step. A card is looked up only inside the groups that were sent, because other tabs may hold a card with the same name. A tab with no cards to arrange (the tab of links, or the charts) sends sizes only."""
     tab = clean_text(body.get("tab"), "The tab name", 24)
     want = body.get("groups")
-    if not isinstance(want, list) or not want or len(want) > 60:
+    if want in (None, []) and body.get("sizes") is not None:
+        want = []
+    if not isinstance(want, list) or len(want) > 60 or (not want and body.get("sizes") is None):
         raise Fail("The arrangement is missing.")
     tx = Tx("Dashboard arranged")
     lines = tx.get(SERVICES).split("\n")
@@ -2176,6 +2358,14 @@ def api_arrange(body):
         for i, n in zip(slots, order):
             out[i] = by[n]
         tx.put(SETTINGS, layout_write(text, out))
+    tx.commit()
+    return {}
+
+
+def api_colors(body):
+    """Give cards, groups, links, groups of links or charts a color of their own, or take it away. One change of its own, so Undo takes it back."""
+    tx = Tx("Color changed")
+    colors_apply(tx, body.get("colors"), tx.get(SERVICES).split("\n"))
     tx.commit()
     return {}
 
@@ -2647,7 +2837,7 @@ def marks_state():
 
 
 def marks_version():
-    """A short fingerprint of the saved bookmarks. The Links screen sends the one it was loaded with, so a save made from an older copy is refused."""
+    """A short fingerprint of the saved bookmarks. Edit mode sends the one it was loaded with, so a save made from an older copy is refused."""
     return hashlib.sha1(json.dumps(marks_state(), sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
 
@@ -2664,7 +2854,7 @@ def common_color(names, colors):
 
 def links_layout_order(tx, order):
     """The dashboard shows groups in the order of the `layout` in settings.yaml, so the groups of links are put into that list in the order they now have. They
-    take the places the groups of links already had there, and every other group (the cards, the Edit Links group) stays where it is."""
+    take the places the groups of links already had there, and every other group (the cards, the Customize and Terminal groups) stays where it is."""
     text = tx.get(SETTINGS)
     gs = layout_groups(text)
     slots = [i for i, x in enumerate(gs) if x["name"] in order]
@@ -2680,7 +2870,7 @@ def links_layout_order(tx, order):
 
 
 def links_apply(tx, head, old_groups, want, values):
-    """Replace the bookmarks with the list the Links screen sends: the groups in order, each with its links. Everything is checked first and written as one
+    """Replace the bookmarks with the list Edit mode sends: the groups in order, each with its links. Everything is checked first and written as one
     change. Links keep their extra lines and their color when they are renamed or moved, and a new link takes the color of the others in its group."""
     if not isinstance(want, list) or len(want) > 60:
         raise Fail("The list of links is not valid.")
@@ -2783,7 +2973,7 @@ def links_apply(tx, head, old_groups, want, values):
 
 
 def api_link(body):
-    """Add, edit, remove or move bookmarks and bookmark groups. The Links screen sends the whole list with op "save", so one Save is one change and one Undo."""
+    """Add, edit, remove or move bookmarks and bookmark groups. Edit mode sends the whole list with op "save", so one Save is one change and one Undo."""
     op = body.get("op")
     tx = Tx({"add": "Link added", "edit": "Link changed", "remove": "Link removed", "move": "Link moved", "group-add": "Link group added",
              "group-rename": "Link group renamed", "group-remove": "Link group removed", "save": "Links changed"}.get(op, "Links changed"))
@@ -2816,6 +3006,7 @@ def api_link(body):
         if body.get("version") != marks_version():
             raise Fail("The links were changed in another window or tab after this page was opened. Reload the panel to see that change, then make yours again. Nothing was saved.", 409)
         links_apply(tx, head, groups, body.get("groups"), values)
+        prune_styles(tx)
     elif op == "add":
         gname = check_group_name(body.get("group"))
         g = next((x for x in groups if x["name"] == gname), None)
@@ -2835,8 +3026,11 @@ def api_link(body):
         if v["name"] != e["name"] and any(x["name"] == v["name"] for gg in groups for x in gg["links"]):
             raise Fail("There is already a link called '%s'." % v["name"])
         v["extra"] = e["extra"]
+        was = e["name"]
         e.update(v)
         tx.put(BOOKMARKS, marks_write(head, groups))
+        if v["name"] != was:
+            restyle(tx, rename_link_keys(g["name"], was, v["name"]))
     elif op == "remove":
         g = grp(body.get("group"))
         g["links"].remove(link(g, body.get("name")))
@@ -2844,6 +3038,7 @@ def api_link(body):
             groups.remove(g)
             drop_layout_group(tx, g["name"])
         tx.put(BOOKMARKS, marks_write(head, groups))
+        prune_styles(tx)
     elif op == "move":
         g = grp(body.get("group"))
         e = link(g, body.get("name"))
@@ -2861,6 +3056,7 @@ def api_link(body):
             drop_layout_group(tx, g["name"])
         tx.put(BOOKMARKS, marks_write(head, groups))
         ensure_layout_group(tx, to, body.get("tab") or "Links")
+        prune_styles(tx)
     elif op == "group-rename":
         g = grp(body.get("group"))
         new = check_group_name(body.get("to"))
@@ -2872,13 +3068,16 @@ def api_link(body):
             if x["name"] == g["name"]:
                 x["name"] = new
         tx.put(SETTINGS, layout_write(text, gs))
+        old = g["name"]
         g["name"] = new
         tx.put(BOOKMARKS, marks_write(head, groups))
+        restyle(tx, rename_group_keys(old, new))
     elif op == "group-remove":
         g = grp(body.get("group"))
         groups.remove(g)
         drop_layout_group(tx, g["name"])
         tx.put(BOOKMARKS, marks_write(head, groups))
+        prune_styles(tx)
     else:
         raise Fail("Unknown action.")
     tx.commit()
@@ -2908,6 +3107,7 @@ def api_group(body):
             if x["name"] == name:
                 x["name"] = new
         tx.put(SETTINGS, layout_write(text, gs))
+        restyle(tx, rename_group_keys(name, new))
     elif op == "remove":
         if any(card_public(lines, c, name)["locked"] for c in g["cards"]):
             raise Fail("This group has a card HomeLab keeps up to date. Remove the other cards one by one.")
@@ -3177,7 +3377,7 @@ def api_location_save(body):
 def full_state():
     h = history_last()
     return {"version": VERSION, "look": look_state(), "background": bg_state(), "layout": layout_state(), "services": services_state(), "hlcards": hl_state(), "mythemes": mythemes_state(), "schedule": schedule_state(),
-            "links": marks_state(), "linksVersion": marks_version(), "location": location_state(), "paint": paint_state(), "undo": (h[1]["label"] if h else ""), "automatic": sorted(AUTOMATIC), "protected": sorted(PROTECTED)}
+            "links": marks_state(), "linksVersion": marks_version(), "colors": colors_get(read(CSS)), "location": location_state(), "paint": paint_state(), "undo": (h[1]["label"] if h else ""), "automatic": sorted(AUTOMATIC), "protected": sorted(PROTECTED)}
 
 
 DRIVES_GATE = threading.Condition()
@@ -4697,7 +4897,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/location/search":
                 return self.send(200, dict(api_location_search(body), ok=True))
             routes = {"/api/location": api_location_save, "/api/look": api_look_save, "/api/look/css": api_look_css, "/api/look/reset": api_look_reset, "/api/background": api_bg_save,
-                      "/api/layout": api_layout_save, "/api/card": api_card, "/api/arrange": api_arrange, "/api/hlcards/restore": api_hl_restore, "/api/mytheme": api_mytheme, "/api/schedule": api_schedule, "/api/link": api_link, "/api/group": api_group,
+                      "/api/layout": api_layout_save, "/api/card": api_card, "/api/arrange": api_arrange, "/api/colors": api_colors, "/api/hlcards/restore": api_hl_restore, "/api/mytheme": api_mytheme, "/api/schedule": api_schedule, "/api/link": api_link, "/api/group": api_group,
                       "/api/undo": lambda b: {"undone": undo()}}
             fn = routes.get(path)
             if not fn:

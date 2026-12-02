@@ -1,5 +1,5 @@
 def api_link(body):
-    """Add, edit, remove or move bookmarks and bookmark groups. The Links screen sends the whole list with op "save", so one Save is one change and one Undo."""
+    """Add, edit, remove or move bookmarks and bookmark groups. Edit mode sends the whole list with op "save", so one Save is one change and one Undo."""
     op = body.get("op")
     tx = Tx({"add": "Link added", "edit": "Link changed", "remove": "Link removed", "move": "Link moved", "group-add": "Link group added",
              "group-rename": "Link group renamed", "group-remove": "Link group removed", "save": "Links changed"}.get(op, "Links changed"))
@@ -32,6 +32,7 @@ def api_link(body):
         if body.get("version") != marks_version():
             raise Fail("The links were changed in another window or tab after this page was opened. Reload the panel to see that change, then make yours again. Nothing was saved.", 409)
         links_apply(tx, head, groups, body.get("groups"), values)
+        prune_styles(tx)
     elif op == "add":
         gname = check_group_name(body.get("group"))
         g = next((x for x in groups if x["name"] == gname), None)
@@ -51,8 +52,11 @@ def api_link(body):
         if v["name"] != e["name"] and any(x["name"] == v["name"] for gg in groups for x in gg["links"]):
             raise Fail("There is already a link called '%s'." % v["name"])
         v["extra"] = e["extra"]
+        was = e["name"]
         e.update(v)
         tx.put(BOOKMARKS, marks_write(head, groups))
+        if v["name"] != was:
+            restyle(tx, rename_link_keys(g["name"], was, v["name"]))
     elif op == "remove":
         g = grp(body.get("group"))
         g["links"].remove(link(g, body.get("name")))
@@ -60,6 +64,7 @@ def api_link(body):
             groups.remove(g)
             drop_layout_group(tx, g["name"])
         tx.put(BOOKMARKS, marks_write(head, groups))
+        prune_styles(tx)
     elif op == "move":
         g = grp(body.get("group"))
         e = link(g, body.get("name"))
@@ -77,6 +82,7 @@ def api_link(body):
             drop_layout_group(tx, g["name"])
         tx.put(BOOKMARKS, marks_write(head, groups))
         ensure_layout_group(tx, to, body.get("tab") or "Links")
+        prune_styles(tx)
     elif op == "group-rename":
         g = grp(body.get("group"))
         new = check_group_name(body.get("to"))
@@ -88,13 +94,16 @@ def api_link(body):
             if x["name"] == g["name"]:
                 x["name"] = new
         tx.put(SETTINGS, layout_write(text, gs))
+        old = g["name"]
         g["name"] = new
         tx.put(BOOKMARKS, marks_write(head, groups))
+        restyle(tx, rename_group_keys(old, new))
     elif op == "group-remove":
         g = grp(body.get("group"))
         groups.remove(g)
         drop_layout_group(tx, g["name"])
         tx.put(BOOKMARKS, marks_write(head, groups))
+        prune_styles(tx)
     else:
         raise Fail("Unknown action.")
     tx.commit()
@@ -124,6 +133,7 @@ def api_group(body):
             if x["name"] == name:
                 x["name"] = new
         tx.put(SETTINGS, layout_write(text, gs))
+        restyle(tx, rename_group_keys(name, new))
     elif op == "remove":
         if any(card_public(lines, c, name)["locked"] for c in g["cards"]):
             raise Fail("This group has a card HomeLab keeps up to date. Remove the other cards one by one.")

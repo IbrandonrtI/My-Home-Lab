@@ -3,9 +3,11 @@
   if (window.parent !== window) return;
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
   var HINT = "Drag to move or resize. Moves and sizes are kept with Save.";
-  var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0] };
+  var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0], link: [80, 32], bgroup: [240, 80], graph: [240, 120] };
   // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
   var NOSIZE = { "downloaders-card": 1 };
+  // The tabs that only hold links: their groups sit in a grid of columns (see custom.css), and become a row that wraps once one of them has a width of its own.
+  var LINK_TAB = '#layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))';
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
   var mode = false, busy = false, leaving = false, info = null, locked = {}, start = "", dirty = false;
   var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null, gbase = {}, gneed = {}, settling = 0;
@@ -44,6 +46,8 @@
     });
     return out;
   }
+  // A tab has something to edit when it shows a group of cards or a group of links.
+  function hasGroups() { return groups().some(function (g) { return !!gname(g); }) || bgroups().length > 0; }
   function groupInfo(n) {
     if (!info) return null;
     for (var i = 0; i < info.services.length; i++) if (info.services[i].group === n) return info.services[i];
@@ -167,7 +171,7 @@
     if (!mode && text) sayTimer = window.setTimeout(function () { if (!mode && !busy) { parts.msg.textContent = ""; draw(); } }, 8000);
   }
   function visible() {
-    return mode || (!window.matchMedia(NARROW).matches && groups().some(function (g) { return !!gname(g); }));
+    return mode || (!window.matchMedia(NARROW).matches && hasGroups());
   }
   function draw() {
     if (!bar) return;
@@ -188,6 +192,7 @@
     if (parts.cancel.textContent !== cancelText) parts.cancel.textContent = cancelText;
     linkDraw();
     lkDrawBar();
+    layDraw();
   }
   function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0; }
   function refresh() {
@@ -221,6 +226,7 @@
     [parts.msg, parts.save, parts.cancel].forEach(function (n) { bar.appendChild(n); });
     linkBar();
     lkBar();
+    layBar();
     place();
     copyVars(bar);
   }
@@ -239,6 +245,7 @@
       document.documentElement.classList.add("hl-editing");
       start = JSON.stringify(read());
       linkStart();
+      graphStart();
       dirty = false;
       decorate();
       say(typeof note === "string" && note ? note : hintNow());
@@ -297,6 +304,7 @@
       if (cur && cur.w && !t.el.style.getPropertyValue("width")) showSize(t.el, cur.w, 0);
     });
     linkDecorate();
+    graphDecorate();
   }
   // The clock and the weather of the top bar, in a window from 1181 to 1479 px wide, where they sit in their own row. From 1480 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
   function topCells() {
@@ -309,7 +317,8 @@
     return out;
   }
   // The places to take hold of an element for resizing. A card has all four edges and all four corners, a group its right edge, bottom edge and corner, and the top bar its right edge only.
-  var SIDES = { card: ["n", "e", "s", "w", "ne", "nw", "se", "sw"], group: ["e", "s", "se"], top: ["e"] };
+  var ALL8 = ["n", "e", "s", "w", "ne", "nw", "se", "sw"];
+  var SIDES = { card: ALL8, link: ALL8, bgroup: ALL8, graph: ALL8, group: ["e", "s", "se"], top: ["e"] };
   var SIDE_HELP = { e: "Press the left or right arrow key to change the width.", w: "Press the left or right arrow key to change the width.", s: "Press the up or down arrow key to change the height.", n: "Press the up or down arrow key to change the height." };
   function sizable(n, key, label, both) {
     var have = n.getAttribute("data-hl-size") || "";
@@ -355,10 +364,11 @@
     function look() {
       if (!mode) { settling = 0; return; }
       var now = JSON.stringify(read());
-      if ((now === last && groups().length) || Date.now() - t0 > 4000) {
+      if ((now === last && (groups().length || bgroups().length)) || Date.now() - t0 > 4000) {
         settling = 0;
         start = now;
         linkStart();
+        graphStart();
         sized = {};
         gbase = {};
         gneed = {};
@@ -376,7 +386,7 @@
   function tabClick(e) {
     var b = mode && e.target.closest && e.target.closest("#myTab button");
     if (!b || b.getAttribute("aria-selected") === "true") return;
-    if (busy || dirty || drag || rz) {
+    if (busy || dirty || drag || rz || gdrag) {
       e.preventDefault();
       e.stopPropagation();
       say("There are changes that are not saved yet. Press Save or Cancel first.", true);
@@ -455,7 +465,7 @@
   }
   function snap(v) { return Math.round(v / STEP) * STEP; }
   function kindOf(n) { return (n.getAttribute("data-hl-size") || "").split(":")[0]; }
-  function firstBox(n) { return kindOf(n) === "card" ? n.firstElementChild : null; }
+  function firstBox(n) { var k = kindOf(n); return k === "card" || k === "link" ? n.firstElementChild : null; }
   // Sets a size on the page the same way the saved rules do (see the sizes block the control panel writes into custom.css).
   function showSize(n, w, h) {
     var s = n.style, k = kindOf(n), f = firstBox(n);
@@ -463,7 +473,7 @@
     if (w) {
       s.setProperty("width", w + "px", "important");
       s.setProperty("max-width", "100%", "important");
-      if (k !== "card" || isFlow(n.parentNode)) s.setProperty("flex", "0 0 auto", "important");
+      if ((k !== "card" && k !== "link") || isFlow(n.parentNode)) s.setProperty("flex", "0 0 auto", "important");
     }
     if (h) {
       s.setProperty("min-height", h + "px", "important");
@@ -497,11 +507,20 @@
     return !!ul && ul.nodeType === 1 && (ul.hasAttribute("data-hl-flow") || window.getComputedStyle(ul).getPropertyValue("--hl-flow").trim() === "1");
   }
   function flowOn(n) {
-    var ul = n.parentNode;
-    if (kindOf(n) !== "card" || !ul || ul.nodeType !== 1 || !n.closest(".services-group")) return false;
+    var k = kindOf(n), ul = n.parentNode;
+    if (!ul || ul.nodeType !== 1) return false;
+    if (k === "graph") return false;
+    if (k === "bgroup") {
+      if (isFlow(ul)) return true;
+      if (!ul.matches(LINK_TAB)) return false;
+      ul.setAttribute("data-hl-flow", "1");
+      return true;
+    }
+    if (k !== "card" && k !== "link") return false;
+    if (!n.closest(k === "card" ? ".services-group" : ".bookmark-group")) return false;
     if (isFlow(ul)) return true;
     var cs = window.getComputedStyle(ul), cols = cs.display === "grid" ? Math.max(1, cs.gridTemplateColumns.split(" ").length) : 1;
-    if (cols < 2) return false;
+    if (cols < 2 && k === "card") return false;
     cols = Math.min(8, cols);
     ul.setAttribute("data-hl-flow", "1");
     ul.style.setProperty("--hl-n", String(cols));
@@ -510,13 +529,13 @@
   }
   // What the control panel needs to write the same row that wraps: the group name and the number of columns.
   function flowKey(n) {
-    var ul = n.parentNode, g = n.closest(".services-group"), cols = ul && ul.style.getPropertyValue("--hl-n");
-    if (!ul || !g || !ul.hasAttribute("data-hl-flow") || !cols) return null;
-    return { key: "flow:" + gname(g), cols: parseInt(cols, 10) };
+    var ul = n.parentNode, k = kindOf(n), g = n.closest(k === "link" ? ".bookmark-group" : ".services-group"), cols = ul && ul.style.getPropertyValue("--hl-n");
+    if ((k !== "card" && k !== "link") || !ul || !g || !ul.hasAttribute("data-hl-flow") || !cols) return null;
+    return { key: k === "link" ? "lflow:" + slug(bname(g)) : "flow:" + gname(g), cols: parseInt(cols, 10) };
   }
   // The first card in the visual row of a card, in the order of the list.
   function rowFirst(n) {
-    var top = n.getBoundingClientRect().top, all = cardsOf(n.closest(".services-group"));
+    var top = n.getBoundingClientRect().top, k = kindOf(n), all = k === "link" ? bmarks(n.closest(".bookmark-group")) : k === "bgroup" ? bgroups().filter(function (g) { return g.parentNode === n.parentNode; }) : cardsOf(n.closest(".services-group"));
     for (var i = 0; i < all.length; i++) if (Math.abs(all[i].getBoundingClientRect().top - top) < 4) return all[i];
     return n;
   }
@@ -584,7 +603,7 @@
       delete needs[ckey];
     }
     var s = settleWidth(n, want);
-    out.w = s.full ? (kindOf(n) === "card" ? null : Math.floor(s.shown / STEP) * STEP) : s.w;
+    out.w = s.full ? (kindOf(n) === "card" || kindOf(n) === "link" ? null : Math.floor(s.shown / STEP) * STEP) : s.w;
     out.shown = s.shown;
     return out;
   }
@@ -691,9 +710,11 @@
     return true;
   }
   function onDown(e) {
-    if (!mode || busy || drag || rz || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
+    if (!mode || busy || drag || rz || gdrag || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
     if (e.target.closest(".hl-cedit, .hl-gadd")) return;
     if (e.target.closest(".hl-rz, .hl-ggrip, li.service, li.bookmark") && waiting()) return;
+    var xgrip = e.target.closest(".hl-xgrip");
+    if (xgrip) { graphDown(e, xgrip); return; }
     var rzone = e.target.closest(".hl-rz");
     if (rzone) { startResize(e, rzone); return; }
     var item = null, kind = "", gg = e.target.closest(".hl-ggrip");
@@ -709,6 +730,7 @@
   }
   function onMove(e) {
     if (rz && e.pointerId === rz.id) { moveResize(e); return; }
+    if (gdrag && e.pointerId === gdrag.pid) { graphMove(e); return; }
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.on) {
       if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
@@ -743,6 +765,7 @@
   }
   function onUp(e) {
     if (rz && e.pointerId === rz.id) { endResize(); return; }
+    if (gdrag && e.pointerId === gdrag.pid) { graphUp(); return; }
     if (!drag || e.pointerId !== drag.id) return;
     var d = drag;
     drag = null;
@@ -789,6 +812,7 @@
     var zone = e.target.closest(".hl-rz");
     if (zone) { keySize(e, zone); return; }
     if (linkKey(e)) return;
+    if (styleKey(e)) return;
     var gp = e.target.closest(".hl-grip");
     if (!gp) return;
     var up = e.key === "ArrowUp" || e.key === "ArrowLeft", down = e.key === "ArrowDown" || e.key === "ArrowRight";
@@ -832,8 +856,9 @@
     var sent = read(), data = { tab: activeTab(), groups: sent };
     if (Object.keys(sized).length) data.sizes = sized;
     // Cards and links are separate files with their own panel changes. Only one of them can change on one tab, because the Links tab has no cards that move.
-    (cardsChanged() ? call("arrange", data) : Promise.resolve()).then(function () {
-      return linksChanged() ? saveLinks() : null;
+    // A link that was moved and resized is looked up by its new group, so the links go first.
+    (linksChanged() ? saveLinks() : Promise.resolve()).then(function () {
+      return cardsChanged() ? call("arrange", data) : null;
     }).then(function () {
       return lkSave();
     }).then(function () {
@@ -860,6 +885,8 @@
 @@include edit_cards.js@@
 @@include edit_links.js@@
 @@include edit_look.js@@
+@@include edit_style.js@@
+@@include edit_layout.js@@
   function init() {
     buildBar();
     draw();

@@ -150,7 +150,20 @@
     buttons.forEach(function (b) { if (b) b.disabled = true; });
     say("Saving...");
     draw();
-    return call(op, data).then(function () {
+    // `colors` and `same` are not for the panel's card or link action: the colors go to their own request after it, and `same` says the window changed nothing but the color, so the first request is left out.
+    // `more` is a list of further requests of the same window, in order ({op, data}: a card moved to another group, a layout, a group renamed).
+    var colors = data.colors, more = data.more || [], main = Object.assign({}, data), miss = "";
+    delete main.colors;
+    delete main.same;
+    delete main.more;
+    var first = data.same ? Promise.resolve() : call(op, main);
+    return first.then(function () {
+      return more.reduce(function (p, m) { return p.then(function () { return call(m.op, m.data); }); }, Promise.resolve());
+    }).then(function () {
+      if (!colors || !Object.keys(colors).length) return null;
+      return call("colors", { colors: colors }).catch(function (e) { miss = " The color was not saved: " + e.message; });
+    }).then(function () {
+      done += miss;
       try { window.sessionStorage.setItem(AGAIN, done); } catch (e) {  }
       leaving = true;
       if (dlg) dlg.close();
@@ -230,7 +243,7 @@
     if (!c || !editable(group, name)) return;
     var d = dialog("Edit " + name);
     var nm = textInput("text", c.name, 60, "Name"), ds = textInput("text", c.description, 160, "Short text");
-    var ad = textInput("url", c.href, 0, "Address"), ic = iconField(c.icon), err = el("div", "hl-err");
+    var ad = textInput("url", c.href, 0, "Address"), ic = iconField(c.icon), err = el("div", "hl-err"), cl = c.id ? colorField("card:" + c.id) : null;
     err.setAttribute("role", "alert");
     ad.placeholder = "https://...";
     if (c.managed) ad.disabled = true;
@@ -238,10 +251,36 @@
     var ctl = [save, cancel, rm];
     var actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
     ask.hidden = true;
-    kids(d.box, [field("Name", nm), field("Address", ad, c.managed ? "HomeLab fills in the address of this card, so it cannot be changed here." : "Optional."), ic.el, field("Short text", ds, "Optional. Shown under the name."), err]);
+    // The green or red dot, the key or password the card uses for its numbers, and the group it is in. The panel only says whether a key is saved, never what it is, so the box starts empty and an empty box keeps the saved one.
+    var dot = el("input"), dotRow = el("label", "hl-chk"), boxes = {}, keyEls = [], gp = c.fixed ? null : groupPicker(group);
+    dot.type = "checkbox";
+    dot.checked = !!c.dot;
+    kids(dotRow, [dot, el("span", "", "Show a green or red dot to indicate whether it is running")]);
+    (c.hl ? [] : (c.keys || [])).forEach(function (k) {
+      var box = textInput("password", "", 400, k.label), show = el("input"), sw = el("label", "hl-chk");
+      box.autocomplete = "new-password";
+      box.placeholder = k.set ? "Saved. Type a new one to replace it." : "Not set yet. Paste it here.";
+      show.type = "checkbox";
+      show.addEventListener("change", function () { box.type = show.checked ? "text" : "password"; });
+      kids(sw, [show, el("span", "", "Show what I type")]);
+      boxes[k.field] = box;
+      keyEls.push(kids(el("div", "hl-fld"), [el("span", "hl-fld-l", k.label), box, sw, el("span", "hl-fld-h", (k.set ? "Saved. " : "Not saved yet. ") + "The card uses it to read its live numbers and never shows it again. Leave the box empty to keep the one that is saved.")]));
+    });
+    kids(d.box, [field("Name", nm), field("Address", ad, c.managed ? "HomeLab fills in the address of this card, so it cannot be changed here." : "Optional."), ic.el, field("Short text", ds, "Optional. Shown under the name."), c.managed ? null : dotRow]
+      .concat(keyEls, [gp && gp.el, cl && cl.el, err]));
     save.addEventListener("click", function () {
       if (!nm.value.trim()) { err.textContent = "Type a name for the card."; nm.focus(); return; }
-      applyCard({ op: "edit", group: group, old: c.name, name: nm.value.trim(), href: ad.value.trim(), icon: ic.input.value.trim(), description: ds.value.trim(), dot: !!c.dot }, "Card saved. Undo is in the control panel.", err, ctl);
+      if (gp && gp.problem()) { err.textContent = gp.problem(); return; }
+      var card = { op: "edit", group: group, old: c.name, name: nm.value.trim(), href: ad.value.trim(), icon: ic.input.value.trim(), description: ds.value.trim(), dot: c.managed ? !!c.dot : dot.checked };
+      var secrets = {};
+      Object.keys(boxes).forEach(function (f) { if (boxes[f].value.trim()) secrets[f] = boxes[f].value.trim(); });
+      if (Object.keys(secrets).length) card.secrets = secrets;
+      var to = gp ? gp.value() : group, more = [];
+      if (to !== group) more.push({ op: "card", data: { card: { op: "move", group: group, name: card.name, to: to, tab: gp.tab() } } });
+      var same = card.name === c.name && card.href === (c.href || "") && card.icon === (c.icon || "") && card.description === (c.description || "") && card.dot === !!c.dot && !card.secrets;
+      var colors = cl && cl.changes();
+      if (same && !colors && !more.length) { d.close(); return; }
+      applyChange({ card: card, more: more, colors: colors, same: same }, "card", "Card saved. Undo is in the control panel.", err, ctl);
     });
     // Removing asks once more. Cards that HomeLab fills in can be brought back from its list. The Navidrome card has no Remove.
     if (rm) {
@@ -274,10 +313,14 @@
     ad.placeholder = "https://...";
     var add1 = button("Add the card", "hl-main"), add2 = button("Add the ticked cards", "hl-main"), cancel = button("Cancel", "", function () { d.close(); });
     var ctl = [add1, add2, cancel];
-    kids(mine, [field("Name", nm), field("Address", ad, "Optional."), ic.el, field("Short text", ds, "Optional. Shown under the name.")]);
+    var gp = groupPicker(group), dot = el("input"), dotRow = el("label", "hl-chk");
+    dot.type = "checkbox";
+    kids(dotRow, [dot, el("span", "", "Show a green or red dot to indicate whether it is running")]);
+    kids(mine, [field("Name", nm), field("Address", ad, "Optional."), ic.el, field("Short text", ds, "Optional. Shown under the name."), dotRow, gp.el]);
     add1.addEventListener("click", function () {
       if (!nm.value.trim()) { err.textContent = "Type a name for the card."; nm.focus(); return; }
-      applyCard({ op: "add", group: group, name: nm.value.trim(), href: ad.value.trim(), icon: ic.input.value.trim(), description: ds.value.trim(), dot: false, tab: activeTab() }, "Card added. Undo is in the control panel.", err, ctl);
+      if (gp.problem()) { err.textContent = gp.problem(); return; }
+      applyCard({ op: "add", group: gp.value(), name: nm.value.trim(), href: ad.value.trim(), icon: ic.input.value.trim(), description: ds.value.trim(), dot: dot.checked, tab: gp.isNew() ? gp.tab() : activeTab() }, "Card added. Undo is in the control panel.", err, ctl);
     });
     var cat = info.hlcards || [], gsel = el("select");
     gsel.setAttribute("aria-label", "Put them in");
@@ -302,7 +345,7 @@
       });
       list.appendChild(box);
     });
-    if (cat.length) kids(list, [field("Put them in", gsel)]);
+    if (cat.length) kids(list, [field("Put them in", gsel), kids(el("div", "hl-actions"), [button("Put HomeLab's Cards Back", "", function () { d.close(); restoreHl(); })])]);
     add2.addEventListener("click", function () {
       var ids = Object.keys(picks);
       if (!ids.length) { err.textContent = "Tick at least one card."; return; }
@@ -360,6 +403,7 @@
       b.classList.toggle("hl-gadd-solo", !grip);
       b.setAttribute("aria-label", "Add a card to " + group);
     }
+    groupEditButton(g, group, can);
   }
   // Edit mode opens again by itself after a card change.
   function again() {
@@ -368,7 +412,7 @@
     if (!note) return;
     var tries = 0, t = window.setInterval(function () {
       tries++;
-      if (groups().some(function (g) { return !!gname(g); })) { window.clearInterval(t); begin(note); }
+      if (hasGroups()) { window.clearInterval(t); begin(note); }
       else if (tries > 60) window.clearInterval(t);
     }, 250);
   }

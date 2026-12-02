@@ -43,7 +43,7 @@ def api_location_save(body):
 def full_state():
     h = history_last()
     return {"version": VERSION, "look": look_state(), "background": bg_state(), "layout": layout_state(), "services": services_state(), "hlcards": hl_state(), "mythemes": mythemes_state(), "schedule": schedule_state(),
-            "links": marks_state(), "linksVersion": marks_version(), "location": location_state(), "paint": paint_state(), "undo": (h[1]["label"] if h else ""), "automatic": sorted(AUTOMATIC), "protected": sorted(PROTECTED)}
+            "links": marks_state(), "linksVersion": marks_version(), "colors": colors_get(read(CSS)), "location": location_state(), "paint": paint_state(), "undo": (h[1]["label"] if h else ""), "automatic": sorted(AUTOMATIC), "protected": sorted(PROTECTED)}
 
 
 DRIVES_GATE = threading.Condition()

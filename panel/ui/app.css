@@ -96,19 +96,6 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: rgb(var(--acce
 .theme .shot .cards i { border-radius: var(--pr); background: linear-gradient(135deg, rgba(var(--c), 0.6), rgba(var(--c), 0.12) 70%), rgba(var(--pg), var(--pa)); border: 1px solid rgba(255, 255, 255, var(--pe)); box-shadow: var(--prm, none); -webkit-backdrop-filter: blur(var(--bl)); backdrop-filter: blur(var(--bl)); }
 .pic { width: 100%; max-width: 420px; aspect-ratio: 16 / 9; border-radius: 14px; border: 1px solid var(--line); background: var(--field) center / cover no-repeat; }
 
-.tabcol { background: var(--panel2); border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
-.tabcol header { display: flex; align-items: center; gap: 6px; margin-bottom: 8px; flex-wrap: wrap; }
-.tabcol header h3 { flex: 1 1 auto; }
-.grp { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px; margin-bottom: 8px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); }
-.grp.drag { opacity: 0.4; }
-.grp.over { border-color: rgb(var(--accent)); }
-.grp.over-t { box-shadow: 0 -2px 0 0 rgb(var(--accent)); }
-.grp.over-b { box-shadow: 0 2px 0 0 rgb(var(--accent)); }
-.grp .name { flex: 1 1 120px; font-weight: 600; min-width: 100px; }
-.grp .handle { cursor: grab; color: var(--muted); padding: 0 4px; user-select: none; }
-.grp select, .grp input { width: auto; min-height: 36px; padding: 4px 8px; font-size: 14px; }
-
-.grp input.cols-in { width: 84px; }
 .badge { font-size: 12px; color: var(--muted); border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; }
 
 .item { display: flex; align-items: center; gap: 10px; padding: 8px 4px; border-top: 1px solid var(--line); flex-wrap: wrap; }
@@ -119,8 +106,6 @@ input[type="checkbox"] { width: 22px; height: 22px; accent-color: rgb(var(--acce
 .item .txt { flex: 1 1 200px; min-width: 150px; overflow: hidden; }
 .item .txt b { display: block; }
 .item .txt span { display: block; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.group-card > header { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
-.group-card > header h2 { flex: 1 1 auto; margin: 0; }
 
 dialog { border: 1px solid var(--line); border-radius: 18px; background: var(--dialog, var(--panel)); color: var(--text); padding: 18px; width: min(560px, calc(100vw - 24px)); max-height: calc(100 * var(--vh, 1vh) - 24px); overflow: auto; }
 dialog::backdrop { background: rgba(2, 5, 10, 0.7); }
@@ -142,7 +127,6 @@ dialog .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap
   header.top nav.tabs { flex: 1 1 100%; order: 3; }
   header.top .hactions { flex: 1 1 100%; order: 2; justify-content: flex-start; margin-left: 0; }
   .card { padding: 13px; }
-  .grp input.icon-in { width: 120px; }
 }
 @media (prefers-reduced-motion: reduce) { #toast { transition: none; } }
 
@@ -169,7 +153,6 @@ dialog.wide { width: min(720px, calc(100vw - 24px)); }
 .picker button { min-height: 84px; }
 .picker img { width: 34px; height: 34px; filter: none; object-fit: contain; }
 .picker img.mdi { filter: invert(1) opacity(0.9); }
-
 
 .usebar { height: 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.09); overflow: hidden; margin: 6px 0 2px; max-width: 420px; }
 .usebar i { display: block; height: 100%; border-radius: 6px; background: rgb(var(--accent)); }
@@ -357,21 +340,6 @@ button.link { background: none; border: 0; padding: 2px 4px; min-height: 0; colo
 .updlog { margin: 10px 0 0; padding: 10px 12px; max-height: 260px; overflow: auto; background: rgba(0, 0, 0, 0.3); border-radius: 10px; font-size: 12.5px; white-space: pre-wrap; word-break: break-word; }
 .upd .bkl { display: grid; gap: 10px; margin-top: 14px; }
 
-/* The Links screen: dragging a link, and the bar that keeps Save in view in the Edit Links box. */
-.item .handle, .tabcol header .handle { cursor: grab; color: var(--muted); padding: 0 4px; user-select: none; }
-.item .handle.off { visibility: hidden; cursor: default; }
-.handle:focus-visible { outline: 2px solid rgb(var(--accent)); outline-offset: 1px; border-radius: 4px; }
-.tabcol header[draggable="true"] { cursor: default; }
-.tabcol.drag { opacity: 0.5; }
-.tabcol.over { border-color: rgb(var(--accent)); }
-.item[draggable="true"] { cursor: default; }
-.item.drag { opacity: 0.4; }
-.item.over-t { box-shadow: 0 -2px 0 0 rgb(var(--accent)); }
-.item.over-b { box-shadow: 0 2px 0 0 rgb(var(--accent)); }
-.group-card.over { outline: 2px dashed rgba(var(--accent), 0.7); outline-offset: -2px; }
-.linkbar { display: block; padding-top: 6px; padding-bottom: 6px; border-bottom: 1px solid var(--line); margin-bottom: 12px; }
-.linkbar .hactions { display: flex; align-items: center; justify-content: flex-end; gap: 6px; flex-wrap: wrap; }
-
 /* Popups: one calm layout shared by every dialog. */
 dialog { padding: 22px 26px 0; border-radius: 16px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55); }
 dialog > h2:first-child { font-size: 18px; line-height: 1.3; margin: 0 0 18px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
@@ -418,7 +386,6 @@ dialog.fmove .fm-table input[type="checkbox"] { width: 18px; height: 18px; }
 [hidden] { display: none !important; }
 .stag { display: inline-block; margin-left: 10px; padding: 1px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; vertical-align: middle; border: 1px solid var(--line); white-space: nowrap; }
 .stag { color: inherit; }
-.stag.save { border-color: rgba(var(--accent), 0.85); background: rgba(var(--accent), 0.18); }
 .stag.now { border-color: rgba(70, 190, 120, 0.9); background: rgba(70, 190, 120, 0.2); }
 .stag.run { opacity: 0.8; }
 details.card > summary .stag { margin-left: 0; }

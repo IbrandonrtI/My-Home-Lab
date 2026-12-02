@@ -163,8 +163,8 @@
 
   function folded() { try { return JSON.parse(store("hl-folded") || "[]"); } catch (e) { return []; } }
   function opened() { try { return JSON.parse(store("hl-opened") || "[]"); } catch (e) { return []; } }
-  var PANEL_GROUPS = ["Customize", "Edit Links", "Terminal"];
-  var FOLDED_AT_FIRST = ["Edit Links", "Terminal"];
+  var PANEL_GROUPS = ["Customize", "Terminal"];
+  var FOLDED_AT_FIRST = ["Terminal"];
   function isFolded(name) { return folded().indexOf(name) >= 0 || (FOLDED_AT_FIRST.indexOf(name) >= 0 && opened().indexOf(name) < 0); }
   function slide(g, fold) {
     var panel = g.querySelector(":scope > div"), still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -247,7 +247,7 @@
     g.appendChild(pop);
   }
 
-  var LOCKED = "#hl-player-box, #hl-jf-frame iframe, #customize-card iframe, #linkedit-card iframe, #terminal-card iframe", held = null;
+  var LOCKED = "#hl-player-box, #hl-jf-frame iframe, #customize-card iframe, #terminal-card iframe", held = null;
   function scrolling(el) {
     for (var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
       if (e.hasAttribute("data-hl-locked")) return e;
@@ -884,7 +884,7 @@
 
   /* Quick launch: icons of favorite services in the bar under the header. By default it starts with the list below and moves the services opened most often to the front (counted in this browser). */
   var PREFER = ["jellyfin-card", "immich-card", "nextcloud-card", "filebrowser-card", "portainer-card", "adguard-card", "beszel-card", "tailscale-card"];
-  var DOCK_MAX = 5, SKIP = /^(customize|linkedit|terminal|navidrome|watching|downloaders)-card$/, VKEY = "hl-visits", CKEY = "hl-dock-cache", BKEY = "hl-link-cache", TKEY = "hl-tray", TRAY_MAX = 12;
+  var DOCK_MAX = 5, SKIP = /^(customize|terminal|navidrome|watching|downloaders)-card$/, VKEY = "hl-visits", CKEY = "hl-dock-cache", BKEY = "hl-link-cache", TKEY = "hl-tray", TRAY_MAX = 12;
   function lsGet(k) { try { return JSON.parse(window.localStorage.getItem(k) || "null"); } catch (e) { return null; } }
   function lsSet(k, v) { try { window.localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage may be blocked */ } }
   var VIS = lsGet(VKEY) || {}, CACHE = lsGet(CKEY) || {}, BM = lsGet(BKEY) || {};
@@ -1299,7 +1299,7 @@
   function palItems() {
     var out = [];
     all(".service").forEach(function (li) {
-      if (/^(stat|cal)-/.test(li.id) || /^(customize|linkedit|terminal|watching|downloaders)-card$/.test(li.id)) return;
+      if (/^(stat|cal)-/.test(li.id) || /^(customize|terminal|watching|downloaders)-card$/.test(li.id)) return;
       var c = cardInfo(li), g = li.closest(".services-group"), gn = g ? g.querySelector(".service-group-name") : null;
       if (c && c.name) out.push({ name: c.name, group: gn ? gn.textContent.trim() : "Services", icon: c.icon, go: function () { c.a.click(); } });
     });
@@ -1555,6 +1555,7 @@
   function dkSvg(tag, attrs) { var n = document.createElementNS(SVGNS, tag), k; for (k in attrs) n.setAttribute(k, attrs[k]); return n; }
   function dkCard(d, title, key, fmt, floor, cap, note) {
     var card = el("div", "hl-dk-card"), n = d.t.length, c = d.charts[key], names = c.names, i, k;
+    card.setAttribute("data-hl-graph", "docker-" + key);
     var totals = [];
     for (i = 0; i < n; i++) totals.push(names.reduce(function (a, nm) { return a + ((c.series[nm] || [])[i] || 0); }, 0));
     var top = Math.max(floor, Math.max.apply(null, totals) * 1.12), ymax = Math.min(cap || Infinity, dkNice(top));
@@ -1615,12 +1616,21 @@
     box.appendChild(dkCard(d, "Docker CPU", "cpu", dkPct, 5, 100, "of all " + cores + " cores" + (ageMin > 5 ? " · last sample " + ageMin + " min ago" : "")));
     box.appendChild(dkCard(d, "Docker memory", "mem", dkBytes, 268435456, 0, ""));
   }
+  /* The four charts sit in one box, so each can be moved and sized on its own (Edit mode). The two sections that draw them stay in it as they are, without a box of their own. */
+  function graphsBox(lg) {
+    var gw = document.getElementById("hl-graphs");
+    if (!gw) { gw = el("section"); gw.id = "hl-graphs"; gw.setAttribute("aria-label", "Charts"); }
+    if (gw.parentNode !== lg.parentNode || gw.nextSibling !== lg) lg.parentNode.insertBefore(gw, lg);
+    return gw;
+  }
   function dockerCharts() {
     var lg = document.getElementById("layout-groups"), box = document.getElementById("hl-docker");
     var on = lg && lg.parentNode && lg.querySelector("li[id^='stat-']");
-    if (!on) { if (box && !box.hidden) box.hidden = true; return; }
+    if (!on) { if (box && !box.hidden) box.hidden = true; var off = document.getElementById("hl-graphs"); if (off && !off.hidden) off.hidden = true; return; }
     if (!box) { box = el("section"); box.id = "hl-docker"; box.setAttribute("aria-label", "Docker usage"); }
-    if (box.parentNode !== lg.parentNode || box.nextSibling !== lg) lg.parentNode.insertBefore(box, lg);
+    var gw = graphsBox(lg);
+    if (gw.hidden) gw.hidden = false;
+    if (box.parentNode !== gw) gw.appendChild(box);
     if (box.hidden) box.hidden = false;
     if (!DK.busy && Date.now() - DK.at > 60000) dockerLoad();
     var key = DK.data ? DK.data.updated + ":" + DK.data.t.length : DK.at ? "none" : "wait";
@@ -1644,6 +1654,7 @@
   /* One chart card. o.kind is "line", "area" (smooth lines with the area under them) or "bars"; o.series is [{name, color, vals}]; o.title2(j) heads the hover box. */
   function hxCard(o) {
     var card = el("div", "hl-dk-card"), n = o.n, i, span = o.ymax - o.ymin;
+    card.setAttribute("data-hl-graph", o.id);
     var head = el("div", "hl-dk-head");
     head.appendChild(el("b", "", o.title)); head.appendChild(el("span", "hl-dk-now", o.now));
     if (o.note) head.appendChild(el("small", "", o.note));
@@ -1713,8 +1724,9 @@
     card.appendChild(ax);
     return card;
   }
-  function hxWait(title, text) {
+  function hxWait(id, title, text) {
     var card = el("div", "hl-dk-card"), head = el("div", "hl-dk-head");
+    card.setAttribute("data-hl-graph", id);
     head.appendChild(el("b", "", title));
     card.appendChild(head); card.appendChild(el("p", "hl-hx-wait", text));
     return card;
@@ -1727,24 +1739,24 @@
     var temps = [], hot = 0;
     if (hxCount(d.cpu) > 1) temps.push({ name: "CPU", color: HX_TEMP[0], vals: d.cpu });
     Object.keys(d.drives || {}).sort().forEach(function (nm) { if (hxCount(d.drives[nm]) > 1) temps.push({ name: nm, color: HX_TEMP[1 + hot++ % (HX_TEMP.length - 1)], vals: d.drives[nm] }); });
-    if (n < 2 || !temps.length) box.appendChild(hxWait("Temperature", "Collecting data. A reading is taken every 15 minutes."));
+    if (n < 2 || !temps.length) box.appendChild(hxWait("temp", "Temperature", "Collecting data. A reading is taken every 15 minutes."));
     else {
       var all = [];
       temps.forEach(function (s) { s.vals.forEach(function (v) { if (hxReal(v)) all.push(v); }); });
       var lo = Math.floor((Math.min.apply(null, all) - 2) / 5) * 5, hi = Math.ceil((Math.max.apply(null, all) + 2) / 5) * 5;
       hi = lo + Math.max(20, Math.ceil((hi - lo) / 10) * 10);
       var cpuNow = d.cpu.filter(hxReal).pop();
-      box.appendChild(hxCard({ title: "Temperature", now: hxReal(cpuNow) ? "CPU " + hxDeg(cpuNow) : "Drives", note: "", kind: "line", n: n, series: temps, ymin: lo, ymax: hi, fmt: hxDeg,
+      box.appendChild(hxCard({ id: "temp", title: "Temperature", now: hxReal(cpuNow) ? "CPU " + hxDeg(cpuNow) : "Drives", note: "", kind: "line", n: n, series: temps, ymin: lo, ymax: hi, fmt: hxDeg,
         title2: function (j) { return new Date(d.t[j] * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); }, x0: hxAgo(d.t[n - 1] - d.t[0]), x1: "now" }));
     }
     /* Jellyfin plays per day, from Jellyfin's activity log. */
     var plays = Array.isArray(d.plays) ? d.plays : [], title = "Jellyfin plays per day";
     var keys = [["movies", "Movies", "#f2b84b"], ["shows", "Shows", "#4fd1b0"]];
-    if (plays.length < 2) { box.appendChild(hxWait(title, "No Jellyfin data yet. It arrives with the next stats run (sudo homelab-stats shows why if it does not).")); return; }
+    if (plays.length < 2) { box.appendChild(hxWait("plays", title, "No Jellyfin data yet. It arrives with the next stats run (sudo homelab-stats shows why if it does not).")); return; }
     var m = plays.length, series = keys.map(function (k) { return { name: k[1], color: k[2], vals: plays.map(function (a) { return a[k[0]]; }) }; });
     var most = Math.max.apply(null, [0].concat.apply([], series.map(function (sr) { return sr.vals.filter(hxReal); })));
     var week = plays.slice(-7).reduce(function (t, a) { return t + keys.reduce(function (u, k) { return u + (hxReal(a[k[0]]) ? a[k[0]] : 0); }, 0); }, 0);
-    box.appendChild(hxCard({ title: title, now: week + " this week", note: "last " + m + " days", kind: "area", n: m, series: series, ymin: 0, ymax: Math.max(4, Math.ceil(most / 4) * 4), fmt: hxInt,
+    box.appendChild(hxCard({ id: "plays", title: title, now: week + " this week", note: "last " + m + " days", kind: "area", n: m, series: series, ymin: 0, ymax: Math.max(4, Math.ceil(most / 4) * 4), fmt: hxInt,
       title2: function (j) { return hxDay(plays[j].day, true); }, x0: hxDay(plays[0].day), x1: "today" }));
   }
   function historyCharts() {
@@ -1752,8 +1764,8 @@
     var on = lg && lg.parentNode && lg.querySelector("li[id^='stat-']");
     if (!on) { if (box && !box.hidden) box.hidden = true; return; }
     if (!box) { box = el("section"); box.id = "hl-history"; box.setAttribute("aria-label", "Temperature and library activity"); }
-    var dk = document.getElementById("hl-docker"), after = dk && dk.parentNode === lg.parentNode ? dk : lg;
-    if (box.parentNode !== lg.parentNode || box.nextSibling !== after) lg.parentNode.insertBefore(box, after);
+    var gw = graphsBox(lg), dk = document.getElementById("hl-docker");
+    if (box.parentNode !== gw || (dk && dk.parentNode === gw && box.nextSibling !== dk)) gw.insertBefore(box, dk && dk.parentNode === gw ? dk : null);
     if (box.hidden) box.hidden = false;
     if (!HX.busy && Date.now() - HX.at > 60000) hxLoad();
     var key = HX.data ? HX.data.updated + ":" + HX.data.t.length : HX.at ? "none" : "wait";
@@ -1913,7 +1925,7 @@
     });
     box.appendChild(row);
   }
-  /* The row lives inside the Continue Watching card (id watching-card), so it sits wherever that card was placed on the Cards screen. With nothing to show the card is hidden. */
+  /* The row lives inside the Continue Watching card (id watching-card), so it sits wherever that card was placed in Edit mode. With nothing to show the card is hidden. */
   function watching() {
     var li = document.getElementById("watching-card"), box = document.getElementById("hl-watching");
     if (!li) return;
@@ -1987,7 +1999,7 @@
   function fromPanel(e) {
     var frames = document.querySelectorAll("iframe");
     for (var i = 0; i < frames.length; i++) {
-      if (frames[i].contentWindow === e.source) return frames[i].id === "hl-edit-bridge" || !!frames[i].closest("#customize-card, #linkedit-card");
+      if (frames[i].contentWindow === e.source) return frames[i].id === "hl-edit-bridge" || !!frames[i].closest("#customize-card");
     }
     return false;
   }
@@ -2145,9 +2157,11 @@
   if (window.parent !== window) return;
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
   var HINT = "Drag to move or resize. Moves and sizes are kept with Save.";
-  var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0] };
+  var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0], link: [80, 32], bgroup: [240, 80], graph: [240, 120] };
   // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
   var NOSIZE = { "downloaders-card": 1 };
+  // The tabs that only hold links: their groups sit in a grid of columns (see custom.css), and become a row that wraps once one of them has a width of its own.
+  var LINK_TAB = '#layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))';
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
   var mode = false, busy = false, leaving = false, info = null, locked = {}, start = "", dirty = false;
   var sayTimer = 0, bar = null, wrap = null, parts = {}, back = null, watch = null, queued = false, drag = null, discard = 0, sized = {}, rz = null, gbase = {}, gneed = {}, settling = 0;
@@ -2186,6 +2200,8 @@
     });
     return out;
   }
+  // A tab has something to edit when it shows a group of cards or a group of links.
+  function hasGroups() { return groups().some(function (g) { return !!gname(g); }) || bgroups().length > 0; }
   function groupInfo(n) {
     if (!info) return null;
     for (var i = 0; i < info.services.length; i++) if (info.services[i].group === n) return info.services[i];
@@ -2309,7 +2325,7 @@
     if (!mode && text) sayTimer = window.setTimeout(function () { if (!mode && !busy) { parts.msg.textContent = ""; draw(); } }, 8000);
   }
   function visible() {
-    return mode || (!window.matchMedia(NARROW).matches && groups().some(function (g) { return !!gname(g); }));
+    return mode || (!window.matchMedia(NARROW).matches && hasGroups());
   }
   function draw() {
     if (!bar) return;
@@ -2330,6 +2346,7 @@
     if (parts.cancel.textContent !== cancelText) parts.cancel.textContent = cancelText;
     linkDraw();
     lkDrawBar();
+    layDraw();
   }
   function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0; }
   function refresh() {
@@ -2363,6 +2380,7 @@
     [parts.msg, parts.save, parts.cancel].forEach(function (n) { bar.appendChild(n); });
     linkBar();
     lkBar();
+    layBar();
     place();
     copyVars(bar);
   }
@@ -2381,6 +2399,7 @@
       document.documentElement.classList.add("hl-editing");
       start = JSON.stringify(read());
       linkStart();
+      graphStart();
       dirty = false;
       decorate();
       say(typeof note === "string" && note ? note : hintNow());
@@ -2439,6 +2458,7 @@
       if (cur && cur.w && !t.el.style.getPropertyValue("width")) showSize(t.el, cur.w, 0);
     });
     linkDecorate();
+    graphDecorate();
   }
   // The clock and the weather of the top bar, in a window from 1181 to 1479 px wide, where they sit in their own row. From 1480 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
   function topCells() {
@@ -2451,7 +2471,8 @@
     return out;
   }
   // The places to take hold of an element for resizing. A card has all four edges and all four corners, a group its right edge, bottom edge and corner, and the top bar its right edge only.
-  var SIDES = { card: ["n", "e", "s", "w", "ne", "nw", "se", "sw"], group: ["e", "s", "se"], top: ["e"] };
+  var ALL8 = ["n", "e", "s", "w", "ne", "nw", "se", "sw"];
+  var SIDES = { card: ALL8, link: ALL8, bgroup: ALL8, graph: ALL8, group: ["e", "s", "se"], top: ["e"] };
   var SIDE_HELP = { e: "Press the left or right arrow key to change the width.", w: "Press the left or right arrow key to change the width.", s: "Press the up or down arrow key to change the height.", n: "Press the up or down arrow key to change the height." };
   function sizable(n, key, label, both) {
     var have = n.getAttribute("data-hl-size") || "";
@@ -2497,10 +2518,11 @@
     function look() {
       if (!mode) { settling = 0; return; }
       var now = JSON.stringify(read());
-      if ((now === last && groups().length) || Date.now() - t0 > 4000) {
+      if ((now === last && (groups().length || bgroups().length)) || Date.now() - t0 > 4000) {
         settling = 0;
         start = now;
         linkStart();
+        graphStart();
         sized = {};
         gbase = {};
         gneed = {};
@@ -2518,7 +2540,7 @@
   function tabClick(e) {
     var b = mode && e.target.closest && e.target.closest("#myTab button");
     if (!b || b.getAttribute("aria-selected") === "true") return;
-    if (busy || dirty || drag || rz) {
+    if (busy || dirty || drag || rz || gdrag) {
       e.preventDefault();
       e.stopPropagation();
       say("There are changes that are not saved yet. Press Save or Cancel first.", true);
@@ -2597,7 +2619,7 @@
   }
   function snap(v) { return Math.round(v / STEP) * STEP; }
   function kindOf(n) { return (n.getAttribute("data-hl-size") || "").split(":")[0]; }
-  function firstBox(n) { return kindOf(n) === "card" ? n.firstElementChild : null; }
+  function firstBox(n) { var k = kindOf(n); return k === "card" || k === "link" ? n.firstElementChild : null; }
   // Sets a size on the page the same way the saved rules do (see the sizes block the control panel writes into custom.css).
   function showSize(n, w, h) {
     var s = n.style, k = kindOf(n), f = firstBox(n);
@@ -2605,7 +2627,7 @@
     if (w) {
       s.setProperty("width", w + "px", "important");
       s.setProperty("max-width", "100%", "important");
-      if (k !== "card" || isFlow(n.parentNode)) s.setProperty("flex", "0 0 auto", "important");
+      if ((k !== "card" && k !== "link") || isFlow(n.parentNode)) s.setProperty("flex", "0 0 auto", "important");
     }
     if (h) {
       s.setProperty("min-height", h + "px", "important");
@@ -2639,11 +2661,20 @@
     return !!ul && ul.nodeType === 1 && (ul.hasAttribute("data-hl-flow") || window.getComputedStyle(ul).getPropertyValue("--hl-flow").trim() === "1");
   }
   function flowOn(n) {
-    var ul = n.parentNode;
-    if (kindOf(n) !== "card" || !ul || ul.nodeType !== 1 || !n.closest(".services-group")) return false;
+    var k = kindOf(n), ul = n.parentNode;
+    if (!ul || ul.nodeType !== 1) return false;
+    if (k === "graph") return false;
+    if (k === "bgroup") {
+      if (isFlow(ul)) return true;
+      if (!ul.matches(LINK_TAB)) return false;
+      ul.setAttribute("data-hl-flow", "1");
+      return true;
+    }
+    if (k !== "card" && k !== "link") return false;
+    if (!n.closest(k === "card" ? ".services-group" : ".bookmark-group")) return false;
     if (isFlow(ul)) return true;
     var cs = window.getComputedStyle(ul), cols = cs.display === "grid" ? Math.max(1, cs.gridTemplateColumns.split(" ").length) : 1;
-    if (cols < 2) return false;
+    if (cols < 2 && k === "card") return false;
     cols = Math.min(8, cols);
     ul.setAttribute("data-hl-flow", "1");
     ul.style.setProperty("--hl-n", String(cols));
@@ -2652,13 +2683,13 @@
   }
   // What the control panel needs to write the same row that wraps: the group name and the number of columns.
   function flowKey(n) {
-    var ul = n.parentNode, g = n.closest(".services-group"), cols = ul && ul.style.getPropertyValue("--hl-n");
-    if (!ul || !g || !ul.hasAttribute("data-hl-flow") || !cols) return null;
-    return { key: "flow:" + gname(g), cols: parseInt(cols, 10) };
+    var ul = n.parentNode, k = kindOf(n), g = n.closest(k === "link" ? ".bookmark-group" : ".services-group"), cols = ul && ul.style.getPropertyValue("--hl-n");
+    if ((k !== "card" && k !== "link") || !ul || !g || !ul.hasAttribute("data-hl-flow") || !cols) return null;
+    return { key: k === "link" ? "lflow:" + slug(bname(g)) : "flow:" + gname(g), cols: parseInt(cols, 10) };
   }
   // The first card in the visual row of a card, in the order of the list.
   function rowFirst(n) {
-    var top = n.getBoundingClientRect().top, all = cardsOf(n.closest(".services-group"));
+    var top = n.getBoundingClientRect().top, k = kindOf(n), all = k === "link" ? bmarks(n.closest(".bookmark-group")) : k === "bgroup" ? bgroups().filter(function (g) { return g.parentNode === n.parentNode; }) : cardsOf(n.closest(".services-group"));
     for (var i = 0; i < all.length; i++) if (Math.abs(all[i].getBoundingClientRect().top - top) < 4) return all[i];
     return n;
   }
@@ -2726,7 +2757,7 @@
       delete needs[ckey];
     }
     var s = settleWidth(n, want);
-    out.w = s.full ? (kindOf(n) === "card" ? null : Math.floor(s.shown / STEP) * STEP) : s.w;
+    out.w = s.full ? (kindOf(n) === "card" || kindOf(n) === "link" ? null : Math.floor(s.shown / STEP) * STEP) : s.w;
     out.shown = s.shown;
     return out;
   }
@@ -2833,9 +2864,11 @@
     return true;
   }
   function onDown(e) {
-    if (!mode || busy || drag || rz || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
+    if (!mode || busy || drag || rz || gdrag || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
     if (e.target.closest(".hl-cedit, .hl-gadd")) return;
     if (e.target.closest(".hl-rz, .hl-ggrip, li.service, li.bookmark") && waiting()) return;
+    var xgrip = e.target.closest(".hl-xgrip");
+    if (xgrip) { graphDown(e, xgrip); return; }
     var rzone = e.target.closest(".hl-rz");
     if (rzone) { startResize(e, rzone); return; }
     var item = null, kind = "", gg = e.target.closest(".hl-ggrip");
@@ -2851,6 +2884,7 @@
   }
   function onMove(e) {
     if (rz && e.pointerId === rz.id) { moveResize(e); return; }
+    if (gdrag && e.pointerId === gdrag.pid) { graphMove(e); return; }
     if (!drag || e.pointerId !== drag.id) return;
     if (!drag.on) {
       if (Math.abs(e.clientX - drag.x) + Math.abs(e.clientY - drag.y) < 6) return;
@@ -2885,6 +2919,7 @@
   }
   function onUp(e) {
     if (rz && e.pointerId === rz.id) { endResize(); return; }
+    if (gdrag && e.pointerId === gdrag.pid) { graphUp(); return; }
     if (!drag || e.pointerId !== drag.id) return;
     var d = drag;
     drag = null;
@@ -2931,6 +2966,7 @@
     var zone = e.target.closest(".hl-rz");
     if (zone) { keySize(e, zone); return; }
     if (linkKey(e)) return;
+    if (styleKey(e)) return;
     var gp = e.target.closest(".hl-grip");
     if (!gp) return;
     var up = e.key === "ArrowUp" || e.key === "ArrowLeft", down = e.key === "ArrowDown" || e.key === "ArrowRight";
@@ -2974,8 +3010,9 @@
     var sent = read(), data = { tab: activeTab(), groups: sent };
     if (Object.keys(sized).length) data.sizes = sized;
     // Cards and links are separate files with their own panel changes. Only one of them can change on one tab, because the Links tab has no cards that move.
-    (cardsChanged() ? call("arrange", data) : Promise.resolve()).then(function () {
-      return linksChanged() ? saveLinks() : null;
+    // A link that was moved and resized is looked up by its new group, so the links go first.
+    (linksChanged() ? saveLinks() : Promise.resolve()).then(function () {
+      return cardsChanged() ? call("arrange", data) : null;
     }).then(function () {
       return lkSave();
     }).then(function () {
@@ -3151,7 +3188,20 @@
     buttons.forEach(function (b) { if (b) b.disabled = true; });
     say("Saving...");
     draw();
-    return call(op, data).then(function () {
+    // `colors` and `same` are not for the panel's card or link action: the colors go to their own request after it, and `same` says the window changed nothing but the color, so the first request is left out.
+    // `more` is a list of further requests of the same window, in order ({op, data}: a card moved to another group, a layout, a group renamed).
+    var colors = data.colors, more = data.more || [], main = Object.assign({}, data), miss = "";
+    delete main.colors;
+    delete main.same;
+    delete main.more;
+    var first = data.same ? Promise.resolve() : call(op, main);
+    return first.then(function () {
+      return more.reduce(function (p, m) { return p.then(function () { return call(m.op, m.data); }); }, Promise.resolve());
+    }).then(function () {
+      if (!colors || !Object.keys(colors).length) return null;
+      return call("colors", { colors: colors }).catch(function (e) { miss = " The color was not saved: " + e.message; });
+    }).then(function () {
+      done += miss;
       try { window.sessionStorage.setItem(AGAIN, done); } catch (e) {  }
       leaving = true;
       if (dlg) dlg.close();
@@ -3231,7 +3281,7 @@
     if (!c || !editable(group, name)) return;
     var d = dialog("Edit " + name);
     var nm = textInput("text", c.name, 60, "Name"), ds = textInput("text", c.description, 160, "Short text");
-    var ad = textInput("url", c.href, 0, "Address"), ic = iconField(c.icon), err = el("div", "hl-err");
+    var ad = textInput("url", c.href, 0, "Address"), ic = iconField(c.icon), err = el("div", "hl-err"), cl = c.id ? colorField("card:" + c.id) : null;
     err.setAttribute("role", "alert");
     ad.placeholder = "https://...";
     if (c.managed) ad.disabled = true;
@@ -3239,10 +3289,36 @@
     var ctl = [save, cancel, rm];
     var actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
     ask.hidden = true;
-    kids(d.box, [field("Name", nm), field("Address", ad, c.managed ? "HomeLab fills in the address of this card, so it cannot be changed here." : "Optional."), ic.el, field("Short text", ds, "Optional. Shown under the name."), err]);
+    // The green or red dot, the key or password the card uses for its numbers, and the group it is in. The panel only says whether a key is saved, never what it is, so the box starts empty and an empty box keeps the saved one.
+    var dot = el("input"), dotRow = el("label", "hl-chk"), boxes = {}, keyEls = [], gp = c.fixed ? null : groupPicker(group);
+    dot.type = "checkbox";
+    dot.checked = !!c.dot;
+    kids(dotRow, [dot, el("span", "", "Show a green or red dot to indicate whether it is running")]);
+    (c.hl ? [] : (c.keys || [])).forEach(function (k) {
+      var box = textInput("password", "", 400, k.label), show = el("input"), sw = el("label", "hl-chk");
+      box.autocomplete = "new-password";
+      box.placeholder = k.set ? "Saved. Type a new one to replace it." : "Not set yet. Paste it here.";
+      show.type = "checkbox";
+      show.addEventListener("change", function () { box.type = show.checked ? "text" : "password"; });
+      kids(sw, [show, el("span", "", "Show what I type")]);
+      boxes[k.field] = box;
+      keyEls.push(kids(el("div", "hl-fld"), [el("span", "hl-fld-l", k.label), box, sw, el("span", "hl-fld-h", (k.set ? "Saved. " : "Not saved yet. ") + "The card uses it to read its live numbers and never shows it again. Leave the box empty to keep the one that is saved.")]));
+    });
+    kids(d.box, [field("Name", nm), field("Address", ad, c.managed ? "HomeLab fills in the address of this card, so it cannot be changed here." : "Optional."), ic.el, field("Short text", ds, "Optional. Shown under the name."), c.managed ? null : dotRow]
+      .concat(keyEls, [gp && gp.el, cl && cl.el, err]));
     save.addEventListener("click", function () {
       if (!nm.value.trim()) { err.textContent = "Type a name for the card."; nm.focus(); return; }
-      applyCard({ op: "edit", group: group, old: c.name, name: nm.value.trim(), href: ad.value.trim(), icon: ic.input.value.trim(), description: ds.value.trim(), dot: !!c.dot }, "Card saved. Undo is in the control panel.", err, ctl);
+      if (gp && gp.problem()) { err.textContent = gp.problem(); return; }
+      var card = { op: "edit", group: group, old: c.name, name: nm.value.trim(), href: ad.value.trim(), icon: ic.input.value.trim(), description: ds.value.trim(), dot: c.managed ? !!c.dot : dot.checked };
+      var secrets = {};
+      Object.keys(boxes).forEach(function (f) { if (boxes[f].value.trim()) secrets[f] = boxes[f].value.trim(); });
+      if (Object.keys(secrets).length) card.secrets = secrets;
+      var to = gp ? gp.value() : group, more = [];
+      if (to !== group) more.push({ op: "card", data: { card: { op: "move", group: group, name: card.name, to: to, tab: gp.tab() } } });
+      var same = card.name === c.name && card.href === (c.href || "") && card.icon === (c.icon || "") && card.description === (c.description || "") && card.dot === !!c.dot && !card.secrets;
+      var colors = cl && cl.changes();
+      if (same && !colors && !more.length) { d.close(); return; }
+      applyChange({ card: card, more: more, colors: colors, same: same }, "card", "Card saved. Undo is in the control panel.", err, ctl);
     });
     // Removing asks once more. Cards that HomeLab fills in can be brought back from its list. The Navidrome card has no Remove.
     if (rm) {
@@ -3275,10 +3351,14 @@
     ad.placeholder = "https://...";
     var add1 = button("Add the card", "hl-main"), add2 = button("Add the ticked cards", "hl-main"), cancel = button("Cancel", "", function () { d.close(); });
     var ctl = [add1, add2, cancel];
-    kids(mine, [field("Name", nm), field("Address", ad, "Optional."), ic.el, field("Short text", ds, "Optional. Shown under the name.")]);
+    var gp = groupPicker(group), dot = el("input"), dotRow = el("label", "hl-chk");
+    dot.type = "checkbox";
+    kids(dotRow, [dot, el("span", "", "Show a green or red dot to indicate whether it is running")]);
+    kids(mine, [field("Name", nm), field("Address", ad, "Optional."), ic.el, field("Short text", ds, "Optional. Shown under the name."), dotRow, gp.el]);
     add1.addEventListener("click", function () {
       if (!nm.value.trim()) { err.textContent = "Type a name for the card."; nm.focus(); return; }
-      applyCard({ op: "add", group: group, name: nm.value.trim(), href: ad.value.trim(), icon: ic.input.value.trim(), description: ds.value.trim(), dot: false, tab: activeTab() }, "Card added. Undo is in the control panel.", err, ctl);
+      if (gp.problem()) { err.textContent = gp.problem(); return; }
+      applyCard({ op: "add", group: gp.value(), name: nm.value.trim(), href: ad.value.trim(), icon: ic.input.value.trim(), description: ds.value.trim(), dot: dot.checked, tab: gp.isNew() ? gp.tab() : activeTab() }, "Card added. Undo is in the control panel.", err, ctl);
     });
     var cat = info.hlcards || [], gsel = el("select");
     gsel.setAttribute("aria-label", "Put them in");
@@ -3303,7 +3383,7 @@
       });
       list.appendChild(box);
     });
-    if (cat.length) kids(list, [field("Put them in", gsel)]);
+    if (cat.length) kids(list, [field("Put them in", gsel), kids(el("div", "hl-actions"), [button("Put HomeLab's Cards Back", "", function () { d.close(); restoreHl(); })])]);
     add2.addEventListener("click", function () {
       var ids = Object.keys(picks);
       if (!ids.length) { err.textContent = "Tick at least one card."; return; }
@@ -3361,6 +3441,7 @@
       b.classList.toggle("hl-gadd-solo", !grip);
       b.setAttribute("aria-label", "Add a card to " + group);
     }
+    groupEditButton(g, group, can);
   }
   // Edit mode opens again by itself after a card change.
   function again() {
@@ -3369,12 +3450,12 @@
     if (!note) return;
     var tries = 0, t = window.setInterval(function () {
       tries++;
-      if (groups().some(function (g) { return !!gname(g); })) { window.clearInterval(t); begin(note); }
+      if (hasGroups()) { window.clearInterval(t); begin(note); }
       else if (tries > 60) window.clearInterval(t);
     }, 250);
   }
   // Links in Edit mode (the bookmarks of the Links tab). A pencil on every link changes or removes it, every group has Add link and Edit group, and the bar has Add group. Like card changes, each one is written to the control panel at once as a step of its own, and the page reloads and opens Edit mode again.
-  var HINT_LINKS = "Drag to move. Moves are kept with Save.", addGroupBtn = null, startLinks = "";
+  var HINT_LINKS = "Drag to move or resize. Moves and sizes are kept with Save.", addGroupBtn = null, startLinks = "";
 
   function bgroups() { return Array.prototype.slice.call(document.querySelectorAll(".bookmark-group")).filter(function (g) { return g.getClientRects().length > 0; }); }
   function bname(g) {
@@ -3409,7 +3490,7 @@
   }
   function linkStart() { startLinks = JSON.stringify(linkState()); }
   function linksChanged() { return !!info && !!info.links && JSON.stringify(linkState()) !== startLinks; }
-  // The whole list in order, as the panel's Links screen sends it. A group that has no links left is not sent, and the panel does not keep it.
+  // The whole list in order, as the panel's links save takes it. A group that has no links left is not sent, and the panel does not keep it.
   function saveLinks() {
     var groups = linkState().filter(function (g) { return g.links.length; }).map(function (g) {
       return { name: g.name, was: g.name, links: g.links.map(function (n) {
@@ -3487,15 +3568,15 @@
   }
 
   // The fields of a link. Used by the windows that change a link, add a link and add a group.
-  function linkForm(box, c) {
+  function linkForm(box, c, colorKey) {
     var f = {
       nm: textInput("text", c.name, 60, "Name"), ad: textInput("url", c.href, 0, "Address"), ic: iconField(c.icon),
-      ab: textInput("text", c.abbr, 0, "Short label"), ds: textInput("text", c.description, 120, "Description")
+      ab: textInput("text", c.abbr, 0, "Short label"), ds: textInput("text", c.description, 120, "Description"), cl: colorKey ? colorField(colorKey) : null
     };
     f.ad.placeholder = "https://...";
     kids(box, [field("Name", f.nm), field("Address", f.ad), f.ic.el,
       field("Short label", f.ab, "Up to 6 letters or digits. Shown when the link has no icon. Leave it empty to use the first letters of the name."),
-      field("Description", f.ds, "Optional.")]);
+      field("Description", f.ds, "Optional."), f.cl && f.cl.el]);
     f.values = function () {
       return { name: f.nm.value.trim(), href: f.ad.value.trim(), icon: f.ic.input.value.trim(), abbr: f.ab.value.trim(), description: f.ds.value.trim() };
     };
@@ -3512,7 +3593,7 @@
     if (!mode || busy || unsaved()) return;
     var c = linkInfo(group, name);
     if (!c) return;
-    var d = dialog("Edit " + name), f = linkForm(d.box, c), err = el("div", "hl-err");
+    var d = dialog("Edit " + name), f = linkForm(d.box, c, "link:" + slug(group) + "/" + slug(name)), err = el("div", "hl-err");
     err.setAttribute("role", "alert");
     var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = button("Remove", "hl-bad");
     var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
@@ -3520,7 +3601,10 @@
     save.addEventListener("click", function () {
       var v = f.values(), bad = linkProblem(v);
       if (bad) { err.textContent = bad; return; }
-      applyLink({ op: "edit", group: group, old: c.name, name: v.name, href: v.href, icon: v.icon, abbr: v.abbr, description: v.description }, "Link saved. Undo is in the control panel.", err, ctl);
+      var same = v.name === c.name && v.href === (c.href || "") && v.icon === (c.icon || "") && v.abbr === (c.abbr || "") && v.description === (c.description || "");
+      var colors = f.cl.changes("link:" + slug(group) + "/" + slug(v.name));
+      if (same && !colors) { d.close(); return; }
+      applyChange({ link: { op: "edit", group: group, old: c.name, name: v.name, href: v.href, icon: v.icon, abbr: v.abbr, description: v.description }, colors: colors, same: same }, "link", "Link saved. Undo is in the control panel.", err, ctl);
     });
     var last = (linkGroup(group) || { links: [] }).links.length === 1;
     var yes = button("Remove it", "hl-bad", function () {
@@ -3574,17 +3658,18 @@
     if (!mode || busy || unsaved()) return;
     var g = linkGroup(group);
     if (!g) return;
-    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err");
+    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err"), cl = colorField("bgroup:" + slug(group));
     err.setAttribute("role", "alert");
-    kids(d.box, [field("Group name", gn), err]);
+    kids(d.box, [field("Group name", gn), cl.el, err]);
     var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = button("Remove the group", "hl-bad");
     var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
     ask.hidden = true;
     save.addEventListener("click", function () {
       var n = gn.value.trim();
       if (!n) { err.textContent = "Type a name for the group."; return; }
-      if (n === group) { d.close(); return; }
-      applyLink({ op: "group-rename", group: group, to: n }, "Group renamed. Undo is in the control panel.", err, ctl);
+      var colors = cl.changes("bgroup:" + slug(n));
+      if (n === group && !colors) { d.close(); return; }
+      applyChange({ link: { op: "group-rename", group: group, to: n }, colors: colors, same: n === group }, "link", n === group ? "Color saved. Undo is in the control panel." : "Group renamed. Undo is in the control panel.", err, ctl);
     });
     var count = g.links.length;
     var yes = button("Remove the group", "hl-bad", function () {
@@ -3658,10 +3743,16 @@
       gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
       g.setAttribute("data-hl-drop", "1");
       g.setAttribute("data-hl-move", "1");
+      // A group of links only has a size of its own on a tab that holds nothing but links (see LINK_TAB); its links have one anywhere.
+      sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
       fit(g, a, e, gg);
       bmarks(g).forEach(function (li) {
         var name = bmName(li), can = !!linkByName(name), pen = li.querySelector(":scope > .hl-bedit");
         li.setAttribute("data-hl-move", can ? "1" : "0");
+        var lkey = "link:" + slug(n) + "/" + slug(name), was = li.getAttribute("data-hl-size");
+        // A link that was dragged into another group, after it was given a size, is known by its new group from then on.
+        if (can && was && was !== lkey && sized[was] !== undefined && sized[lkey] === undefined) { sized[lkey] = sized[was]; delete sized[was]; }
+        sizable(li, can ? lkey : "", "Resize " + name, true);
         if (can && !pen) {
           pen = el("button", "hl-cedit hl-bedit");
           pen.type = "button";
@@ -4443,6 +4534,421 @@
   }
   function lkDrawBar() { if (lkBtn) { lkBtn.hidden = !mode; lkBtn.disabled = busy; } lkPlace(); }
   function lkSave() { return lkIdle().then(function () { return lkChanged() ? call("look-save") : null; }); }
+  // Colors and charts in Edit mode. Every pencil window has a Color field (background and accent), and the four charts of the Stats tab can be moved and resized like cards. The colors are written to the control panel at once with the rest of the window; the order and the sizes of the charts are kept with Save.
+  var COLORS = ["#e5484d", "#f76b15", "#f5d90a", "#30a46c", "#12a594", "#3e63dd", "#8e4ec6", "#d6409f"];
+  var gseq = [], gseq0 = [], gmoved = false, gdrag = null;
+
+  // Same rule as the control panel and as 01_groups.js: lower case, every run of other characters becomes one dash.
+  function slug(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
+  function colorOf(key) { return (info && info.colors && info.colors[key]) || ""; }
+
+  // The Color field of a window. `value()` is "" for the theme's own look. `changes(key)` is what to send to the panel, or null when nothing changed: the key is the one the item has after the window's other changes (a renamed link has a new key; the panel carries the old color over by itself).
+  function colorField(key) {
+    var now = colorOf(key), val = now, w = el("div", "hl-fld hl-color"), row = el("div", "hl-clr-row"), chips = [];
+    var pick = textInput("color", now || "#3e63dd", 0, "Pick a color"), none = button("Default", "hl-chip"), prev = el("span", "hl-clr-prev");
+    pick.className = "hl-clr-pick";
+    function paint() {
+      none.setAttribute("aria-pressed", String(!val));
+      chips.forEach(function (c) { c.b.setAttribute("aria-pressed", String(c.hex === val)); });
+      prev.style.setProperty("--c", val || "transparent");
+      prev.classList.toggle("hl-none", !val);
+    }
+    function set(v) { val = v; if (v) pick.value = v; paint(); }
+    none.addEventListener("click", function () { set(""); });
+    pick.addEventListener("input", function () { set(pick.value.toLowerCase()); });
+    kids(row, [prev, none]);
+    COLORS.forEach(function (hex) {
+      var b = el("button", "hl-clr-sw");
+      b.type = "button";
+      b.title = hex;
+      b.setAttribute("aria-label", "Color " + hex);
+      b.style.setProperty("--c", hex);
+      b.addEventListener("click", function () { set(hex); });
+      chips.push({ b: b, hex: hex });
+      row.appendChild(b);
+    });
+    row.appendChild(pick);
+    kids(w, [el("span", "hl-fld-l", "Color"), row, el("span", "hl-fld-h", "Tints the background and sets the accent. Default keeps the look of the theme.")]);
+    paint();
+    return {
+      el: w, key: key, value: function () { return val; }, now: now,
+      changes: function (newKey) { return val === now ? null : (function (o) { o[newKey || key] = val || null; return o; })({}); }
+    };
+  }
+
+  // ---- Charts ----
+  function gcards() { return Array.prototype.slice.call(document.querySelectorAll("#hl-graphs [data-hl-graph]")); }
+  function gid(c) { return c.getAttribute("data-hl-graph"); }
+  function gcard(id) { return document.querySelector('#hl-graphs [data-hl-graph="' + id + '"]'); }
+  function gtitle(c) { var b = c.querySelector(".hl-dk-head b"); return b ? b.textContent.trim() : "chart"; }
+  // The order the charts have on the page now: the saved places (CSS order) first, then the order they are drawn in.
+  function graphStart() {
+    var list = gcards().map(function (c, i) { return { id: gid(c), o: parseInt(window.getComputedStyle(c).order, 10) || 0, i: i }; });
+    list.sort(function (a, b) { return a.o - b.o || a.i - b.i; });
+    gseq0 = list.map(function (x) { return x.id; });
+    gseq = gseq0.slice();
+    gmoved = false;
+  }
+  function graphApply() {
+    if (!gmoved) return;
+    gseq.forEach(function (id, i) { var c = gcard(id); if (c) c.style.setProperty("order", String(i + 1), "important"); });
+  }
+  // The places go into the sizes that Save sends. A chart that is back where it was has no place of its own to send.
+  function graphNote() {
+    var same = gseq.join() === gseq0.join();
+    gseq.forEach(function (id, i) {
+      var key = "graph:" + id, cur = sized[key];
+      if (cur === null || (cur && cur.reset)) cur = same ? cur : { w: null, h: null };
+      if (same) {
+        if (cur && typeof cur === "object" && "o" in cur) { delete cur.o; if (cur.w === undefined && cur.h === undefined) delete sized[key]; }
+        return;
+      }
+      cur = cur || {};
+      cur.o = i + 1;
+      sized[key] = cur;
+    });
+  }
+  function placeGraph(d, x, y) {
+    var others = gseq.filter(function (id) { return id !== d.id && gcard(id); }), ref = null;
+    for (var i = 0; i < others.length; i++) {
+      if (isBefore(gcard(others[i]).getBoundingClientRect(), x, y, true)) { ref = others[i]; break; }
+    }
+    var next = others.slice();
+    next.splice(ref ? next.indexOf(ref) : next.length, 0, d.id);
+    if (next.join() === gseq.join()) return;
+    gseq = next;
+    gmoved = true;
+    graphApply();
+  }
+  function graphDown(e, grip) {
+    if (gdrag || waiting()) return;
+    var c = grip.parentNode;
+    gdrag = { el: c, id: gid(c), pid: e.pointerId, x: e.clientX, y: e.clientY, on: false, ghost: null };
+    e.preventDefault();
+  }
+  function graphMove(e) {
+    if (!gdrag.on) {
+      if (Math.abs(e.clientX - gdrag.x) + Math.abs(e.clientY - gdrag.y) < 6) return;
+      gdrag.on = true;
+      gdrag.el.classList.add("hl-dragging");
+      gdrag.ghost = el("div", "hl-ghost", gtitle(gdrag.el));
+      document.body.appendChild(gdrag.ghost);
+      document.documentElement.classList.add("hl-dragmode");
+    }
+    ghostAt(gdrag.ghost, e);
+    placeGraph(gdrag, e.clientX, e.clientY);
+  }
+  function graphUp() {
+    var d = gdrag;
+    gdrag = null;
+    if (!d || !d.on) return;
+    d.el.classList.remove("hl-dragging");
+    d.ghost.remove();
+    document.documentElement.classList.remove("hl-dragmode");
+    graphNote();
+    discard = 0;
+    refresh();
+  }
+  // Keyboard: the arrow keys on the handle of a chart move it one place.
+  function styleKey(e) {
+    var gp = e.target.closest(".hl-xgrip");
+    if (!gp) return false;
+    var up = e.key === "ArrowUp" || e.key === "ArrowLeft", down = e.key === "ArrowDown" || e.key === "ArrowRight";
+    if (!up && !down) return true;
+    e.preventDefault();
+    var id = gid(gp.parentNode), seq = gseq.filter(function (x) { return gcard(x); }), at = seq.indexOf(id), to = seq[at + (up ? -1 : 1)];
+    if (!to) return true;
+    var next = gseq.slice();
+    next.splice(next.indexOf(id), 1);
+    next.splice(next.indexOf(to) + (up ? 0 : 1), 0, id);
+    gseq = next;
+    gmoved = true;
+    graphApply();
+    graphNote();
+    gp.focus();
+    discard = 0;
+    refresh();
+    return true;
+  }
+  function editGraph(id) {
+    if (!mode || busy || unsaved()) return;
+    var c = gcard(id);
+    if (!c) return;
+    var title = gtitle(c), d = dialog("Edit " + title), cl = colorField("graph:" + id), err = el("div", "hl-err");
+    err.setAttribute("role", "alert");
+    var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); });
+    save.addEventListener("click", function () {
+      var ch = cl.changes();
+      if (!ch) { d.close(); return; }
+      applyChange({ colors: ch, same: true }, "card", "Color saved. Undo is in the control panel.", err, [save, cancel]);
+    });
+    kids(d.box, [el("p", "hl-note", "Drag the handle at the top of the chart to move it, and its edges and corners to resize it."), cl.el, err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), cancel, save])]);
+    enterSaves(d.box, save);
+    save.focus();
+  }
+  // The handle, the pencil and the resize zones of every chart. A chart is drawn again when new data arrives, so what was moved or sized and is not saved yet is put back on the new one.
+  function graphDecorate() {
+    var cards = gcards();
+    cards.forEach(function (c) {
+      var id = gid(c), key = "graph:" + id, title = gtitle(c), cur = sized[key];
+      if (gseq.indexOf(id) < 0) gseq.push(id);
+      var gr = c.querySelector(":scope > .hl-xgrip");
+      if (!gr) {
+        gr = el("span", "hl-grip hl-xgrip");
+        gr.setAttribute("role", "button");
+        gr.tabIndex = 0;
+        gr.title = "Drag to move";
+        c.appendChild(gr);
+      }
+      gr.setAttribute("aria-label", "Move " + title + ". Drag it, or press an arrow key.");
+      var pen = c.querySelector(":scope > .hl-xedit");
+      if (!pen) {
+        pen = el("button", "hl-cedit hl-xedit");
+        pen.type = "button";
+        pen.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+        pen.addEventListener("click", function () { editGraph(gid(pen.parentNode)); });
+        c.appendChild(pen);
+      }
+      pen.title = "Edit " + title;
+      pen.setAttribute("aria-label", "Edit " + title);
+      sizable(c, key, "Resize " + title, true);
+      if (cur === null || (cur && cur.reset)) { if (!c.hasAttribute("data-hl-reset")) { clearSize(c); c.setAttribute("data-hl-reset", "1"); } }
+      else if (cur) {
+        if (cur.w && !c.style.getPropertyValue("width")) showSize(c, cur.w, 0);
+        if (cur.h && !c.style.getPropertyValue("min-height")) showSize(c, 0, cur.h);
+      }
+    });
+    graphApply();
+  }
+  // What the control panel's Layout and Cards screens used to do, in Edit mode: the tabs and where each group sits (Layout in the bar), a window for every group of cards (name, icon, color, remove), the group a card is in, and putting HomeLab's cards back. Like the other windows, each change is written at once as a step of its own that Undo in the control panel takes back, and the page reloads and opens Edit mode again.
+  var layBtn = null, PANEL_GROUPS = ["Customize", "Terminal"];
+
+  function tabsOf() { return (info && info.layout) || []; }
+  function layoutGroup(name) {
+    var t = tabsOf();
+    for (var i = 0; i < t.length; i++) for (var j = 0; j < t[i].groups.length; j++) if (t[i].groups[j].name === name) return t[i].groups[j];
+    return null;
+  }
+  function clone(v) { return JSON.parse(JSON.stringify(v)); }
+  // Only a tab of links puts groups side by side, so only there is "Groups in a row" offered.
+  function takesRows(t) {
+    return t.groups.some(function (g) { return /bookmarks/.test(g.kind); }) && t.groups.every(function (g) { return /bookmarks/.test(g.kind) || PANEL_GROUPS.indexOf(g.name) >= 0; });
+  }
+
+  // The group a card goes in: one of the open groups, or a new group on a tab. Used by the card window and by Add card.
+  function groupPicker(current) {
+    var sel = el("select"), gnew = textInput("text", "", 40, "New group name"), tsel = el("select"), w = el("div", "hl-fld");
+    sel.setAttribute("aria-label", "Group");
+    ((info && info.services) || []).forEach(function (g) { if (!g.locked) sel.appendChild(new Option(g.group, g.group)); });
+    sel.appendChild(new Option("A new group...", "__new"));
+    sel.value = current;
+    if (sel.value !== current) sel.value = "__new";
+    gnew.placeholder = "Name of the new group";
+    tsel.setAttribute("aria-label", "Tab for the new group");
+    tabsOf().forEach(function (t) { tsel.appendChild(new Option("On the tab: " + t.name, t.name)); });
+    if (tabsOf().some(function (t) { return t.name === activeTab(); })) tsel.value = activeTab();
+    function show() { var nw = sel.value === "__new"; gnew.hidden = tsel.hidden = !nw; }
+    sel.addEventListener("change", function () { show(); if (sel.value === "__new") gnew.focus(); });
+    show();
+    kids(w, [el("span", "hl-fld-l", "Group"), sel, gnew, tsel]);
+    return {
+      el: w, isNew: function () { return sel.value === "__new"; }, tab: function () { return tsel.value; },
+      value: function () { return sel.value === "__new" ? gnew.value.trim() : sel.value; },
+      problem: function () { return sel.value === "__new" && !gnew.value.trim() ? "Type a name for the new group." : ""; }
+    };
+  }
+
+  // A small icon box for a row of the Layout window: the picture, the text and Choose.
+  function miniIcon(value, label) {
+    var inp = textInput("text", value, 0, label), prev = el("span", "hl-ico-prev"), pane = el("div", "hl-pick"), row = el("div", "hl-row"), w = el("div", "hl-mini");
+    inp.placeholder = "mdi-home or plex.svg";
+    function redraw() { prev.textContent = ""; prev.appendChild(iconEl(inp.value)); }
+    inp.addEventListener("input", redraw);
+    redraw();
+    pane.hidden = true;
+    var pick = button("Choose...", "", function () { pane.hidden = !pane.hidden; if (!pane.hidden) openPicker(pane, inp, redraw); });
+    kids(row, [prev, inp, pick]);
+    kids(w, [row, pane]);
+    return { input: inp, el: w };
+  }
+
+  // ---- Layout window: tabs, groups, their icons, shapes and columns ----
+  function editLayout() {
+    if (!mode || busy || unsaved() || !tabsOf().length) return;
+    var T = clone(tabsOf()), start = JSON.stringify(T), d = dialog("Tabs and groups"), body = el("div", "hl-lay"), err = el("div", "hl-err"), newTab = textInput("text", "", 24, "Name of the new tab");
+    d.box.classList.add("hl-wide");
+    err.setAttribute("role", "alert");
+    var save = button("Save the layout", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), back = button("Put HomeLab's Cards Back", "", function () { d.close(); restoreHl(); });
+    function names() { return T.map(function (t) { return t.name; }); }
+    function moveGroup(ti, gi, to) {
+      var g = T[ti].groups.splice(gi, 1)[0], dest = T.filter(function (t) { return t.name === to; })[0];
+      if (dest) dest.groups.push(g);
+      draw();
+    }
+    function groupRow(t, ti, g, gi) {
+      var row = el("div", "hl-lrow"), up = button("Up", "hl-sm"), down = button("Down", "hl-sm"), sel = el("select"), style = el("select"), cols = textInput("number", g.columns, 0, "Columns of " + g.name);
+      up.setAttribute("aria-label", "Move " + g.name + " up");
+      down.setAttribute("aria-label", "Move " + g.name + " down");
+      up.disabled = gi === 0;
+      down.disabled = gi === t.groups.length - 1;
+      up.addEventListener("click", function () { var a = t.groups; a.splice(gi - 1, 0, a.splice(gi, 1)[0]); draw(); });
+      down.addEventListener("click", function () { var a = t.groups; a.splice(gi + 1, 0, a.splice(gi, 1)[0]); draw(); });
+      sel.setAttribute("aria-label", "Move " + g.name + " to a tab");
+      names().forEach(function (n) { sel.appendChild(new Option("Tab: " + n, n)); });
+      sel.value = t.name;
+      sel.addEventListener("change", function () { if (sel.value !== t.name) moveGroup(ti, gi, sel.value); });
+      style.setAttribute("aria-label", "Shape of " + g.name);
+      style.appendChild(new Option("Cards in a list", ""));
+      style.appendChild(new Option("Cards in a row", "row"));
+      style.value = g.style === "row" ? "row" : "";
+      style.addEventListener("change", function () { g.style = style.value; });
+      cols.min = 1;
+      cols.max = 8;
+      cols.placeholder = "Columns";
+      cols.title = "How many columns (empty = automatic)";
+      cols.addEventListener("input", function () { g.columns = cols.value.trim(); });
+      var ic = miniIcon(g.icon, "Icon of " + g.name);
+      ic.input.addEventListener("input", function () { g.icon = ic.input.value.trim(); });
+      kids(row, [el("span", "hl-lname", g.name), g.automatic ? el("span", "hl-badge", "automatic") : null, up, down, sel, style, cols, ic.el]);
+      return row;
+    }
+    function tabBox(t, ti) {
+      var box = el("section", "hl-ltab"), head = el("div", "hl-lhead"), nm = textInput("text", t.name, 24, "Name of the tab " + t.name);
+      nm.addEventListener("change", function () {
+        var v = nm.value.trim();
+        if (!v || names().some(function (n, i) { return i !== ti && n === v; })) { nm.value = t.name; err.textContent = v ? "There is already a tab called '" + v + "'." : "A tab needs a name."; return; }
+        err.textContent = "";
+        t.name = v;
+        draw();
+      });
+      var left = button("Left", "hl-sm"), right = button("Right", "hl-sm");
+      left.setAttribute("aria-label", "Move the tab " + t.name + " to the left");
+      right.setAttribute("aria-label", "Move the tab " + t.name + " to the right");
+      left.disabled = ti === 0;
+      right.disabled = ti === T.length - 1;
+      left.addEventListener("click", function () { T.splice(ti - 1, 0, T.splice(ti, 1)[0]); draw(); });
+      right.addEventListener("click", function () { T.splice(ti + 1, 0, T.splice(ti, 1)[0]); draw(); });
+      kids(head, [nm, left, right]);
+      box.appendChild(head);
+      if (takesRows(t)) {
+        var per = el("select"), wrap = el("div", "hl-lper");
+        per.setAttribute("aria-label", "Groups in a row on " + t.name);
+        per.appendChild(new Option("Standard (2)", ""));
+        [1, 2, 3, 4].forEach(function (n) { per.appendChild(new Option(String(n), String(n))); });
+        per.value = t.perRow ? String(t.perRow) : "";
+        per.addEventListener("change", function () { t.perRow = per.value; });
+        kids(wrap, [el("span", "", "Groups in a row"), per]);
+        box.appendChild(wrap);
+      }
+      t.groups.forEach(function (g, gi) { box.appendChild(groupRow(t, ti, g, gi)); });
+      if (!t.groups.length) box.appendChild(el("p", "hl-note", "Empty. A tab with no group is not kept."));
+      return box;
+    }
+    function draw() {
+      var top = d.box.scrollTop;
+      body.textContent = "";
+      T.forEach(function (t, ti) { body.appendChild(tabBox(t, ti)); });
+      d.box.scrollTop = top;
+    }
+    var addTab = button("Add a tab", "", function () {
+      var v = newTab.value.trim();
+      if (!v) { err.textContent = "Type a name for the tab."; newTab.focus(); return; }
+      if (names().indexOf(v) >= 0) { err.textContent = "There is already a tab called '" + v + "'."; return; }
+      err.textContent = "";
+      T.push({ name: v, rowsOk: false, perRow: "", groups: [] });
+      newTab.value = "";
+      draw();
+    });
+    save.addEventListener("click", function () {
+      if (JSON.stringify(T) === start) { d.close(); return; }
+      var tabs = T.filter(function (t) { return t.groups.length; }).map(function (t) {
+        return { name: t.name, perRow: takesRows(t) ? t.perRow : "", groups: t.groups.map(function (g) { return { name: g.name, icon: g.icon || "", style: g.style || "", columns: g.columns === "" || g.columns === undefined ? "" : g.columns }; }) };
+      });
+      applyChange({ more: [{ op: "layout", data: { tabs: tabs } }], same: true }, "card", "Layout saved. Undo is in the control panel.", err, [save, cancel, back, addTab]);
+    });
+    kids(d.box, [el("p", "hl-note", "Each box is a tab of the dashboard. Move a group to another tab, change the order with Up and Down, and choose how its cards are laid out. Drag cards and groups on the page itself to place them more precisely."),
+      kids(el("div", "hl-lnew"), [newTab, addTab]), body, err,
+      kids(el("div", "hl-actions"), [back, el("span", "hl-grow"), cancel, save])]);
+    draw();
+    enterSaves(d.box, save);
+  }
+
+  // Cards that HomeLab ships, hidden or changed, return to their own name, icon and group.
+  function restoreHl() {
+    if (!mode || busy || unsaved()) return;
+    var d = dialog("Put HomeLab's cards back?"), err = el("div", "hl-err");
+    err.setAttribute("role", "alert");
+    var no = button("Cancel", "", function () { d.close(); }), yes = button("Put Them Back", "hl-main", function () {
+      applyChange({ more: [{ op: "hlrestore", data: {} }], same: true }, "card", "HomeLab's cards are back. Undo is in the control panel.", err, [yes, no]);
+    });
+    kids(d.box, [el("p", "hl-note", "HomeLab's own cards return to their name, icon and group, and hidden cards show again. Cards you added are kept. Undo in the control panel takes it back."), err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), no, yes])]);
+    yes.focus();
+  }
+
+  // ---- A group of cards: name, icon, color, and removing it ----
+  function editCardGroup(group) {
+    if (!mode || busy || unsaved()) return;
+    var gi = groupInfo(group);
+    if (!gi || gi.locked) return;
+    var lg = layoutGroup(group), d = dialog("Edit the group " + group), err = el("div", "hl-err"), fixed = !!gi.automatic;
+    err.setAttribute("role", "alert");
+    var nm = textInput("text", group, 40, "Group name"), ic = iconField(lg ? lg.icon : ""), cl = colorField("group:" + group);
+    var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = fixed ? null : button("Remove the group", "hl-bad");
+    var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
+    ask.hidden = true;
+    kids(d.box, [fixed ? el("p", "hl-note", "HomeLab fills in this group, so it keeps its name and its cards. Its icon and color can be changed.") : field("Group name", nm), ic.el, cl.el, err]);
+    save.addEventListener("click", function () {
+      var n = fixed ? group : nm.value.trim();
+      if (!n) { err.textContent = "Type a name for the group."; nm.focus(); return; }
+      var more = [], icon = ic.input.value.trim();
+      if (lg && icon !== (lg.icon || "")) {
+        var tabs = clone(tabsOf());
+        tabs.forEach(function (t) { t.groups.forEach(function (g) { if (g.name === group) g.icon = icon; }); });
+        more.push({ op: "layout", data: { tabs: tabs } });
+      }
+      if (n !== group) more.push({ op: "group", data: { group: { op: "rename", group: group, to: n } } });
+      var colors = cl.changes("group:" + n);
+      if (!more.length && !colors) { d.close(); return; }
+      applyChange({ more: more, colors: colors, same: true }, "card", n !== group ? "Group renamed. Undo is in the control panel." : "Group saved. Undo is in the control panel.", err, ctl);
+    });
+    if (rm) {
+      var count = gi.cards.length;
+      var yes = button("Remove the group", "hl-bad", function () {
+        applyChange({ more: [{ op: "group", data: { group: { op: "remove", group: group } } }], same: true }, "card", "Group removed. Undo is in the control panel.", err, ctl.concat([yes, no]));
+      }), no = button("Keep it", "", function () { ask.hidden = true; actions.hidden = false; save.focus(); });
+      kids(ask, [el("p", "", "Remove the whole group " + group + " and its " + count + " card" + (count === 1 ? "" : "s") + "? Undo in the control panel brings them back."), kids(el("div", "hl-actions"), [no, yes])]);
+      rm.addEventListener("click", function () { actions.hidden = true; ask.hidden = false; no.focus(); });
+    }
+    kids(actions, [rm, el("span", "hl-grow"), cancel, save]);
+    kids(d.box, [actions, ask]);
+    enterSaves(d.box, save);
+    if (!fixed) { nm.focus(); nm.select(); } else save.focus();
+  }
+
+  // The Layout button of the bar and the Edit group button of every open group of cards.
+  function layBar() {
+    layBtn = el("button", "hl-eb", "Layout");
+    layBtn.type = "button";
+    layBtn.title = "Tabs, the tab of each group, icons, shapes and columns";
+    layBtn.hidden = true;
+    layBtn.addEventListener("click", editLayout);
+    bar.insertBefore(layBtn, parts.save);
+  }
+  function layDraw() { if (layBtn) layBtn.hidden = !(mode && info && tabsOf().length); }
+  function groupEditButton(g, group, can) {
+    var b = g.querySelector(":scope > .hl-gedit-c"), a = g.querySelector(":scope > .hl-gadd");
+    if (can && !b) {
+      b = el("button", "hl-gbtn hl-gedit-c", "Edit group");
+      b.type = "button";
+      b.addEventListener("click", function () { editCardGroup(b.getAttribute("data-group")); });
+      g.appendChild(b);
+    }
+    if (!can && b) { b.remove(); return; }
+    if (!b) return;
+    b.setAttribute("data-group", group);
+    b.setAttribute("aria-label", "Edit the group " + group);
+    if (a) b.style.right = (parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8) + "px";
+  }
   function init() {
     buildBar();
     draw();

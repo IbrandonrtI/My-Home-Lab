@@ -6,7 +6,7 @@
   function fromPanel(e) {
     var frames = document.querySelectorAll("iframe");
     for (var i = 0; i < frames.length; i++) {
-      if (frames[i].contentWindow === e.source) return frames[i].id === "hl-edit-bridge" || !!frames[i].closest("#customize-card, #linkedit-card");
+      if (frames[i].contentWindow === e.source) return frames[i].id === "hl-edit-bridge" || !!frames[i].closest("#customize-card");
     }
     return false;
   }

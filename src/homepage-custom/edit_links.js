@@ -1,5 +1,5 @@
   // Links in Edit mode (the bookmarks of the Links tab). A pencil on every link changes or removes it, every group has Add link and Edit group, and the bar has Add group. Like card changes, each one is written to the control panel at once as a step of its own, and the page reloads and opens Edit mode again.
-  var HINT_LINKS = "Drag to move. Moves are kept with Save.", addGroupBtn = null, startLinks = "";
+  var HINT_LINKS = "Drag to move or resize. Moves and sizes are kept with Save.", addGroupBtn = null, startLinks = "";
 
   function bgroups() { return Array.prototype.slice.call(document.querySelectorAll(".bookmark-group")).filter(function (g) { return g.getClientRects().length > 0; }); }
   function bname(g) {
@@ -34,7 +34,7 @@
   }
   function linkStart() { startLinks = JSON.stringify(linkState()); }
   function linksChanged() { return !!info && !!info.links && JSON.stringify(linkState()) !== startLinks; }
-  // The whole list in order, as the panel's Links screen sends it. A group that has no links left is not sent, and the panel does not keep it.
+  // The whole list in order, as the panel's links save takes it. A group that has no links left is not sent, and the panel does not keep it.
   function saveLinks() {
     var groups = linkState().filter(function (g) { return g.links.length; }).map(function (g) {
       return { name: g.name, was: g.name, links: g.links.map(function (n) {
@@ -112,15 +112,15 @@
   }
 
   // The fields of a link. Used by the windows that change a link, add a link and add a group.
-  function linkForm(box, c) {
+  function linkForm(box, c, colorKey) {
     var f = {
       nm: textInput("text", c.name, 60, "Name"), ad: textInput("url", c.href, 0, "Address"), ic: iconField(c.icon),
-      ab: textInput("text", c.abbr, 0, "Short label"), ds: textInput("text", c.description, 120, "Description")
+      ab: textInput("text", c.abbr, 0, "Short label"), ds: textInput("text", c.description, 120, "Description"), cl: colorKey ? colorField(colorKey) : null
     };
     f.ad.placeholder = "https://...";
     kids(box, [field("Name", f.nm), field("Address", f.ad), f.ic.el,
       field("Short label", f.ab, "Up to 6 letters or digits. Shown when the link has no icon. Leave it empty to use the first letters of the name."),
-      field("Description", f.ds, "Optional.")]);
+      field("Description", f.ds, "Optional."), f.cl && f.cl.el]);
     f.values = function () {
       return { name: f.nm.value.trim(), href: f.ad.value.trim(), icon: f.ic.input.value.trim(), abbr: f.ab.value.trim(), description: f.ds.value.trim() };
     };
@@ -137,7 +137,7 @@
     if (!mode || busy || unsaved()) return;
     var c = linkInfo(group, name);
     if (!c) return;
-    var d = dialog("Edit " + name), f = linkForm(d.box, c), err = el("div", "hl-err");
+    var d = dialog("Edit " + name), f = linkForm(d.box, c, "link:" + slug(group) + "/" + slug(name)), err = el("div", "hl-err");
     err.setAttribute("role", "alert");
     var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = button("Remove", "hl-bad");
     var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
@@ -145,7 +145,10 @@
     save.addEventListener("click", function () {
       var v = f.values(), bad = linkProblem(v);
       if (bad) { err.textContent = bad; return; }
-      applyLink({ op: "edit", group: group, old: c.name, name: v.name, href: v.href, icon: v.icon, abbr: v.abbr, description: v.description }, "Link saved. Undo is in the control panel.", err, ctl);
+      var same = v.name === c.name && v.href === (c.href || "") && v.icon === (c.icon || "") && v.abbr === (c.abbr || "") && v.description === (c.description || "");
+      var colors = f.cl.changes("link:" + slug(group) + "/" + slug(v.name));
+      if (same && !colors) { d.close(); return; }
+      applyChange({ link: { op: "edit", group: group, old: c.name, name: v.name, href: v.href, icon: v.icon, abbr: v.abbr, description: v.description }, colors: colors, same: same }, "link", "Link saved. Undo is in the control panel.", err, ctl);
     });
     var last = (linkGroup(group) || { links: [] }).links.length === 1;
     var yes = button("Remove it", "hl-bad", function () {
@@ -199,17 +202,18 @@
     if (!mode || busy || unsaved()) return;
     var g = linkGroup(group);
     if (!g) return;
-    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err");
+    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err"), cl = colorField("bgroup:" + slug(group));
     err.setAttribute("role", "alert");
-    kids(d.box, [field("Group name", gn), err]);
+    kids(d.box, [field("Group name", gn), cl.el, err]);
     var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = button("Remove the group", "hl-bad");
     var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
     ask.hidden = true;
     save.addEventListener("click", function () {
       var n = gn.value.trim();
       if (!n) { err.textContent = "Type a name for the group."; return; }
-      if (n === group) { d.close(); return; }
-      applyLink({ op: "group-rename", group: group, to: n }, "Group renamed. Undo is in the control panel.", err, ctl);
+      var colors = cl.changes("bgroup:" + slug(n));
+      if (n === group && !colors) { d.close(); return; }
+      applyChange({ link: { op: "group-rename", group: group, to: n }, colors: colors, same: n === group }, "link", n === group ? "Color saved. Undo is in the control panel." : "Group renamed. Undo is in the control panel.", err, ctl);
     });
     var count = g.links.length;
     var yes = button("Remove the group", "hl-bad", function () {
@@ -283,10 +287,16 @@
       gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
       g.setAttribute("data-hl-drop", "1");
       g.setAttribute("data-hl-move", "1");
+      // A group of links only has a size of its own on a tab that holds nothing but links (see LINK_TAB); its links have one anywhere.
+      sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
       fit(g, a, e, gg);
       bmarks(g).forEach(function (li) {
         var name = bmName(li), can = !!linkByName(name), pen = li.querySelector(":scope > .hl-bedit");
         li.setAttribute("data-hl-move", can ? "1" : "0");
+        var lkey = "link:" + slug(n) + "/" + slug(name), was = li.getAttribute("data-hl-size");
+        // A link that was dragged into another group, after it was given a size, is known by its new group from then on.
+        if (can && was && was !== lkey && sized[was] !== undefined && sized[lkey] === undefined) { sized[lkey] = sized[was]; delete sized[was]; }
+        sizable(li, can ? lkey : "", "Resize " + name, true);
         if (can && !pen) {
           pen = el("button", "hl-cedit hl-bedit");
           pen.type = "button";

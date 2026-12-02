@@ -1,4 +1,4 @@
-"""Navidrome and Continue Watching can be moved between groups on the Cards screen. Navidrome cannot be removed, because a refresh would put it back."""
+"""Navidrome and Continue Watching can be moved between groups in Edit mode. Navidrome cannot be removed, because a refresh would put it back."""
 import os
 import unittest
 

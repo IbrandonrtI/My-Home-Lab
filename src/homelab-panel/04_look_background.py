@@ -320,7 +320,7 @@ HL_BLOCKS = (("# >>> homelab stats >>>", "# <<< homelab stats <<<"), ("# >>> hom
 HL_GROUP_LOOK = {"Preview": ("mdi-view-dashboard", 4, "Stats"), "Music Library": ("mdi-music", 2, "Stats"), "Library Totals": ("mdi-image-multiple", 2, "Stats"),
                  "Storage": ("mdi-harddisk", 2, "Stats"),
                  "Calendar": ("mdi-calendar-month", 2, "Home")}
-PROTECTED = {"Customize", "Edit Links", "Terminal"}
+PROTECTED = {"Customize", "Terminal"}
 
 
 def layout_span(lines):

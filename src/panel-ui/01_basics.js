@@ -15,20 +15,16 @@ const framed = window.parent !== window;
   window.addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(fit, 150); });
 })();
 let S = null;
-let view = "layout";
-let lookW = null, bgW = null, layW = null, linkW = null, linkBase = "", schedW = null, schedOn = null;
+let view = "drives";
+let lookW = null, bgW = null, schedW = null, schedOn = null;
 const root = document.getElementById("app");
 const BLURS = ["none", "sm", "md", "lg", "xl", "2xl", "3xl"];
 const BLUR_NAMES = { none: "None", sm: "Small", md: "Medium", lg: "Large", xl: "Extra Large", "2xl": "Huge", "3xl": "Very Huge" };
 const ONLY = new URLSearchParams(location.search).get("only");
-const VIEWS = ONLY === "links" ? [["links", "Links"]]
-  : [["layout", "Layout"], ["cards", "Cards"], ["drives", "Drives"], ["upload", "Upload"], ["backups", "Backups"], ["updates", "Updates"]];
-// Screens whose buttons act at once. They have no Save and no Undo in the header.
-const NOSAVE = ["drives", "upload", "backups"];
-if (ONLY === "links") view = "links";
+const VIEWS = [["drives", "Drives"], ["upload", "Upload"], ["backups", "Backups"], ["updates", "Updates"]];
 
 try { const v = sessionStorage.getItem("hlp-view"); if (v && VIEWS.some(x => x[0] === v)) view = v; } catch (e) {  }
-if (ONLY !== "links" && VIEWS.some(x => x[0] === location.hash.slice(1))) view = location.hash.slice(1);
+if (VIEWS.some(x => x[0] === location.hash.slice(1))) view = location.hash.slice(1);
 
 function h(tag, attrs, ...kids) {
   const el = document.createElement(tag);
@@ -83,11 +79,10 @@ function toast(msg, bad, action) {
 }
 const fail = e => toast(e.message || String(e), true);
 
-// A small label on a card: does a change there wait for the Save button, or is it kept as soon as its own button is pressed?
+// A small label on a card: what its buttons do. Every button acts as soon as it is pressed.
 const SAVE_TAGS = {
-  save: ["Needs Save", "Shown on the dashboard as a preview. It is kept only after Save (top right) is pressed."],
-  now: ["Saves Now", "Kept as soon as the button on this card is pressed. Save (top right) is not needed."],
-  run: ["Runs Now", "The buttons on this card act as soon as they are pressed. Save (top right) is not needed."]
+  now: ["Saves Now", "Kept as soon as the button on this card is pressed."],
+  run: ["Runs Now", "The buttons on this card act as soon as they are pressed."]
 };
 function saveTag(kind) { const t = SAVE_TAGS[kind]; return h("span", { class: "stag " + kind, title: t[1] }, t[0]); }
 // A card heading with its label.
@@ -125,7 +120,7 @@ function afterChange(reload) {
   return api("GET", "/api/state").then(s => {
     const y = window.scrollY;
     S = s;
-    lookW = bgW = layW = linkW = schedW = schedOn = null;
+    lookW = bgW = schedW = schedOn = null;
     render();
     window.scrollTo(0, y);
     if (reload && autoReload()) setTimeout(() => send({ type: "reload" }), 900);
@@ -252,7 +247,7 @@ function showLogin(passwordSet = true, msg = "") {
 
 window.addEventListener("hashchange", () => {
   const id = location.hash.slice(1);
-  if (ONLY === "links" || !S || id === view || !VIEWS.some(x => x[0] === id)) return;
+  if (!S || id === view || !VIEWS.some(x => x[0] === id)) return;
   discardPreview();
   view = id;
   render();
@@ -263,11 +258,10 @@ function render() {
   if (!S) return;
   if (ONLY === "edit") { applyAccent(); return; }
   try { sessionStorage.setItem("hlp-view", view); } catch (e) {  }
-  if (ONLY !== "links" && location.hash.slice(1) !== view) { try { history.replaceState(null, "", "#" + view); } catch (e) {  } }
-  const fns = { layout: viewLayout, cards: viewCards, drives: viewDrives, upload: viewUpload, backups: viewBackups, updates: viewUpdates, links: viewLinks };
-  if (ONLY === "links") { put(root, viewLinks()); applyAccent(); return; }
+  if (location.hash.slice(1) !== view) { try { history.replaceState(null, "", "#" + view); } catch (e) {  } }
+  const fns = { drives: viewDrives, upload: viewUpload, backups: viewBackups, updates: viewUpdates };
   footEl = h("div", { class: "hactions" });
-  drawFoot(false, null, null);
+  drawFoot();
   const auto = h("input", { type: "checkbox", checked: autoReload(), id: "auto", onchange: ev => { try { localStorage.setItem("hlp-auto", ev.target.checked ? "1" : "0"); } catch (e) {  } } });
   put(root,
     h("div", { class: "stickytop" },
@@ -277,7 +271,7 @@ function render() {
           h("button", { role: "tab", "aria-selected": String(view === id), onclick: () => { if (view !== id) { discardPreview(); view = id; render(); window.scrollTo(0, 0); } } }, label))),
         footEl)),
     fns[view](),
-    framed ? h("p", { class: "muted small" }, h("label", { for: "auto" }, auto, " Refresh the dashboard automatically after layout, cards or links change")) : null);
+    framed ? h("p", { class: "muted small" }, h("label", { for: "auto" }, auto, " Refresh the dashboard automatically after an undo")) : null);
   applyAccent();
 }
 function colorParts(str) {
@@ -321,5 +315,5 @@ function applyAccent() {
 async function doUndo() {
   try { const r = await api("POST", "/api/undo", {}); send({ type: "clear" }); toast("Undone: " + r.undone); await afterChange(true); } catch (e) { fail(e); }
 }
-function discardPreview() { send({ type: "clear" }); lookW = bgW = layW = null; }
+function discardPreview() { send({ type: "clear" }); lookW = bgW = null; }
 

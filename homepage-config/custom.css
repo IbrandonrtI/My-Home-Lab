@@ -710,7 +710,7 @@ html.hl-player-min body #inner_wrapper #navidrome-card:not([data-hl-reset]), htm
 }
 #inner_wrapper [data-hl-fold], #inner_wrapper [data-hl-fold] * { cursor: pointer; }
 /* A graph's pop-up lies over what is below it: the graph under the pointer is raised above the groups that follow it. */
-#inner_wrapper :is(#hl-docker, #hl-history):hover { position: relative; z-index: 40; }
+#inner_wrapper #hl-graphs .hl-dk-card:hover { position: relative; z-index: 40; }
 #inner_wrapper .hl-gfold {
   position: absolute;
   top: 6px; right: 8px;
@@ -755,9 +755,9 @@ html.hl-player-min body #inner_wrapper #navidrome-card:not([data-hl-reset]), htm
 #inner_wrapper .service-card, #inner_wrapper .bookmark > a { transition: border-color 0.2s ease, transform 0.2s ease; }
 #inner_wrapper .service-card:hover, #inner_wrapper .bookmark > a:hover { transform: translateY(calc(var(--lk-lift, 2px) * -1)); }
 #inner_wrapper #navidrome-card .service-card:hover { transform: none; }
-#inner_wrapper .services-list > li#customize-card, #inner_wrapper .services-list > li#linkedit-card, #inner_wrapper .services-list > li#terminal-card { animation: none !important; }
-#inner_wrapper #customize-card .service-card, #inner_wrapper #linkedit-card .service-card, #inner_wrapper #terminal-card .service-card,
-#inner_wrapper #customize-card .service-card:hover, #inner_wrapper #linkedit-card .service-card:hover, #inner_wrapper #terminal-card .service-card:hover {
+#inner_wrapper .services-list > li#customize-card, #inner_wrapper .services-list > li#terminal-card { animation: none !important; }
+#inner_wrapper #customize-card .service-card, #inner_wrapper #terminal-card .service-card,
+#inner_wrapper #customize-card .service-card:hover, #inner_wrapper #terminal-card .service-card:hover {
   transform: none !important; transition: border-color 0.2s ease; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; will-change: auto;
 }
 @media (prefers-reduced-motion: reduce) {
@@ -897,17 +897,15 @@ html #inner_wrapper::-webkit-scrollbar-thumb:hover { background-color: rgba(var(
   html.hl-search-open #hl-search-btn { border-color: rgba(var(--lk-accent), 0.5); }
   #inner_wrapper .hl-gfold { opacity: 0.8; }
 }
-#inner_wrapper #customize-card .service-title, #inner_wrapper #linkedit-card .service-title, #inner_wrapper #terminal-card .service-title { display: none !important; }
-#inner_wrapper #customize-card div:has(> iframe), #inner_wrapper #linkedit-card div:has(> iframe), #inner_wrapper #terminal-card div:has(> iframe) { margin: 0 !important; width: 100%; max-width: none !important; background: transparent !important; overflow: hidden; border-radius: calc(var(--lk-radius) - 2px); }
-#inner_wrapper #customize-card iframe, #inner_wrapper #linkedit-card iframe, #inner_wrapper #terminal-card iframe { display: block; width: 100% !important; max-width: none !important; height: var(--hl-h-customize, min(calc(88 * var(--hl-vh, 1vh)), 1200px)) !important; min-height: 520px; border: 0 !important; border-radius: 0 !important; background: #0a0f19; }
-#inner_wrapper #linkedit-card iframe { height: var(--hl-h-linkedit, min(calc(78 * var(--hl-vh, 1vh)), 900px)) !important; min-height: 420px; }
+#inner_wrapper #customize-card .service-title, #inner_wrapper #terminal-card .service-title { display: none !important; }
+#inner_wrapper #customize-card div:has(> iframe), #inner_wrapper #terminal-card div:has(> iframe) { margin: 0 !important; width: 100%; max-width: none !important; background: transparent !important; overflow: hidden; border-radius: calc(var(--lk-radius) - 2px); }
+#inner_wrapper #customize-card iframe, #inner_wrapper #terminal-card iframe { display: block; width: 100% !important; max-width: none !important; height: var(--hl-h-customize, min(calc(88 * var(--hl-vh, 1vh)), 1200px)) !important; min-height: 520px; border: 0 !important; border-radius: 0 !important; background: #0a0f19; }
 #inner_wrapper #terminal-card iframe { height: var(--hl-h-terminal, min(calc(70 * var(--hl-vh, 1vh)), 720px)) !important; min-height: 240px; background: #0a0f19 !important; }
-/* Tabs that only hold links: the groups sit in rows of up to --hl-cols groups (2 unless the Layout screen says otherwise) and wrap downward. A narrow window shows fewer per row. */
+/* Tabs that only hold links: the groups sit in rows of up to --hl-cols groups (2 unless the Layout window of Edit mode says otherwise) and wrap downward. A narrow window shows fewer per row. */
 @media (min-width: 700px) {
   #inner_wrapper #layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"])) { display: grid !important; grid-template-columns: repeat(auto-fill, minmax(max(260px, calc((100% - (var(--hl-cols, 2) - 1) * 18px) / var(--hl-cols, 2) - 1px)), 1fr)); column-gap: 18px; row-gap: 8px; align-items: start; }
   #inner_wrapper #layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"])) > .services-group,
   #inner_wrapper #layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"])) > .bookmark-group { width: 100% !important; max-width: none !important; min-width: 0 !important; margin-bottom: 0; }
-  #inner_wrapper #layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"])) > :has(#linkedit-card) { grid-column: 1 / -1; order: -1; }
 }
 @media (min-width: 1500px) {
   #inner_wrapper { --lk-player-h: clamp(420px, calc(54 * var(--hl-vh, 1vh)), 680px); }
@@ -1522,16 +1520,19 @@ html.hl-jf-side #hl-jf-slot { display: block; flex: 1 1 auto; min-height: 340px;
 @media (min-width: 1181px) { #inner_wrapper #hl-stats .hl-g-net { min-width: max-content; } }
 
 /* Docker CPU and memory per container (drawn by custom.js from docker-trends.json) and the temperature and added-per-day charts (from history.json) on the Stats tab. */
-#hl-docker, #hl-history { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 14px var(--lk-side) 6px; }
-#hl-docker[hidden], #hl-history[hidden] { display: none; }
-:is(#hl-docker, #hl-history) .hl-dk-empty { grid-column: 1 / -1; margin: 0; padding: 18px; text-align: center; color: var(--lk-muted); font-size: 0.9rem; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a)); }
+/* The four charts sit in one box that wraps, so each can be moved and sized on its own (Edit mode). The two sections that draw them add no box of their own. */
+#hl-graphs { display: flex; flex-flow: row wrap; align-items: stretch; gap: 12px; margin: 14px var(--lk-side) 6px; }
+#hl-graphs[hidden], #hl-docker[hidden], #hl-history[hidden] { display: none; }
+#hl-graphs > :is(#hl-docker, #hl-history) { display: contents; }
+#hl-graphs .hl-dk-card { flex: 1 1 calc(50% - 6px); box-sizing: border-box; display: flex; flex-direction: column; }
+:is(#hl-docker, #hl-history) .hl-dk-empty { flex: 1 1 100%; margin: 0; padding: 18px; text-align: center; color: var(--lk-muted); font-size: 0.9rem; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a)); }
 :is(#hl-docker, #hl-history) .hl-dk-card { min-width: 0; padding: 12px 16px 10px; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a)); box-shadow: 0 16px 36px -22px rgba(var(--lk-shadow, 0, 0, 0), 0.75), var(--lk-rim, 0 0 0 0 transparent); -webkit-backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); font-variant-numeric: tabular-nums; }
 :is(#hl-docker, #hl-history) .hl-dk-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
 :is(#hl-docker, #hl-history) .hl-dk-head b { font-size: 0.95rem; font-weight: 650; color: var(--lk-text); }
 :is(#hl-docker, #hl-history) .hl-dk-now { font-size: 1.3rem; font-weight: 650; color: var(--lk-text); }
 :is(#hl-docker, #hl-history) .hl-dk-head small { margin-left: auto; font-size: 0.75rem; color: var(--lk-muted); }
-:is(#hl-docker, #hl-history) .hl-dk-plot { position: relative; height: 120px; margin: 16px 0 0 46px; cursor: crosshair; }
-:is(#hl-docker, #hl-history) .hl-dk-plot svg { display: block; width: 100%; height: 100%; overflow: visible; }
+:is(#hl-docker, #hl-history) .hl-dk-plot { position: relative; flex: 1 1 120px; min-height: 120px; margin: 16px 0 0 46px; cursor: crosshair; }
+:is(#hl-docker, #hl-history) .hl-dk-plot svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 :is(#hl-docker, #hl-history) .hl-dk-grid { stroke: rgba(var(--lk-ink, 255, 255, 255), 0.14); stroke-dasharray: 3 4; }
 :is(#hl-docker, #hl-history) .hl-dk-y { position: absolute; left: -46px; width: 40px; text-align: right; transform: translateY(50%); font-size: 11px; line-height: 1; color: var(--lk-muted); pointer-events: none; }
 :is(#hl-docker, #hl-history) .hl-dk-line { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(var(--lk-ink, 255, 255, 255), 0.45); pointer-events: none; }
@@ -1547,12 +1548,12 @@ html.hl-jf-side #hl-jf-slot { display: block; flex: 1 1 auto; min-height: 340px;
 :is(#hl-docker, #hl-history) .hl-dk-sub { display: flex; justify-content: space-between; gap: 12px; padding-left: 16px; font-size: 11.5px; line-height: 1.45; color: var(--lk-muted); }
 :is(#hl-docker, #hl-history) .hl-dk-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 :is(#hl-docker, #hl-history) .hl-dk-sub em { font-style: normal; flex: none; }
-@media (max-width: 1000px) { #hl-docker, #hl-history { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1000px) { #hl-graphs .hl-dk-card { flex-basis: 100%; } }
 :is(#hl-docker, #hl-history) .hl-hx-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 0.75rem; color: var(--lk-muted); }
 :is(#hl-docker, #hl-history) .hl-hx-key span { display: inline-flex; align-items: center; gap: 6px; }
 :is(#hl-docker, #hl-history) .hl-hx-key i { display: inline-block; width: 8px; height: 8px; border-radius: 3px; }
 :is(#hl-docker, #hl-history) .hl-hx-wait { margin: 10px 0 6px; padding: 22px 8px; text-align: center; color: var(--lk-muted); font-size: 0.88rem; border-radius: 12px; border: 1px dashed var(--lk-line); }
-@media (max-width: 700px) { :is(#hl-docker, #hl-history) .hl-dk-plot { height: 100px; } }
+@media (max-width: 700px) { :is(#hl-docker, #hl-history) .hl-dk-plot { flex-basis: 100px; min-height: 100px; } }
 
 html.hl-player-min #inner_wrapper #navidrome-card .service-title { cursor: pointer; }
 html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { content: "Open the player"; margin-left: 12px; font-size: 0.8rem; font-weight: 500; color: var(--lk-muted); }
@@ -1643,18 +1644,18 @@ html.hl-editing .services-group[data-hl-move="1"] { outline: 1.5px dashed rgba(v
   border: 1px solid rgba(255, 255, 255, 0.28);
 }
 .hl-grip:hover, .hl-grip:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
-.hl-cgrip { top: -10px; left: 50%; transform: translateX(-50%); z-index: 8; }
+.hl-cgrip, .hl-xgrip { top: -10px; left: 50%; transform: translateX(-50%); z-index: 8; }
 .hl-ggrip { top: -12px; right: 14px; height: 6px; padding: 3px 8px; }
 /* The pencil and Add card are above the resize handles (z-index 7), so a card that touches the one above does not cover them. The pencil sits right of the middle, where the visible line of the resize handle above is not. */
 /* Card editing: a pencil beside the handle of a card, an Add card button beside the handle of a group, and the windows they open. */
-.hl-cedit, .hl-gadd {
+.hl-cedit, .hl-gadd, .hl-gbtn {
   position: absolute; z-index: 8; box-sizing: border-box; cursor: pointer; color: #eef2f9; background: rgba(13, 18, 30, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.28); font: 600 12px/1 system-ui, sans-serif;
 }
 .hl-cedit { top: -10px; left: calc(50% + 28px); width: 28px; height: 24px; padding: 0; border-radius: 9px; display: flex; align-items: center; justify-content: center; }
-.hl-gadd { top: -22px; right: 62px; height: 22px; padding: 0 10px; border-radius: 9px; white-space: nowrap; }
+.hl-gadd, .hl-gbtn { top: -22px; right: 62px; height: 22px; padding: 0 10px; border-radius: 9px; white-space: nowrap; }
 .hl-gadd.hl-gadd-solo { right: 14px; }
-.hl-cedit:hover, .hl-cedit:focus-visible, .hl-gadd:hover, .hl-gadd:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
+.hl-cedit:hover, .hl-cedit:focus-visible, .hl-gadd:hover, .hl-gadd:focus-visible, .hl-gbtn:hover, .hl-gbtn:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
 html.hl-editing li.service[data-hl-move="1"] > .hl-cedit { cursor: pointer; }
 /* Links: the pencil sits inside the right end of the link, and the text keeps clear of it. Add link and Edit group sit on the line of the group name. */
 html.hl-editing li.bookmark { position: relative; }
@@ -1811,6 +1812,57 @@ html.hl-editing [data-hl-size] { position: relative; }
 .services-group[data-hl-size] > .hl-rz-s { bottom: -11px; }
 .services-group[data-hl-size] > .hl-rz-se { right: -11px; bottom: -11px; }
 [data-hl-size^="top:"] > .hl-rz-e { top: 6px; bottom: 6px; right: 0; }
+/* A group of links clips what is outside it (the page gives it overflow-hidden), so while it is edited it does not, and its handles sit just outside it like the handles of a group of cards. A link is as high as its text, so its side handles use all of that height. */
+html.hl-editing .bookmark-group[data-hl-size] { overflow: visible !important; }
+.bookmark-group[data-hl-size] > .hl-rz { z-index: 6; }
+.bookmark-group[data-hl-size] > .hl-rz-e, .bookmark-group[data-hl-size] > .hl-rz-w { width: 8px; }
+.bookmark-group[data-hl-size] > .hl-rz-n, .bookmark-group[data-hl-size] > .hl-rz-s { height: 8px; }
+.bookmark-group[data-hl-size] > .hl-rz-e { right: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-w { left: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-s { bottom: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-n { top: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-se { right: -9px; bottom: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-sw { left: -9px; bottom: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-ne { right: -9px; top: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-nw { left: -9px; top: -9px; }
+li.bookmark[data-hl-size] > .hl-rz-e, li.bookmark[data-hl-size] > .hl-rz-w { top: 4px; bottom: 4px; }
+li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { left: 10px; right: 10px; }
+/* While a link or a group of links is resized, its list is a row that wraps, like the cards (flow_rule and bflow_rule in the control panel write the same after Save). */
+@media (min-width: 701px) {
+  html body #inner_wrapper .bookmark-group ul[data-hl-flow][data-hl-flow][data-hl-flow] { display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; }
+  html body #inner_wrapper .bookmark-group ul[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex: 0 0 100% !important; min-width: 0 !important; }
+  html body #inner_wrapper #layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))[data-hl-flow][data-hl-flow] { display: flex !important; flex-flow: row wrap !important; align-items: flex-start !important; column-gap: 18px !important; row-gap: 8px !important; }
+  html body #inner_wrapper #layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))[data-hl-flow][data-hl-flow] > .bookmark-group { flex: 0 0 max(260px, calc((100% - (var(--hl-cols, 2) - 1) * 18px) / var(--hl-cols, 2) - 1px)) !important; width: auto !important; }
+}
+@media (min-width: 768px) { html body #inner_wrapper .bookmark-group ul[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-m, 1) - 1) * 0.5rem) / var(--hl-m, 1)) !important; } }
+@media (min-width: 1024px) { html body #inner_wrapper .bookmark-group ul[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-n, 1) - 1) * 0.5rem) / var(--hl-n, 1)) !important; } }
+/* The Layout window and the extra fields of the card window. */
+.hl-dlg.hl-wide { width: min(940px, 100%); }
+.hl-dlg .hl-chk { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; font-size: 13px; }
+.hl-dlg .hl-chk input { margin-top: 2px; }
+.hl-dlg .hl-fld select { max-width: 100%; }
+.hl-lay { display: flex; flex-direction: column; gap: 14px; margin: 10px 0 8px; }
+.hl-ltab { padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.16); }
+.hl-lhead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.hl-lhead input { flex: 1 1 160px; font-weight: 650; }
+.hl-lper { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-size: 13px; }
+.hl-lrow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.1); }
+.hl-lname { flex: 1 1 140px; min-width: 100px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-lrow input[type="number"] { width: 84px; }
+.hl-lrow .hl-mini { flex: 1 1 100%; }
+.hl-lrow .hl-mini .hl-row { display: flex; align-items: center; gap: 6px; }
+.hl-lrow .hl-mini input { flex: 1 1 auto; min-width: 0; }
+.hl-lnew { display: flex; gap: 6px; margin: 0 0 8px; }
+.hl-lnew input { flex: 1 1 auto; }
+.hl-btn.hl-sm { padding: 3px 9px; font-size: 12px; }
+/* The Color field of the pencil windows. */
+.hl-dlg .hl-clr-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hl-dlg .hl-clr-prev { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--c); background: color-mix(in srgb, var(--c) 40%, transparent); }
+.hl-dlg .hl-clr-prev.hl-none { border: 1px dashed rgba(var(--lk-ink, 255, 255, 255), 0.4); background: transparent; }
+.hl-dlg .hl-clr-sw { width: 24px; height: 24px; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--c); cursor: pointer; }
+.hl-dlg .hl-clr-sw[aria-pressed="true"] { border-color: var(--lk-text, #fff); box-shadow: 0 0 0 2px var(--c); }
+.hl-dlg .hl-clr-sw:focus-visible, .hl-dlg .hl-clr-pick:focus-visible { outline: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.95); outline-offset: 2px; }
+.hl-dlg .hl-clr-pick { width: 34px; height: 28px; padding: 0; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.25); border-radius: 8px; background: transparent; cursor: pointer; }
 /* While a card is resized, its list is a row that wraps (see flow_rule in the control panel, which writes the same thing after Save). The attribute is repeated so that it wins over the special rules of single groups. */
 @media (min-width: 701px) {
   html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] { display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; }

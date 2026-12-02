@@ -123,7 +123,30 @@ def bookmarks_html():
     return '<div id="bookmarks" style="display:flex;gap:16px;margin:16px">' + "".join(out) + "</div>"
 
 
-def page_html(links=False):
+def link_groups_html():
+    out = []
+    for name, links in LINK_GROUPS:
+        lis = "".join('<li class="bookmark"><a href="https://%s.test/"><div class="bookmark-icon"></div><div class="bookmark-text"><div class="bookmark-name">%s</div><div class="bookmark-description">%s</div></div></a></li>' % (n.lower(), n, d) for n, d in links)
+        out.append('<div class="bookmark-group"><button><h2 class="bookmark-group-name">%s</h2></button><div><ul class="bookmark-list">%s</ul></div></div>' % (name, lis))
+    return "".join(out)
+
+
+def docker_trends():
+    t0 = 1795600000
+    n = 12
+    t = [t0 + i * 60 for i in range(n)]
+    series = {"plex": [3 + i % 3 for i in range(n)], "immich": [2 for _ in range(n)]}
+    return {"updated": t[-1], "cores": 4, "t": t, "charts": {"cpu": {"names": ["plex", "immich"], "series": series}, "mem": {"names": ["plex", "immich"], "series": {k: [v * 1000000 for v in vals] for k, vals in series.items()}}}}
+
+
+def history_data():
+    t0 = 1795600000
+    t = [t0 + i * 900 for i in range(30)]
+    return {"version": 1, "updated": t[-1], "step": 900, "t": t, "cpu": [50 + i % 7 for i in range(30)], "drives": {"Storage": [36] * 30},
+            "plays": [{"day": "2026-11-%02d" % (12 + i), "movies": i % 3, "shows": (i * 2) % 5} for i in range(14)]}
+
+
+def page_html(links=False, linktab=False, stats=False):
     out = []
     for name, cards in GROUPS:
         lis = "".join('<li id="%s-card" class="service" data-name="%s"><div class="service-card"><a class="service-title-text" href="http://x.test/%s">%s</a></div></li>' % (i, n, i, n) for i, n in cards)
@@ -133,7 +156,8 @@ def page_html(links=False):
             '#inner_wrapper #hl-stats{display:flex!important}ul{list-style:none;padding:0;margin:0}li.service{margin:0 0 8px}li.bookmark{margin:0;padding-bottom:12px}li.bookmark a,li.bookmark a *{cursor:pointer}li.bookmark>a{display:flex;align-items:center;gap:8px;padding:8px;height:44px}.bookmark-icon{width:28px;height:28px;flex:none}.service-card{height:54px;padding:8px}</style></head><body><div id="inner_wrapper">'
             '<div id="widgets-wrap"><div id="hl-stats"><div class="hl-g hl-g-cpu"><div class="hl-gt"><span class="hl-gn">CPU</span><span class="hl-gv">12%</span></div></div><div class="hl-g hl-g-mem"><div class="hl-gt"><span class="hl-gn">Memory</span><span class="hl-gv">3 GiB free</span></div></div></div><div class="information-widget-datetime">Nov 28, 2026</div></div>'
             '<div id="tabs"><ul id="myTab"><li><button id="Home-tab" aria-selected="true">Home</button></li><li><button id="Customize-tab" aria-selected="false">Customize</button></li></ul></div>'
-            '<div id="layout-groups">' + "".join(out) + '</div>' + (bookmarks_html() if links else "") + '<div style="height:1500px"></div></div><script src="custom.js"></script></body></html>')
+            '<div id="layout-groups">' + ("".join(out).replace("</li></ul>", '</li><li id="stat-one" class="service"><div class="service-card">CPU</div></li></ul>', 1) if stats else "".join(out) if not linktab else "") + (link_groups_html() if linktab else "")
+            + '</div>' + (bookmarks_html() if links else "") + '<div style="height:1500px"></div></div><script src="custom.js"></script></body></html>')
 
 
 @unittest.skipUnless(sync_playwright, "Python Playwright is not installed")
@@ -150,9 +174,13 @@ class EditMode(unittest.TestCase):
         os.makedirs(cls.web)
         for n in ("custom.css", "custom.js"):
             shutil.copy(os.path.join(helpers.ROOT, "homepage-config", n), cls.web)
-        for name, links in (("index.html", False), ("links.html", True)):
+        for name, kw in (("index.html", {}), ("links.html", {"links": True}), ("linktab.html", {"linktab": True}), ("stats.html", {"stats": True})):
             with open(os.path.join(cls.web, name), "w", encoding="utf-8") as f:
-                f.write(page_html(links))
+                f.write(page_html(**kw))
+        os.makedirs(os.path.join(cls.web, "images"))
+        for name, data in (("docker-trends.json", docker_trends()), ("history.json", history_data())):
+            with open(os.path.join(cls.web, "images", name), "w", encoding="utf-8") as f:
+                json.dump(data, f)
         cls.panel_port, cls.web_port, cls.geo_port = free_port(), free_port(), free_port()
 
         class Geocoder(http.server.BaseHTTPRequestHandler):
@@ -425,7 +453,7 @@ class EditMode(unittest.TestCase):
     def test_logging_in_starts_edit_mode_and_only_cards_that_can_move_get_a_handle(self):
         page = self.open()
         self.edit(page)
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Save", "Cancel"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Cancel"])
         self.assertEqual(page.locator("#hl-editbtn button:visible").all_inner_texts(), ["Editing", "Look"])
         self.assertTrue(page.locator("#hl-editbtn button").first.is_disabled())
         self.assertTrue(self.btn(page, "Save").is_disabled())
@@ -479,9 +507,14 @@ class EditMode(unittest.TestCase):
     def saved_sizes(self):
         """The sizes block of custom.css as {key: {"w": px or None, "h": px or None}}, read from the marks at the end of each rule."""
         out = {}
-        for key, w, h in re.findall(r"/\* ((?:card|group|top|flow):[^|*]+)\|(\d*)\|(\d*) \*/", self.saved_css()):
+        for key, w, h, o in re.findall(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*)\|(\d*)(?:\|(\d*))? \*/", self.saved_css()):
             out[key] = {"w": int(w) if w else None, "h": int(h) if h else None}
+            if o:
+                out[key]["o"] = int(o)
         return out
+
+    def saved_colors(self):
+        return dict(re.findall(r"/\* color:((?:card|group|link|bgroup|graph):[^|*]+)\|(#[0-9a-f]{6}) \*/", self.saved_css()))
 
     def undo_through_the_panel(self):
         login = urllib.request.Request("http://127.0.0.1:%d/api/login" % self.panel_port, data=json.dumps({"password": PASSWORD}).encode(), method="POST", headers={"X-Panel": "1", "Content-Type": "application/json"})
@@ -1138,6 +1171,7 @@ class EditMode(unittest.TestCase):
         page = self.open()
         self.edit(page)
         self.pull(page, "#tailscale-card > .hl-rz-se", -80, 40)
+        page.evaluate("document.getElementById('inner_wrapper').scrollTop = 200")
         self.pull(page, "#adguard-card > .hl-rz-se", -40, 20)
         with open(self.services, encoding="utf-8") as f:
             text = f.read()
@@ -1260,7 +1294,7 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["AdGuard Home", "Tailscale"])
         self.assertTrue(self.btn(page, "Save").is_enabled())
         self.btn(page, "Cancel").click()
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Save", "Discard changes?"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Discard changes?"])
         self.btn(page, "Discard changes?").click()
         self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
         self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
@@ -1579,7 +1613,7 @@ class EditMode(unittest.TestCase):
             const f = document.getElementById('hl-edit-bridge');
             const o = new URL(f.src).origin;
             window.addEventListener('message', e => { if (e.data && e.data.type === 'edit-reply') resolve(e.data); });
-            f.contentWindow.postMessage({ hle: 1, id: 901, op: 'card', card: { op: 'move', group: 'Network & DNS', name: 'Tailscale', to: 'Files & Photos' } }, o);
+            f.contentWindow.postMessage({ hle: 1, id: 901, op: 'card', card: { op: 'explode', group: 'Network & DNS', name: 'Tailscale', to: 'Files & Photos' } }, o);
         })""")
         self.assertFalse(got["ok"])
         self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
@@ -1718,7 +1752,7 @@ class EditMode(unittest.TestCase):
         page = self.open(1200, "links.html")
         self.edit(page)
         before = page.url
-        page.locator("li.bookmark > a").first.click(position={"x": 8, "y": 8})
+        page.locator("li.bookmark > a").first.click()
         page.wait_for_timeout(300)
         self.assertEqual(page.url, before)
 
@@ -2629,14 +2663,15 @@ class EditMode(unittest.TestCase):
         page.wait_for_selector("#hl-docker", state="attached", timeout=10000)
         page.wait_for_timeout(1500)
         page.evaluate("""() => {
-            const box = document.getElementById('hl-docker'); box.style.cssText = 'height:60px;width:200px;background:#345';
+            const box = document.querySelector('#hl-graphs .hl-dk-card') || (() => { const c = document.createElement('div'); c.className = 'hl-dk-card'; document.getElementById('hl-graphs').appendChild(c); return c; })();
+            box.style.cssText = 'height:60px;width:200px;background:#345';
             const tip = document.createElement('div'); tip.id = 'tipx'; tip.className = 'hl-dk-tip'; tip.style.cssText = 'position:absolute;top:40px;left:10px;height:200px;width:150px;background:#a33;pointer-events:auto !important;opacity:1 !important;display:block !important';
             box.appendChild(tip);
         }""")
-        r = page.evaluate("() => { const r = document.getElementById('hl-docker').getBoundingClientRect(); return [r.left, r.top, window.innerHeight]; }")
+        r = page.evaluate("() => { const r = document.querySelector('#hl-graphs .hl-dk-card').getBoundingClientRect(); return [r.left, r.top, window.innerHeight]; }")
         self.assertLess(r[1] + 200, r[2], "the graph is on the screen")
         page.mouse.move(r[0] + 5, r[1] + 5)
-        self.assertEqual(page.locator("#hl-docker").evaluate("e => getComputedStyle(e).zIndex"), "40")
+        self.assertEqual(page.locator("#hl-graphs .hl-dk-card:hover").evaluate("e => getComputedStyle(e).zIndex"), "40")
         top = page.evaluate("() => { const r = document.getElementById('tipx').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 150).id; }")
         self.assertEqual(top, "tipx", "nothing below the graph is drawn over the pop-up")
 
@@ -3039,6 +3074,627 @@ class EditMode(unittest.TestCase):
         self.assertTrue(self.btn(page, "Save").is_enabled(), "the corner change is still waiting")
         self.save_and_wait(page)
         self.assertEqual(self.look_data()["radius"], 31)
+
+
+    # ---- Links, groups of links, charts and colors ----
+
+    def save_and_reload(self, page):
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+
+    def link_tops(self, page):
+        page.wait_for_selector("a[data-bm=twitch]", state="attached")
+        return page.evaluate("() => ['youtube', 'twitch'].map(b => Math.round(document.querySelector('li.bookmark:has(> a[data-bm=' + b + '])').getBoundingClientRect().top))")
+
+    def group_tops(self, page):
+        page.wait_for_selector(".bookmark-group[data-group=productivity]", state="attached")
+        return page.evaluate("() => ['entertainment', 'productivity'].map(g => Math.round(document.querySelector('.bookmark-group[data-group=' + g + ']').getBoundingClientRect().top))")
+
+    def link_width(self, page, b):
+        page.wait_for_selector("a[data-bm=" + b + "]", state="attached")
+        return page.evaluate("b => Math.round(document.querySelector('li.bookmark:has(> a[data-bm=' + b + '])').getBoundingClientRect().width)", b)
+
+    def test_links_have_handles_on_every_side_and_a_group_of_links_on_a_tab_of_links_does_too(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        self.assertEqual(page.locator("li.bookmark[data-hl-size^='link:'] > .hl-rz").count(), 24, "four edges and four corners on each of the 3 links")
+        self.assertEqual(page.locator(".bookmark-group[data-hl-size^='bgroup:'] > .hl-rz").count(), 16, "and on each of the 2 groups")
+        keys = page.locator("li.bookmark").evaluate_all("els => els.map(e => e.getAttribute('data-hl-size'))")
+        self.assertEqual(keys, ["link:entertainment/youtube", "link:entertainment/twitch", "link:productivity/github"])
+        self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.bookmark-group')).overflow"), "visible", "the group does not clip its handles while it is edited")
+        plain = self.open(1200, "links.html")
+        self.edit(plain)
+        self.assertEqual(plain.locator("li.bookmark > .hl-rz").count(), 24, "links have a width of their own wherever they are")
+        self.assertEqual(plain.locator(".bookmark-group > .hl-rz").count(), 0, "a group beside other things has no size of its own")
+        self.assertEqual(self.errors, [])
+
+    def test_a_link_made_wider_keeps_its_width_the_next_link_drops_down_and_the_size_is_saved_and_shown_again_after_a_reload(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        before = self.link_width(page, "youtube")
+        self.pull(page, "li.bookmark:has(> a[data-bm=youtube]) > .hl-rz-e", -60, 0)
+        self.assertLess(self.link_width(page, "youtube"), before - 40, "narrower")
+        a, b = self.link_tops(page)
+        self.assertGreater(b, a, "the next link stays below, as the list has one column")
+        self.assertTrue(page.locator("li.bookmark:has(> a[data-bm=youtube])").evaluate("e => e.parentNode.hasAttribute('data-hl-flow')"))
+        shown = (self.link_width(page, "youtube"), self.link_tops(page)[1] - self.link_tops(page)[0])
+        self.save_and_reload(page)
+        saved = self.saved_sizes()
+        self.assertIsNotNone(saved["link:entertainment/youtube"]["w"])
+        self.assertEqual(saved["lflow:entertainment"]["w"], 1)
+        fresh = self.open(1200, "linktab.html")
+        fresh.add_style_tag(content=self.saved_css())
+        self.assertEqual(self.link_width(fresh, "youtube"), shown[0], "the saved rules give what the preview showed")
+        self.assertAlmostEqual(self.link_tops(fresh)[1] - self.link_tops(fresh)[0], shown[1], delta=2)
+        self.assertEqual(self.errors, [])
+
+    def test_a_link_pulled_up_from_its_top_edge_gets_a_height_of_its_own(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        h = self.rect(page, "li.bookmark:has(> a[data-bm=twitch])")["h"]
+        self.pull(page, "li.bookmark:has(> a[data-bm=twitch]) > .hl-rz-s", 0, 40)
+        self.assertGreater(self.rect(page, "li.bookmark:has(> a[data-bm=twitch])")["h"], h + 20)
+        self.save_and_reload(page)
+        self.assertIsNotNone(self.saved_sizes()["link:entertainment/twitch"]["h"])
+
+    def test_a_group_of_links_made_wider_pushes_the_group_beside_it_down_and_is_saved(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        a, b = self.group_tops(page)
+        self.assertEqual(a, b, "side by side at first")
+        self.pull(page, ".bookmark-group[data-group=entertainment] > .hl-rz-e", 400, 0)
+        a, b = self.group_tops(page)
+        self.assertGreater(b, a, "no room beside it any more, so the group beside it dropped down")
+        self.assertEqual(page.locator("#layout-groups").evaluate("e => e.hasAttribute('data-hl-flow')"), True)
+        self.save_and_reload(page)
+        saved = self.saved_sizes()
+        self.assertGreater(saved["bgroup:entertainment"]["w"], 600)
+        self.assertIn("/* bflow */", self.saved_css())
+        fresh = self.open(1200, "linktab.html")
+        fresh.add_style_tag(content=self.saved_css())
+        a, b = self.group_tops(fresh)
+        self.assertGreater(b, a, "the saved page keeps the group below")
+        self.assertEqual(self.errors, [])
+
+    def test_a_group_of_links_made_wider_to_the_left_takes_the_start_of_its_row_and_the_group_on_its_left_drops_down(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        order = lambda: page.evaluate("() => [...document.querySelectorAll('.bookmark-group')].map(g => g.getAttribute('data-group'))")
+        self.assertEqual(order(), ["entertainment", "productivity"])
+        x, y = self.centre(page, ".bookmark-group[data-group=productivity] > .hl-rz-w")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - 400, y, steps=6)
+        self.assertEqual(order(), ["productivity", "entertainment"], "it takes the start of the row")
+        a, b = self.group_tops(page)
+        self.assertGreater(a, b, "Entertainment dropped below it")
+        page.mouse.up()
+        self.save_and_reload(page)
+        with open(self.bookmarks, encoding="utf-8") as f:
+            text = f.read()
+        self.assertLess(text.index("Productivity"), text.index("Entertainment"), "Save keeps the new order")
+
+    def test_the_arrow_keys_on_a_link_edge_change_its_width_by_steps(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        w = self.link_width(page, "twitch")
+        page.locator("li.bookmark:has(> a[data-bm=twitch]) > .hl-rz-e").focus()
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        self.assertAlmostEqual(self.link_width(page, "twitch"), w - 40, delta=1)
+
+    def test_a_link_pencil_has_a_color_field_that_is_saved_with_the_link_and_shown_again_after_the_reload(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        self.lpencil(page, "YouTube").click()
+        self.assertEqual(page.locator(".hl-dlg .hl-color").count(), 1)
+        self.assertEqual(page.locator(".hl-dlg .hl-clr-sw").count(), 8)
+        page.locator(".hl-dlg .hl-clr-sw").first.click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Link saved.")
+        self.assertEqual(self.saved_colors(), {"link:entertainment/youtube": "#e5484d"})
+        with open(self.bookmarks, encoding="utf-8") as f:
+            self.assertIn("YouTube", f.read())
+        fresh = self.open(1200, "linktab.html")
+        fresh.add_style_tag(content=self.saved_css())
+        self.assertEqual(fresh.locator("li.bookmark:has(> a[data-bm=youtube])").evaluate("e => getComputedStyle(e).getPropertyValue('--lk-accent').trim()"), "229, 72, 77")
+        self.assertNotEqual(fresh.locator("li.bookmark:has(> a[data-bm=twitch])").evaluate("e => getComputedStyle(e).getPropertyValue('--lk-accent').trim()"), "229, 72, 77", "the other link is left alone")
+
+    def test_a_color_that_was_set_shows_in_the_window_and_default_takes_it_away(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        self.lpencil(page, "YouTube").click()
+        page.locator(".hl-dlg .hl-clr-sw").nth(5).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Link saved.")
+        self.assertEqual(self.saved_colors(), {"link:entertainment/youtube": "#3e63dd"})
+        page.wait_for_selector("html.hl-editing", timeout=15000)
+        self.lpencil(page, "YouTube").click()
+        self.assertEqual(page.locator(".hl-dlg .hl-clr-sw[aria-pressed=true]").count(), 1)
+        page.locator(".hl-dlg").get_by_role("button", name="Default", exact=True).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Link saved.")
+        self.assertEqual(self.saved_colors(), {})
+
+    def test_a_renamed_link_and_a_renamed_group_of_links_keep_their_size_and_color(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        self.lpencil(page, "Twitch").click()
+        page.locator(".hl-dlg .hl-clr-sw").nth(2).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Link saved.")
+        self.lpencil(page, "Twitch").click()
+        self.dlg_in(page, "Name").fill("Twitch TV")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Link saved.")
+        self.assertEqual(self.saved_colors(), {"link:entertainment/twitch-tv": "#f5d90a"}, "the color moved with the name")
+
+    def test_a_group_of_links_pencil_has_a_color_field_and_a_rename_changes_nothing_else_about_it(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        page.locator(".bookmark-group[data-group=productivity] > .hl-gedit").click()
+        page.locator(".hl-dlg .hl-clr-sw").nth(3).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Color saved.")
+        self.assertEqual(self.saved_colors(), {"bgroup:productivity": "#30a46c"})
+        page.wait_for_selector("html.hl-editing", timeout=15000)
+        page.locator(".bookmark-group[data-group=productivity] > .hl-gedit").click()
+        self.dlg_in(page, "Group name").fill("Work")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Group renamed.")
+        self.assertEqual(self.saved_colors(), {"bgroup:work": "#30a46c"})
+
+    def test_a_color_for_a_card_is_saved_with_the_card_and_shown_after_the_reload(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Tailscale").click()
+        page.locator(".hl-dlg .hl-clr-sw").nth(4).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Card saved.")
+        self.assertEqual(self.saved_colors(), {"card:tailscale-card": "#12a594"})
+        self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"], "the card itself was not rewritten")
+        fresh = self.open()
+        fresh.add_style_tag(content=self.saved_css())
+        self.assertEqual(fresh.locator("#tailscale-card").evaluate("e => getComputedStyle(e).getPropertyValue('--lk-accent').trim()"), "18, 165, 148")
+
+    def test_a_color_and_a_rename_of_a_card_are_written_together_with_one_reload(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Tailscale").click()
+        self.dlg_in(page, "Name").fill("VPN")
+        page.locator(".hl-dlg .hl-clr-sw").nth(1).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Card saved.")
+        self.assertEqual(self.file_cards()["Network & DNS"], ["VPN", "AdGuard Home"])
+        self.assertEqual(self.saved_colors(), {"card:tailscale-card": "#f76b15"})
+
+    def test_the_bridge_only_takes_colors_in_the_form_of_the_panel(self):
+        page = self.open()
+        self.edit(page)
+        bad = page.evaluate("""() => new Promise(ok => { const f = document.getElementById('hl-edit-bridge'); const id = 9001;
+            window.addEventListener('message', e => { if (e.data && e.data.id === id) ok(e.data); });
+            f.contentWindow.postMessage({ hle: 1, id, op: 'colors', colors: { 'card:tailscale-card': 'red' } }, f.src.split('/?')[0]); })""")
+        self.assertFalse(bad["ok"])
+        self.assertEqual(self.saved_colors(), {})
+
+    # ---- Charts ----
+
+    def graph_ids(self, page):
+        return page.evaluate("() => [...document.querySelectorAll('#hl-graphs [data-hl-graph]')].sort((a, b) => (parseInt(getComputedStyle(a).order) || 0) - (parseInt(getComputedStyle(b).order) || 0) || (a.compareDocumentPosition(b) & 4 ? -1 : 1)).map(c => c.getAttribute('data-hl-graph'))")
+
+    def stats_page(self, width=1300):
+        page = self.open(width, "stats.html")
+        page.wait_for_function("() => document.querySelectorAll('#hl-graphs [data-hl-graph]').length === 4", timeout=15000)
+        return page
+
+    def test_the_four_charts_sit_in_one_box_that_wraps_two_to_a_row(self):
+        page = self.stats_page()
+        self.assertEqual(self.graph_ids(page), ["temp", "plays", "docker-cpu", "docker-mem"])
+        tops = page.evaluate("() => [...document.querySelectorAll('#hl-graphs [data-hl-graph]')].map(c => Math.round(c.getBoundingClientRect().top))")
+        self.assertEqual(tops[0], tops[1])
+        self.assertEqual(tops[2], tops[3])
+        self.assertGreater(tops[2], tops[0])
+        narrow = self.stats_page(900)
+        tops = narrow.evaluate("() => [...document.querySelectorAll('#hl-graphs [data-hl-graph]')].map(c => Math.round(c.getBoundingClientRect().top))")
+        self.assertEqual(len(set(tops)), 4, "one to a row in a narrow window")
+
+    def test_every_chart_has_a_handle_a_pencil_and_resize_handles_in_edit_mode_only(self):
+        page = self.stats_page()
+        self.assertEqual(page.locator("#hl-graphs .hl-rz, #hl-graphs .hl-xgrip, #hl-graphs .hl-xedit").count(), 0)
+        self.edit(page)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xgrip").count(), 4)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xedit").count(), 4)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph^='temp'] > .hl-rz").count(), 8)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph][data-hl-size^='graph:']").count(), 4)
+        self.assertEqual(self.errors, [])
+
+    def test_a_chart_dragged_by_its_handle_changes_places_and_the_new_order_is_saved_for_all_four(self):
+        page = self.stats_page()
+        self.edit(page)
+        self.drag(page, "[data-hl-graph=temp] > .hl-xgrip", "[data-hl-graph=docker-mem]", dy=40)
+        self.assertEqual(self.graph_ids(page), ["plays", "docker-cpu", "docker-mem", "temp"])
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.save_and_reload(page)
+        saved = self.saved_sizes()
+        self.assertEqual({k: v.get("o") for k, v in saved.items() if k.startswith("graph:")}, {"graph:plays": 1, "graph:docker-cpu": 2, "graph:docker-mem": 3, "graph:temp": 4})
+        fresh = self.stats_page()
+        fresh.add_style_tag(content=self.saved_css())
+        self.assertEqual(self.graph_ids(fresh), ["plays", "docker-cpu", "docker-mem", "temp"])
+        self.assertEqual(self.errors, [])
+
+    def test_a_chart_moved_back_to_where_it_was_is_no_change(self):
+        page = self.stats_page()
+        self.edit(page)
+        self.drag(page, "[data-hl-graph=temp] > .hl-xgrip", "[data-hl-graph=docker-mem]", dy=40)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        x, y = self.centre(page, "[data-hl-graph=temp] > .hl-xgrip")
+        box = page.locator("[data-hl-graph=plays]").bounding_box()
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 8, y + 8, steps=3)
+        page.mouse.move(box["x"] + 30, box["y"] + box["height"] / 2, steps=14)
+        page.mouse.up()
+        self.assertEqual(self.graph_ids(page), ["temp", "plays", "docker-cpu", "docker-mem"])
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+
+    def test_the_arrow_keys_on_a_chart_handle_move_it_one_place(self):
+        page = self.stats_page()
+        self.edit(page)
+        page.locator("[data-hl-graph=temp] > .hl-xgrip").focus()
+        page.keyboard.press("ArrowRight")
+        self.assertEqual(self.graph_ids(page), ["plays", "temp", "docker-cpu", "docker-mem"])
+        page.keyboard.press("ArrowLeft")
+        self.assertEqual(self.graph_ids(page), ["temp", "plays", "docker-cpu", "docker-mem"])
+
+    def test_a_chart_resized_on_all_sides_keeps_its_size_and_saves_it(self):
+        page = self.stats_page()
+        self.edit(page)
+        w = self.rect(page, "[data-hl-graph=docker-cpu]")["w"]
+        self.pull(page, "[data-hl-graph=docker-cpu] > .hl-rz-e", -200, 0)
+        self.assertLess(self.rect(page, "[data-hl-graph=docker-cpu]")["w"], w - 150)
+        h = self.rect(page, "[data-hl-graph=docker-cpu]")["h"]
+        self.pull(page, "[data-hl-graph=docker-cpu] > .hl-rz-s", 0, 100)
+        self.assertGreater(self.rect(page, "[data-hl-graph=docker-cpu]")["h"], h + 60)
+        self.assertGreater(self.rect(page, "[data-hl-graph=docker-cpu] .hl-dk-plot")["h"], 150, "the plot grows with the chart")
+        shown = self.rect(page, "[data-hl-graph=docker-cpu]")
+        self.save_and_reload(page)
+        saved = self.saved_sizes()["graph:docker-cpu"]
+        self.assertIsNotNone(saved["w"])
+        self.assertIsNotNone(saved["h"])
+        fresh = self.stats_page()
+        fresh.add_style_tag(content=self.saved_css())
+        got = self.rect(fresh, "[data-hl-graph=docker-cpu]")
+        self.assertAlmostEqual(got["w"], shown["w"], delta=2)
+        self.assertAlmostEqual(got["h"], shown["h"], delta=2)
+
+    def test_a_chart_made_wider_than_half_pushes_the_next_one_down(self):
+        page = self.stats_page()
+        self.edit(page)
+        self.pull(page, "[data-hl-graph=temp] > .hl-rz-e", 300, 0)
+        tops = page.evaluate("() => ['temp', 'plays'].map(c => Math.round(document.querySelector('[data-hl-graph=' + c + ']').getBoundingClientRect().top))")
+        self.assertGreater(tops[1], tops[0], "no room beside it any more")
+
+    def test_a_chart_pencil_has_a_color_field_only_and_the_color_is_saved_and_shown(self):
+        page = self.stats_page()
+        self.edit(page)
+        page.locator("[data-hl-graph=temp] > .hl-xedit").click()
+        self.assertEqual(page.locator(".hl-dlg .hl-color").count(), 1)
+        self.assertEqual(page.locator(".hl-dlg input[type=text], .hl-dlg input[type=url]").count(), 0, "a chart has nothing else to edit")
+        page.locator(".hl-dlg .hl-clr-sw").nth(6).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        page.wait_for_event("load", timeout=20000)
+        self.assertEqual(self.saved_colors(), {"graph:temp": "#8e4ec6"})
+        fresh = self.stats_page()
+        fresh.add_style_tag(content=self.saved_css())
+        self.assertEqual(fresh.locator("[data-hl-graph=temp]").evaluate("e => getComputedStyle(e).getPropertyValue('--lk-accent').trim()"), "142, 78, 198")
+
+    def test_a_chart_that_is_drawn_again_while_editing_keeps_its_unsaved_size_and_place(self):
+        page = self.stats_page()
+        self.edit(page)
+        self.pull(page, "[data-hl-graph=docker-cpu] > .hl-rz-e", -200, 0)
+        w = self.rect(page, "[data-hl-graph=docker-cpu]")["w"]
+        page.evaluate("() => { const d = document.getElementById('hl-docker'); const n = d.children[0].cloneNode(true); d.replaceChildren(...[...d.children].map(c => c.cloneNode(true))); }")
+        page.wait_for_timeout(400)
+        self.assertEqual(page.locator("[data-hl-graph=docker-cpu] > .hl-rz").count(), 8, "the handles are on the new chart")
+        self.assertAlmostEqual(self.rect(page, "[data-hl-graph=docker-cpu]")["w"], w, delta=2)
+
+    def test_the_charts_box_is_hidden_when_the_page_has_no_stats(self):
+        page = self.stats_page()
+        page.evaluate("document.querySelector('li[id^=stat-]').remove()")
+        page.wait_for_function("() => document.getElementById('hl-graphs').hidden", timeout=5000)
+
+    # ---- Layout window, group window, card extras, restore ----
+    def open_layout(self, page):
+        self.btn(page, "Layout").click()
+        page.wait_for_selector(".hl-dlg .hl-ltab", timeout=10000)
+
+    def settings_file(self):
+        with open(self.settings, encoding="utf-8") as f:
+            return f.read()
+
+    def lay_tabs(self, page):
+        return page.locator(".hl-dlg .hl-ltab").evaluate_all("els => els.map(e => [e.querySelector('.hl-lhead input').value, [...e.querySelectorAll('.hl-lname')].map(n => n.textContent)])")
+
+    def test_the_layout_button_is_in_the_bar_only_while_editing_and_lists_the_tabs_with_their_groups(self):
+        page = self.open()
+        self.assertFalse(page.locator("#hl-editbar .hl-eb", has_text="Layout").is_visible())
+        self.edit(page)
+        self.assertTrue(self.btn(page, "Layout").is_visible())
+        self.open_layout(page)
+        # The stand-in settings do not list the two groups of links, so the panel puts them on the first tab.
+        self.assertEqual(self.lay_tabs(page), [["Home", ["Network & DNS", "Files & Photos", "Media & Entertainment", "Entertainment", "Productivity"]], ["Customize", ["Customize"]]])
+        self.assertEqual(page.locator('.hl-dlg select[aria-label^="Groups in a row"]').count(), 0, "a tab of cards has no groups-in-a-row choice")
+        self.assertEqual(self.errors, [])
+
+    def test_a_group_moved_to_a_new_tab_is_saved_in_the_settings_and_shown_after_the_reload(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        page.locator('.hl-dlg input[aria-label="Name of the new tab"]').fill("Media")
+        page.locator(".hl-dlg").get_by_role("button", name="Add a tab", exact=True).click()
+        page.locator('.hl-dlg select[aria-label="Move Media & Entertainment to a tab"]').select_option("Media")
+        self.assertEqual(self.lay_tabs(page)[-1], ["Media", ["Media & Entertainment"]])
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        self.wait_again(page, "Layout saved.")
+        self.assertRegex(self.settings_file(), r"Media & Entertainment:\s+tab: Media")
+        self.assertEqual(self.file_cards()["Media & Entertainment"], ["Navidrome", "Jellyfin"], "the cards were not touched")
+        self.open_layout(page)
+        self.assertEqual([t[0] for t in self.lay_tabs(page)], ["Home", "Customize", "Media"])
+
+    def test_a_tab_renamed_in_the_layout_window_carries_its_groups_along(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        box = page.locator('.hl-dlg input[aria-label="Name of the tab Home"]')
+        box.fill("Main")
+        box.press("Tab")
+        self.assertEqual(self.lay_tabs(page)[0][0], "Main")
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        self.wait_again(page, "Layout saved.")
+        text = self.settings_file()
+        self.assertEqual(len(re.findall(r"tab: Main", text)), 5, "every group of the tab, the two of links too")
+        self.assertNotIn("tab: Home", text)
+
+    def test_the_layout_window_refuses_a_second_tab_with_the_same_name_and_an_empty_name(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        page.locator(".hl-dlg").get_by_role("button", name="Add a tab", exact=True).click()
+        self.assertIn("Type a name", page.locator(".hl-dlg .hl-err").text_content())
+        page.locator('.hl-dlg input[aria-label="Name of the new tab"]').fill("Home")
+        page.locator(".hl-dlg").get_by_role("button", name="Add a tab", exact=True).click()
+        self.assertIn("already a tab called", page.locator(".hl-dlg .hl-err").text_content())
+        self.assertEqual(len(self.lay_tabs(page)), 2)
+
+    def test_the_order_of_groups_and_tabs_is_changed_with_the_buttons_and_saved(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        page.locator('.hl-dlg button[aria-label="Move Network & DNS down"]').click()
+        self.assertEqual(self.lay_tabs(page)[0][1][:2], ["Files & Photos", "Network & DNS"])
+        self.assertTrue(page.locator('.hl-dlg button[aria-label="Move Files & Photos up"]').is_disabled())
+        page.locator('.hl-dlg button[aria-label="Move the tab Home to the right"]').click()
+        self.assertEqual([t[0] for t in self.lay_tabs(page)], ["Customize", "Home"])
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        self.wait_again(page, "Layout saved.")
+        text = self.settings_file()
+        self.assertLess(text.index("Customize:"), text.index("Files & Photos:"))
+        self.assertLess(text.index("Files & Photos:"), text.index("Network & DNS:"))
+        self.open_layout(page)
+        self.assertEqual(self.lay_tabs(page)[1][1][:2], ["Files & Photos", "Network & DNS"])
+
+    def test_a_group_can_be_shown_as_a_row_with_columns_and_another_icon(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        page.locator('.hl-dlg select[aria-label="Shape of Files & Photos"]').select_option("row")
+        page.locator('.hl-dlg input[aria-label="Columns of Files & Photos"]').fill("3")
+        page.locator('.hl-dlg input[aria-label="Icon of Files & Photos"]').fill("mdi-camera")
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        self.wait_again(page, "Layout saved.")
+        text = self.settings_file()
+        block = text[text.index("Files & Photos:"):text.index("Media & Entertainment:")]
+        self.assertIn("style: row", block)
+        self.assertIn("columns: 3", block)
+        self.assertIn("icon: mdi-camera", block)
+        self.assertIn("style: row", block)
+        self.assertNotIn("style: row", text[text.index("Network & DNS:"):text.index("Files & Photos:")], "the other groups kept their shape")
+
+    def test_a_tab_of_links_offers_groups_in_a_row_and_keeps_the_choice(self):
+        with open(self.settings, "a", encoding="utf-8") as f:
+            f.write("  Entertainment:\n    tab: Links\n    icon: mdi-popcorn\n  Productivity:\n    tab: Links\n")
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        self.assertEqual(page.locator('.hl-dlg select[aria-label="Groups in a row on Home"]').count(), 0)
+        per = page.locator('.hl-dlg select[aria-label="Groups in a row on Links"]')
+        self.assertEqual(per.count(), 1)
+        per.select_option("3")
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        self.wait_again(page, "Layout saved.")
+        self.assertRegex(self.css_file(), r"homelab groups per row[^\n]*\n[^\n]*Links[^\n]*3")
+        self.open_layout(page)
+        self.assertEqual(page.locator('.hl-dlg select[aria-label="Groups in a row on Links"]').input_value(), "3")
+
+    def test_closing_the_layout_window_or_saving_it_unchanged_writes_nothing(self):
+        page = self.open()
+        self.edit(page)
+        before = self.settings_file()
+        self.open_layout(page)
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        page.wait_for_selector(".hl-dlg", state="detached", timeout=5000)
+        self.assertEqual(self.settings_file(), before)
+        self.open_layout(page)
+        page.locator('.hl-dlg button[aria-label="Move Network & DNS down"]').click()
+        page.locator(".hl-dlg").get_by_role("button", name="Cancel", exact=True).click()
+        self.assertEqual(self.settings_file(), before)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+
+    def test_a_tab_without_a_group_is_not_kept_and_the_window_says_so(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        page.locator('.hl-dlg input[aria-label="Name of the new tab"]').fill("Empty")
+        page.locator(".hl-dlg").get_by_role("button", name="Add a tab", exact=True).click()
+        self.assertIn("not kept", page.locator(".hl-dlg .hl-ltab").last.text_content())
+        page.locator('.hl-dlg select[aria-label="Shape of Files & Photos"]').select_option("row")
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        self.wait_again(page, "Layout saved.")
+        self.assertNotIn("Empty", self.settings_file())
+
+    def test_the_layout_change_is_one_step_that_undo_in_the_panel_takes_back(self):
+        page = self.open()
+        self.edit(page)
+        before = self.settings_file()
+        self.open_layout(page)
+        page.locator('.hl-dlg select[aria-label="Shape of Files & Photos"]').select_option("row")
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        self.wait_again(page, "Layout saved.")
+        self.assertNotEqual(self.settings_file(), before)
+        self.undo_through_the_panel()
+        self.assertEqual(self.settings_file(), before)
+
+    def edit_group(self, page, name):
+        page.locator('.hl-gedit-c[data-group="%s"]' % name).click()
+        page.wait_for_selector(".hl-dlg", timeout=5000)
+
+    def test_every_open_group_has_an_edit_group_button_and_the_customize_group_has_none(self):
+        page = self.open()
+        self.assertEqual(page.locator(".hl-gedit-c").count(), 0)
+        self.edit(page)
+        self.assertEqual(page.locator(".hl-gedit-c").evaluate_all("els => els.map(e => e.getAttribute('data-group'))"), ["Network & DNS", "Files & Photos", "Media & Entertainment"])
+        bad = page.evaluate("""() => [...document.querySelectorAll('.hl-gedit-c')].map(b => { const a = b.parentNode.querySelector('.hl-gadd'), x = b.getBoundingClientRect(), y = a.getBoundingClientRect(); return x.right > y.left + 1 || !x.width; })""")
+        self.assertEqual(bad, [False, False, False], "the button sits beside Add card, not on it")
+
+    def test_a_group_is_renamed_in_its_window_with_the_cards_and_the_icon_and_color_kept(self):
+        page = self.open()
+        self.edit(page)
+        self.edit_group(page, "Files & Photos")
+        self.dlg_in(page, "Group name").fill("Photos")
+        page.locator(".hl-dlg .hl-clr-sw").nth(5).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Group renamed.")
+        self.assertEqual(self.file_cards()["Photos"], ["Immich", "Nextcloud"])
+        self.assertNotIn("Files & Photos", self.file_cards())
+        self.assertIn("mdi-folder-multiple-image", self.settings_file()[self.settings_file().index("Photos:"):])
+        self.assertEqual(self.saved_colors(), {"group:Photos": "#3e63dd"})
+
+    def test_the_icon_of_a_group_is_changed_in_its_window(self):
+        page = self.open()
+        self.edit(page)
+        self.edit_group(page, "Network & DNS")
+        page.locator('.hl-dlg input[aria-label="Icon"]').fill("mdi-router")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Group saved.")
+        text = self.settings_file()
+        self.assertIn("icon: mdi-router", text[text.index("Network & DNS:"):text.index("Files & Photos:")])
+
+    def test_a_group_is_removed_after_the_question_and_undo_brings_it_back(self):
+        page = self.open()
+        self.edit(page)
+        before = self.file_cards()
+        self.edit_group(page, "Media & Entertainment")
+        page.locator(".hl-dlg").get_by_role("button", name="Remove the group", exact=True).first.click()
+        self.assertIn("2 cards", page.locator(".hl-dlg .hl-confirm").text_content())
+        self.assertEqual(self.file_cards(), before, "nothing is removed before the answer")
+        page.locator(".hl-dlg .hl-confirm").get_by_role("button", name="Keep it", exact=True).click()
+        self.assertEqual(self.file_cards(), before)
+        page.locator(".hl-dlg").get_by_role("button", name="Remove the group", exact=True).first.click()
+        page.locator(".hl-dlg .hl-confirm").get_by_role("button", name="Remove the group", exact=True).click()
+        self.wait_again(page, "Group removed.")
+        self.assertNotIn("Media & Entertainment", self.file_cards())
+        self.undo_through_the_panel()
+        self.assertEqual(self.file_cards(), before)
+
+    def test_a_group_name_that_is_empty_is_refused_and_nothing_is_written(self):
+        page = self.open()
+        self.edit(page)
+        before = self.file_cards()
+        self.edit_group(page, "Network & DNS")
+        self.dlg_in(page, "Group name").fill("")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.assertIn("Type a name", page.locator(".hl-dlg .hl-err").text_content())
+        self.assertEqual(self.file_cards(), before)
+
+    def test_a_group_window_without_changes_closes_without_writing(self):
+        page = self.open()
+        self.edit(page)
+        before = (self.file_cards(), self.settings_file())
+        self.edit_group(page, "Network & DNS")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        page.wait_for_selector(".hl-dlg", state="detached", timeout=5000)
+        self.assertEqual((self.file_cards(), self.settings_file()), before)
+
+    def test_a_card_is_moved_to_another_group_from_its_window_and_the_group_can_be_new(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Tailscale").click()
+        page.locator('.hl-dlg select[aria-label="Group"]').select_option("Files & Photos")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Card saved.")
+        self.assertEqual(self.file_cards()["Files & Photos"][-1], "Tailscale")
+        self.assertEqual(self.file_cards()["Network & DNS"], ["AdGuard Home"])
+        self.pencil(page, "Nextcloud").click()
+        page.locator('.hl-dlg select[aria-label="Group"]').select_option("__new")
+        page.locator('.hl-dlg input[aria-label="New group name"]').fill("Cloud")
+        page.locator('.hl-dlg select[aria-label="Tab for the new group"]').select_option("Customize")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Card saved.")
+        self.assertEqual(self.file_cards()["Cloud"], ["Nextcloud"])
+        text = self.settings_file()
+        self.assertRegex(text, r"Cloud:\s+tab: Customize")
+
+    def test_a_new_group_needs_a_name_before_the_card_is_moved(self):
+        page = self.open()
+        self.edit(page)
+        before = self.file_cards()
+        self.pencil(page, "Tailscale").click()
+        page.locator('.hl-dlg select[aria-label="Group"]').select_option("__new")
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.assertIn("Type a name for the new group", page.locator(".hl-dlg .hl-err").text_content())
+        self.assertEqual(self.file_cards(), before)
+
+    def test_add_card_can_put_the_new_card_into_a_new_group(self):
+        page = self.open()
+        self.edit(page)
+        page.locator(".services-group:has(#tailscale-card) > .hl-gadd").click()
+        page.wait_for_selector(".hl-dlg", timeout=5000)
+        page.locator('.hl-dlg select[aria-label="Group"]').select_option("__new")
+        page.locator('.hl-dlg input[aria-label="New group name"]').fill("Tools")
+        self.dlg_in(page, "Name").fill("Paperless")
+        self.dlg_in(page, "Address").fill("http://192.168.1.5:9")
+        page.locator(".hl-dlg").get_by_role("button", name="Add the card", exact=True).click()
+        self.wait_again(page, "Card added.")
+        self.assertEqual(self.file_cards()["Tools"], ["Paperless"])
+
+    def test_the_restore_button_asks_first_and_then_puts_the_cards_back_as_one_step(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        page.locator(".hl-dlg").get_by_role("button", name="Put HomeLab's Cards Back", exact=True).click()
+        page.wait_for_selector(".hl-dlg", timeout=5000)
+        self.assertEqual(page.locator(".hl-dlg h2, .hl-dlg .hl-title").first.text_content().strip(), "Put HomeLab's cards back?")
+        before = (self.file_cards(), self.settings_file())
+        page.locator(".hl-dlg").get_by_role("button", name="Cancel", exact=True).click()
+        self.assertEqual((self.file_cards(), self.settings_file()), before)
+        self.open_layout(page)
+        page.locator(".hl-dlg").get_by_role("button", name="Put HomeLab's Cards Back", exact=True).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Put Them Back", exact=True).click()
+        self.wait_again(page, "HomeLab's cards are back.")
+        self.assertEqual(self.errors, [])
+
+    def test_the_bridge_passes_the_group_layout_and_restore_actions_and_nothing_else(self):
+        page = self.open()
+        self.edit(page)
+        got = self.bridge(page, "group", group={"op": "rename", "group": "Network & DNS", "to": "X", "evil": "1"})
+        self.assertTrue(got.get("ok"), got)
+        self.assertEqual(self.file_cards()["X"], ["Tailscale", "AdGuard Home"], "the fields of the dialog are used, an extra one is dropped")
+        self.assertNotIn("evil", self.hp_file("services.yaml"))
+        refused = self.bridge(page, "group", group={"op": "explode", "group": "Network & DNS"})
+        self.assertFalse(refused.get("ok"))
+        self.assertEqual(self.bridge(page, "layout", tabs="no").get("ok"), False)
+        self.assertNotEqual(self.bridge(page, "nothing").get("ok"), True, "an action that is not on the list gets no go")
+        self.assertIn("X", self.file_cards())
 
 
 if __name__ == "__main__":

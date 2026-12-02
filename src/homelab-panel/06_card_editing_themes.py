@@ -196,10 +196,12 @@ def card_move(tx, lines, group, name, to, tab=None, before=None, keep_empty=Fals
 
 
 def api_arrange(body):
-    """Apply an arrangement made on the dashboard itself: the order of the groups on one tab, the cards in each group and, when they are sent, the sizes of cards, groups and top bar widgets. It is one change, so Undo takes it back in one step. A card is looked up only inside the groups that were sent, because other tabs may hold a card with the same name."""
+    """Apply an arrangement made on the dashboard itself: the order of the groups on one tab, the cards in each group and, when they are sent, the sizes of cards, groups, links, charts and top bar widgets. It is one change, so Undo takes it back in one step. A card is looked up only inside the groups that were sent, because other tabs may hold a card with the same name. A tab with no cards to arrange (the tab of links, or the charts) sends sizes only."""
     tab = clean_text(body.get("tab"), "The tab name", 24)
     want = body.get("groups")
-    if not isinstance(want, list) or not want or len(want) > 60:
+    if want in (None, []) and body.get("sizes") is not None:
+        want = []
+    if not isinstance(want, list) or len(want) > 60 or (not want and body.get("sizes") is None):
         raise Fail("The arrangement is missing.")
     tx = Tx("Dashboard arranged")
     lines = tx.get(SERVICES).split("\n")
@@ -245,6 +247,14 @@ def api_arrange(body):
         for i, n in zip(slots, order):
             out[i] = by[n]
         tx.put(SETTINGS, layout_write(text, out))
+    tx.commit()
+    return {}
+
+
+def api_colors(body):
+    """Give cards, groups, links, groups of links or charts a color of their own, or take it away. One change of its own, so Undo takes it back."""
+    tx = Tx("Color changed")
+    colors_apply(tx, body.get("colors"), tx.get(SERVICES).split("\n"))
     tx.commit()
     return {}
 

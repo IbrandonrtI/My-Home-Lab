@@ -75,7 +75,7 @@ FONTS = {"default": "inherit",
          "mono": 'ui-monospace, "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace',
          "rounded": 'ui-rounded, "SF Pro Rounded", Nunito, system-ui, sans-serif'}
 PAINT_STYLES = ("gradient", "solid")
-NO_PAINT = ("customize-card", "linkedit-card", "terminal-card")
+NO_PAINT = ("customize-card", "terminal-card")
 # Bump the number when the pictures change, so a picture stored by an older version is fetched again.
 THEME_PIC_REV = "-v3"
 THEME_PICTURES = "https://raw.githubusercontent.com/IbrandonrtI/My-Home-Lab/main/theme-pictures/"

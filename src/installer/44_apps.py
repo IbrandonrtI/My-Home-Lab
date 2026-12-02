@@ -140,9 +140,9 @@ def watching_card_wanted(svc):
 
 @step
 class WatchingCard(Step):
-    """Once: put Jellyfin right under Navidrome and add the Continue Watching card under Jellyfin. After that the cards are ordered on the Cards screen, and a removed card stays removed."""
+    """Once: put Jellyfin right under Navidrome and add the Continue Watching card under Jellyfin. After that the cards are ordered in Edit mode, and a removed card stays removed."""
     id, group = "watching-card", "Homepage"
-    title = "Continue Watching card under Jellyfin (added once; move it on the Cards screen)"
+    title = "Continue Watching card under Jellyfin (added once; move it in Edit mode)"
     needs = ("stack-jellyfin", "homepage-files")
 
     def applies(self):
@@ -212,9 +212,9 @@ def services_with_new_downloaders(text, handled):
 
 @step
 class DownloadersCard(Step):
-    """Add a closed Downloaders dropdown under the players and put the download apps under it. Apps that get their card later (MeTube, say) are put there once too. After that the order is set on the Cards screen."""
+    """Add a closed Downloaders dropdown under the players and put the download apps under it. Apps that get their card later (MeTube, say) are put there once too. After that the order is set in Edit mode."""
     id, group = "downloaders-card", "Homepage"
-    title = "Downloaders dropdown under the players (apps are put in once; change it on the Cards screen)"
+    title = "Downloaders dropdown under the players (apps are put in once; change it in Edit mode)"
     needs = ("homepage-files", "stack-music-downloader", "watching-card")
 
     def applies(self):

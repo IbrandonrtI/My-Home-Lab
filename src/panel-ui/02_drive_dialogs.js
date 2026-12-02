@@ -1,23 +1,11 @@
-let footEl = null, footSave = null;
-function saveButton(off, fn) {
-  if (!footSave) footSave = h("button", { class: "primary" }, "Save");
-  footSave.disabled = off; footSave.onclick = fn;
-  return footSave;
-}
-function drawFoot(dirty, onSave, onRevert, extra) {
+let footEl = null;
+// The buttons at the top right: Undo (it takes back the last change from Edit mode too), the panel in its own tab, and Log Out.
+function drawFoot() {
   if (!footEl) return;
   put(footEl,
-    onSave ? h("div", { class: "state" + (dirty ? " dirty" : ""), title: dirty ? "There are unsaved changes." : "Everything shown is saved." }, dirty ? "Unsaved Changes" : "Saved") : null,
-    onRevert ? h("button", { disabled: !dirty, onclick: onRevert }, "Discard Changes") : null,
-    extra || null,
-    NOSAVE.includes(view) ? null : h("button", { disabled: !S.undo, onclick: doUndo, title: S.undo ? "Undo: " + S.undo : "Nothing to undo" }, "Undo"),
-    NOSAVE.includes(view) ? null : saveButton(!onSave || !dirty, onSave || (() => {})),
+    h("button", { disabled: !S.undo, onclick: doUndo, title: S.undo ? "Undo: " + S.undo : "Nothing to undo" }, "Undo"),
     framed ? h("a", { class: "btn", href: location.href, target: "_blank", rel: "noopener" }, "Open in New Tab") : null,
     h("button", { class: "ghost", onclick: async () => { try { await api("POST", "/api/logout", {}); } catch (e) {  } S = null; showLogin(); } }, "Log Out"));
-}
-function saveBar(dirty, onSave, onRevert, saveLabel, extra) {
-  drawFoot(dirty, onSave, onRevert, extra);
-  return null;
 }
 
 

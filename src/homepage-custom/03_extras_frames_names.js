@@ -52,8 +52,8 @@
 
   function folded() { try { return JSON.parse(store("hl-folded") || "[]"); } catch (e) { return []; } }
   function opened() { try { return JSON.parse(store("hl-opened") || "[]"); } catch (e) { return []; } }
-  var PANEL_GROUPS = ["Customize", "Edit Links", "Terminal"];
-  var FOLDED_AT_FIRST = ["Edit Links", "Terminal"];
+  var PANEL_GROUPS = ["Customize", "Terminal"];
+  var FOLDED_AT_FIRST = ["Terminal"];
   function isFolded(name) { return folded().indexOf(name) >= 0 || (FOLDED_AT_FIRST.indexOf(name) >= 0 && opened().indexOf(name) < 0); }
   function slide(g, fold) {
     var panel = g.querySelector(":scope > div"), still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -136,7 +136,7 @@
     g.appendChild(pop);
   }
 
-  var LOCKED = "#hl-player-box, #hl-jf-frame iframe, #customize-card iframe, #linkedit-card iframe, #terminal-card iframe", held = null;
+  var LOCKED = "#hl-player-box, #hl-jf-frame iframe, #customize-card iframe, #terminal-card iframe", held = null;
   function scrolling(el) {
     for (var e = el; e && e !== document.body && e !== document.documentElement; e = e.parentElement) {
       if (e.hasAttribute("data-hl-locked")) return e;

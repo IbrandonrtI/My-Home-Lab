@@ -406,3 +406,163 @@ class Sizes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+BOOKMARKS_TEXT = """---
+- Entertainment:
+    - YouTube:
+        - abbr: YT
+          href: https://youtube.com
+    - Twitch:
+        - abbr: TW
+          href: https://twitch.tv
+- Online Shopping:
+    - Amazon:
+        - abbr: AM
+          href: https://amazon.com
+"""
+
+
+class Styles(unittest.TestCase):
+    """Sizes of links, groups of links and charts, and the colors of everything, travel with the arrangement too, also on a tab that has no cards to arrange."""
+
+    def setUp(self):
+        self.p = helpers.panel()
+        os.makedirs(os.path.dirname(self.p.SERVICES), exist_ok=True)
+        for path, text in ((self.p.SERVICES, SERVICES), (self.p.SETTINGS, SETTINGS), (self.p.CSS, ""), (self.p.BOOKMARKS, BOOKMARKS_TEXT)):
+            with open(path, "w") as f:
+                f.write(text)
+
+    def style(self, sizes=None, colors=None, tab="Links"):
+        time.sleep(0.01)
+        if colors is not None:
+            self.p.api_colors({"colors": colors})
+        if sizes is not None:
+            self.p.api_arrange({"tab": tab, "groups": [], "sizes": sizes})
+
+    def css(self):
+        return self.p.read(self.p.CSS)
+
+    def test_a_tab_without_cards_can_still_save_sizes(self):
+        self.style({"link:entertainment/youtube": {"w": 200, "h": 60}})
+        self.assertEqual(self.p.sizes_get(self.css()), {"link:entertainment/youtube": {"w": 200, "h": 60}})
+
+    def test_an_arrangement_with_nothing_in_it_is_still_refused(self):
+        with self.assertRaises(self.p.Fail):
+            self.p.api_arrange({"tab": "Links", "groups": []})
+
+    def test_a_link_and_a_group_of_links_get_rules_that_name_them_by_their_slugs(self):
+        self.style({"link:online-shopping/amazon": {"w": 160}, "bgroup:entertainment": {"w": 420, "h": 200}, "lflow:online-shopping": {"w": 1}})
+        css = self.css()
+        self.assertIn('.bookmark-group[data-group="online-shopping"] li.bookmark:has(> a[data-bm="amazon"]):not([data-hl-reset]) { width: 160px !important; max-width: 100% !important; flex: 0 0 auto !important; }', css)
+        self.assertIn('> .bookmark-group[data-group="entertainment"][data-group="entertainment"]:not([data-hl-reset]) { width: 420px !important;', css)
+        self.assertIn("min-height: 200px !important;", css)
+        self.assertIn('.bookmark-group[data-group="online-shopping"] ul { --hl-flow: 1;', css)
+        self.assertIn("/* bflow */", css)
+
+    def test_the_row_that_wraps_goes_when_no_link_or_group_has_a_width_any_more(self):
+        self.style({"link:online-shopping/amazon": {"w": 160}, "lflow:online-shopping": {"w": 1}, "bgroup:entertainment": {"w": 420}})
+        self.style({"link:online-shopping/amazon": None, "bgroup:entertainment": None})
+        self.assertEqual(self.p.sizes_get(self.css()), {})
+        self.assertNotIn("homelab sizes", self.css())
+
+    def test_a_link_or_group_that_is_not_there_is_refused(self):
+        for key in ("link:entertainment/vimeo", "link:music/youtube", "bgroup:music", "link:entertainment", "link:../x/y", "graph:other"):
+            with self.assertRaises(self.p.Fail, msg=key):
+                self.style({key: {"w": 200}})
+
+    def test_the_charts_take_a_place_and_a_size(self):
+        self.style({"graph:temp": {"w": 400, "h": 260, "o": 2}, "graph:plays": {"o": 1}}, tab="Stats")
+        self.assertEqual(self.p.sizes_get(self.css()), {"graph:temp": {"w": 400, "h": 260, "o": 2}, "graph:plays": {"w": None, "h": None, "o": 1}})
+        css = self.css()
+        self.assertIn('#hl-graphs [data-hl-graph="temp"]:not([data-hl-reset]) { width: 400px !important; max-width: 100% !important; flex: 0 0 auto !important; min-height: 260px !important; order: 2 !important; }', css)
+        self.assertIn("order: 1 !important;", css)
+
+    def test_only_a_chart_has_a_place(self):
+        for key in ("card:tailscale-card", "link:entertainment/youtube"):
+            with self.assertRaises(self.p.Fail):
+                self.style({key: {"o": 1}})
+        for bad in (0, 5, True, "1"):
+            with self.assertRaises(self.p.Fail):
+                self.style({"graph:temp": {"o": bad}}, tab="Stats")
+
+    def test_a_color_is_written_as_one_marked_line_for_the_item(self):
+        self.style(colors={"card:tailscale-card": "#3A7BD5", "bgroup:entertainment": "#d5733a", "graph:docker-cpu": "#22aa66"})
+        self.assertEqual(self.p.colors_get(self.css()), {"card:tailscale-card": "#3a7bd5", "bgroup:entertainment": "#d5733a", "graph:docker-cpu": "#22aa66"})
+        css = self.css()
+        self.assertIn("#tailscale-card:not([data-hl-nocolor]) { --lk-accent: 58, 123, 213 !important; }", css)
+        self.assertIn("#tailscale-card > div:first-child:not([data-hl-nocolor]) { background: color-mix(in srgb, rgb(58, 123, 213) 26%", css)
+        self.assertIn(':not([data-hl-nocolor]) :is(.service-group-name, .bookmark-group-name) { color: rgb(213, 115, 58) !important; }', css)
+
+    def test_none_takes_a_color_away_and_the_block_goes_when_none_is_left(self):
+        self.style(colors={"card:tailscale-card": "#3a7bd5", "link:entertainment/twitch": "#aa33aa"})
+        self.style(colors={"card:tailscale-card": None})
+        self.assertEqual(list(self.p.colors_get(self.css())), ["link:entertainment/twitch"])
+        self.style(colors={"link:entertainment/twitch": None})
+        self.assertNotIn("homelab colors", self.css())
+
+    def test_colors_that_are_not_colors_are_refused(self):
+        for bad in ("red", "#fff", "#12345g", "rgb(1,2,3)", "#3a7bd5; } body { display: none", 5, True):
+            with self.assertRaises(self.p.Fail, msg=repr(bad)):
+                self.style(colors={"card:tailscale-card": bad})
+        with self.assertRaises(self.p.Fail):
+            self.style(colors={"top:datetime": "#3a7bd5"})
+        with self.assertRaises(self.p.Fail):
+            self.style(colors={"card:nothing": "#3a7bd5"})
+        self.assertNotIn("homelab colors", self.css())
+
+    def test_one_undo_takes_a_color_back(self):
+        self.style(colors={"link:entertainment/youtube": "#3a7bd5"})
+        self.assertEqual(self.p.undo(), "Color changed")
+        self.assertNotIn("homelab colors", self.css())
+
+
+class StylesFollowTheirItems(unittest.TestCase):
+    """A link or a group of links is named by its name in the sizes and colors blocks, so a rename carries them over and a removal clears them."""
+
+    setUp = Styles.setUp
+    css = Styles.css
+    style = Styles.style
+
+    def both(self):
+        self.style({"link:entertainment/youtube": {"w": 200}, "bgroup:entertainment": {"w": 420}, "lflow:entertainment": {"w": 1}, "link:online-shopping/amazon": {"h": 60}})
+        self.style(colors={"link:entertainment/youtube": "#3a7bd5", "bgroup:entertainment": "#d5733a"})
+
+    def test_renaming_a_link_carries_its_size_and_color_over(self):
+        self.both()
+        self.p.api_link({"op": "edit", "group": "Entertainment", "old": "YouTube", "name": "Videos", "href": "https://youtube.com", "abbr": "YT"})
+        self.assertIn("link:entertainment/videos", self.p.sizes_get(self.css()))
+        self.assertNotIn("link:entertainment/youtube", self.p.sizes_get(self.css()))
+        self.assertEqual(self.p.colors_get(self.css())["link:entertainment/videos"], "#3a7bd5")
+
+    def test_renaming_a_group_of_links_carries_everything_in_it_over(self):
+        self.both()
+        self.p.api_link({"op": "group-rename", "group": "Entertainment", "to": "Fun Stuff"})
+        sizes = self.p.sizes_get(self.css())
+        self.assertEqual(sorted(sizes), ["bgroup:fun-stuff", "lflow:fun-stuff", "link:fun-stuff/youtube", "link:online-shopping/amazon"])
+        self.assertEqual(sorted(self.p.colors_get(self.css())), ["bgroup:fun-stuff", "link:fun-stuff/youtube"])
+
+    def test_removing_a_link_or_a_group_clears_what_was_set_on_it(self):
+        self.both()
+        self.p.api_link({"op": "remove", "group": "Entertainment", "name": "YouTube"})
+        self.assertNotIn("link:entertainment/youtube", self.p.sizes_get(self.css()))
+        self.assertEqual(list(self.p.colors_get(self.css())), ["bgroup:entertainment"])
+        self.p.api_link({"op": "group-remove", "group": "Entertainment"})
+        self.assertEqual(list(self.p.sizes_get(self.css())), ["link:online-shopping/amazon"])
+        self.assertNotIn("homelab colors", self.css())
+
+    def test_one_undo_takes_a_rename_and_what_followed_it_back(self):
+        self.both()
+        before = self.css()
+        self.p.api_link({"op": "group-rename", "group": "Entertainment", "to": "Fun Stuff"})
+        self.assertEqual(self.p.undo(), "Link group renamed")
+        self.assertEqual(self.css(), before)
+
+    def test_renaming_a_group_of_cards_carries_its_size_and_color_over(self):
+        self.p.api_arrange({"tab": "Home", "groups": [], "sizes": {"group:Files & Photos": {"w": 600}, "flow:Files & Photos": {"w": 2}, "card:immich-card": {"w": 300}}})
+        time.sleep(0.01)
+        self.p.api_colors({"colors": {"group:Files & Photos": "#3a7bd5"}})
+        time.sleep(0.01)
+        self.p.api_group({"op": "rename", "group": "Files & Photos", "to": "Pictures"})
+        self.assertEqual(sorted(self.p.sizes_get(self.css())), ["card:immich-card", "flow:Pictures", "group:Pictures"])
+        self.assertEqual(list(self.p.colors_get(self.css())), ["group:Pictures"])

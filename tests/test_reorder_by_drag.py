@@ -23,13 +23,13 @@ class ReorderTests(unittest.TestCase):
 
     def test_every_list_has_a_handle_that_takes_arrow_keys(self):
         js = read("panel", "ui", "app.js")
-        self.assertEqual(js.count('onkeydown: ev => { if (ev.key === "Arrow'), 3)
+        self.assertEqual(js.count('onkeydown: ev => { if (ev.key === "Arrow'), 0, "the panel has no list of cards or links to move any more")
         self.assertIn('grip.addEventListener("keydown"', read("homepage-config", "custom.js"))
 
     def test_cards_can_be_dragged(self):
         js = read("panel", "ui", "app.js")
-        self.assertIn("async function dropCard", js)
-        self.assertNotIn("if (!isCards) {\n      const after", js)
+        self.assertNotIn("async function dropCard", js, "cards are moved in Edit mode, not in the panel")
+        self.assertIn("function onDown", read("homepage-config", "custom.js"))
 
 
 if __name__ == "__main__":

@@ -286,7 +286,7 @@ def marks_state():
 
 
 def marks_version():
-    """A short fingerprint of the saved bookmarks. The Links screen sends the one it was loaded with, so a save made from an older copy is refused."""
+    """A short fingerprint of the saved bookmarks. Edit mode sends the one it was loaded with, so a save made from an older copy is refused."""
     return hashlib.sha1(json.dumps(marks_state(), sort_keys=True).encode("utf-8")).hexdigest()[:12]
 
 
@@ -303,7 +303,7 @@ def common_color(names, colors):
 
 def links_layout_order(tx, order):
     """The dashboard shows groups in the order of the `layout` in settings.yaml, so the groups of links are put into that list in the order they now have. They
-    take the places the groups of links already had there, and every other group (the cards, the Edit Links group) stays where it is."""
+    take the places the groups of links already had there, and every other group (the cards, the Customize and Terminal groups) stays where it is."""
     text = tx.get(SETTINGS)
     gs = layout_groups(text)
     slots = [i for i, x in enumerate(gs) if x["name"] in order]
@@ -319,7 +319,7 @@ def links_layout_order(tx, order):
 
 
 def links_apply(tx, head, old_groups, want, values):
-    """Replace the bookmarks with the list the Links screen sends: the groups in order, each with its links. Everything is checked first and written as one
+    """Replace the bookmarks with the list Edit mode sends: the groups in order, each with its links. Everything is checked first and written as one
     change. Links keep their extra lines and their color when they are renamed or moved, and a new link takes the color of the others in its group."""
     if not isinstance(want, list) or len(want) > 60:
         raise Fail("The list of links is not valid.")

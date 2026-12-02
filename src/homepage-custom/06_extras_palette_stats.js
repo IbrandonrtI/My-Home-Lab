@@ -227,6 +227,7 @@
   function dkSvg(tag, attrs) { var n = document.createElementNS(SVGNS, tag), k; for (k in attrs) n.setAttribute(k, attrs[k]); return n; }
   function dkCard(d, title, key, fmt, floor, cap, note) {
     var card = el("div", "hl-dk-card"), n = d.t.length, c = d.charts[key], names = c.names, i, k;
+    card.setAttribute("data-hl-graph", "docker-" + key);
     var totals = [];
     for (i = 0; i < n; i++) totals.push(names.reduce(function (a, nm) { return a + ((c.series[nm] || [])[i] || 0); }, 0));
     var top = Math.max(floor, Math.max.apply(null, totals) * 1.12), ymax = Math.min(cap || Infinity, dkNice(top));
@@ -287,12 +288,21 @@
     box.appendChild(dkCard(d, "Docker CPU", "cpu", dkPct, 5, 100, "of all " + cores + " cores" + (ageMin > 5 ? " · last sample " + ageMin + " min ago" : "")));
     box.appendChild(dkCard(d, "Docker memory", "mem", dkBytes, 268435456, 0, ""));
   }
+  /* The four charts sit in one box, so each can be moved and sized on its own (Edit mode). The two sections that draw them stay in it as they are, without a box of their own. */
+  function graphsBox(lg) {
+    var gw = document.getElementById("hl-graphs");
+    if (!gw) { gw = el("section"); gw.id = "hl-graphs"; gw.setAttribute("aria-label", "Charts"); }
+    if (gw.parentNode !== lg.parentNode || gw.nextSibling !== lg) lg.parentNode.insertBefore(gw, lg);
+    return gw;
+  }
   function dockerCharts() {
     var lg = document.getElementById("layout-groups"), box = document.getElementById("hl-docker");
     var on = lg && lg.parentNode && lg.querySelector("li[id^='stat-']");
-    if (!on) { if (box && !box.hidden) box.hidden = true; return; }
+    if (!on) { if (box && !box.hidden) box.hidden = true; var off = document.getElementById("hl-graphs"); if (off && !off.hidden) off.hidden = true; return; }
     if (!box) { box = el("section"); box.id = "hl-docker"; box.setAttribute("aria-label", "Docker usage"); }
-    if (box.parentNode !== lg.parentNode || box.nextSibling !== lg) lg.parentNode.insertBefore(box, lg);
+    var gw = graphsBox(lg);
+    if (gw.hidden) gw.hidden = false;
+    if (box.parentNode !== gw) gw.appendChild(box);
     if (box.hidden) box.hidden = false;
     if (!DK.busy && Date.now() - DK.at > 60000) dockerLoad();
     var key = DK.data ? DK.data.updated + ":" + DK.data.t.length : DK.at ? "none" : "wait";
@@ -316,6 +326,7 @@
   /* One chart card. o.kind is "line", "area" (smooth lines with the area under them) or "bars"; o.series is [{name, color, vals}]; o.title2(j) heads the hover box. */
   function hxCard(o) {
     var card = el("div", "hl-dk-card"), n = o.n, i, span = o.ymax - o.ymin;
+    card.setAttribute("data-hl-graph", o.id);
     var head = el("div", "hl-dk-head");
     head.appendChild(el("b", "", o.title)); head.appendChild(el("span", "hl-dk-now", o.now));
     if (o.note) head.appendChild(el("small", "", o.note));
@@ -385,8 +396,9 @@
     card.appendChild(ax);
     return card;
   }
-  function hxWait(title, text) {
+  function hxWait(id, title, text) {
     var card = el("div", "hl-dk-card"), head = el("div", "hl-dk-head");
+    card.setAttribute("data-hl-graph", id);
     head.appendChild(el("b", "", title));
     card.appendChild(head); card.appendChild(el("p", "hl-hx-wait", text));
     return card;
@@ -399,24 +411,24 @@
     var temps = [], hot = 0;
     if (hxCount(d.cpu) > 1) temps.push({ name: "CPU", color: HX_TEMP[0], vals: d.cpu });
     Object.keys(d.drives || {}).sort().forEach(function (nm) { if (hxCount(d.drives[nm]) > 1) temps.push({ name: nm, color: HX_TEMP[1 + hot++ % (HX_TEMP.length - 1)], vals: d.drives[nm] }); });
-    if (n < 2 || !temps.length) box.appendChild(hxWait("Temperature", "Collecting data. A reading is taken every 15 minutes."));
+    if (n < 2 || !temps.length) box.appendChild(hxWait("temp", "Temperature", "Collecting data. A reading is taken every 15 minutes."));
     else {
       var all = [];
       temps.forEach(function (s) { s.vals.forEach(function (v) { if (hxReal(v)) all.push(v); }); });
       var lo = Math.floor((Math.min.apply(null, all) - 2) / 5) * 5, hi = Math.ceil((Math.max.apply(null, all) + 2) / 5) * 5;
       hi = lo + Math.max(20, Math.ceil((hi - lo) / 10) * 10);
       var cpuNow = d.cpu.filter(hxReal).pop();
-      box.appendChild(hxCard({ title: "Temperature", now: hxReal(cpuNow) ? "CPU " + hxDeg(cpuNow) : "Drives", note: "", kind: "line", n: n, series: temps, ymin: lo, ymax: hi, fmt: hxDeg,
+      box.appendChild(hxCard({ id: "temp", title: "Temperature", now: hxReal(cpuNow) ? "CPU " + hxDeg(cpuNow) : "Drives", note: "", kind: "line", n: n, series: temps, ymin: lo, ymax: hi, fmt: hxDeg,
         title2: function (j) { return new Date(d.t[j] * 1000).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" }); }, x0: hxAgo(d.t[n - 1] - d.t[0]), x1: "now" }));
     }
     /* Jellyfin plays per day, from Jellyfin's activity log. */
     var plays = Array.isArray(d.plays) ? d.plays : [], title = "Jellyfin plays per day";
     var keys = [["movies", "Movies", "#f2b84b"], ["shows", "Shows", "#4fd1b0"]];
-    if (plays.length < 2) { box.appendChild(hxWait(title, "No Jellyfin data yet. It arrives with the next stats run (sudo homelab-stats shows why if it does not).")); return; }
+    if (plays.length < 2) { box.appendChild(hxWait("plays", title, "No Jellyfin data yet. It arrives with the next stats run (sudo homelab-stats shows why if it does not).")); return; }
     var m = plays.length, series = keys.map(function (k) { return { name: k[1], color: k[2], vals: plays.map(function (a) { return a[k[0]]; }) }; });
     var most = Math.max.apply(null, [0].concat.apply([], series.map(function (sr) { return sr.vals.filter(hxReal); })));
     var week = plays.slice(-7).reduce(function (t, a) { return t + keys.reduce(function (u, k) { return u + (hxReal(a[k[0]]) ? a[k[0]] : 0); }, 0); }, 0);
-    box.appendChild(hxCard({ title: title, now: week + " this week", note: "last " + m + " days", kind: "area", n: m, series: series, ymin: 0, ymax: Math.max(4, Math.ceil(most / 4) * 4), fmt: hxInt,
+    box.appendChild(hxCard({ id: "plays", title: title, now: week + " this week", note: "last " + m + " days", kind: "area", n: m, series: series, ymin: 0, ymax: Math.max(4, Math.ceil(most / 4) * 4), fmt: hxInt,
       title2: function (j) { return hxDay(plays[j].day, true); }, x0: hxDay(plays[0].day), x1: "today" }));
   }
   function historyCharts() {
@@ -424,8 +436,8 @@
     var on = lg && lg.parentNode && lg.querySelector("li[id^='stat-']");
     if (!on) { if (box && !box.hidden) box.hidden = true; return; }
     if (!box) { box = el("section"); box.id = "hl-history"; box.setAttribute("aria-label", "Temperature and library activity"); }
-    var dk = document.getElementById("hl-docker"), after = dk && dk.parentNode === lg.parentNode ? dk : lg;
-    if (box.parentNode !== lg.parentNode || box.nextSibling !== after) lg.parentNode.insertBefore(box, after);
+    var gw = graphsBox(lg), dk = document.getElementById("hl-docker");
+    if (box.parentNode !== gw || (dk && dk.parentNode === gw && box.nextSibling !== dk)) gw.insertBefore(box, dk && dk.parentNode === gw ? dk : null);
     if (box.hidden) box.hidden = false;
     if (!HX.busy && Date.now() - HX.at > 60000) hxLoad();
     var key = HX.data ? HX.data.updated + ":" + HX.data.t.length : HX.at ? "none" : "wait";
@@ -585,7 +597,7 @@
     });
     box.appendChild(row);
   }
-  /* The row lives inside the Continue Watching card (id watching-card), so it sits wherever that card was placed on the Cards screen. With nothing to show the card is hidden. */
+  /* The row lives inside the Continue Watching card (id watching-card), so it sits wherever that card was placed in Edit mode. With nothing to show the card is hidden. */
   function watching() {
     var li = document.getElementById("watching-card"), box = document.getElementById("hl-watching");
     if (!li) return;

@@ -151,7 +151,7 @@ docker logs --tail 50 NAME                            # what a container last sa
 
 **Symptom:** a number card was hidden, renamed or moved (Preview, Storage, Calendar and so on) and now a card is missing, or a card from a newer version isn't shown.
 
-**Cause:** the cards HomeLab fills in can be customized on the Cards screen. The first change marks their block in `services.yaml` as `customized`, so `sudo homelab-setup upgrade` leaves it alone instead of overwriting your changes. Hidden cards are simply not in the file.
+**Cause:** the cards HomeLab fills in can be customized in Edit mode. The first change marks their block in `services.yaml` as `customized`, so `sudo homelab-setup upgrade` leaves it alone instead of overwriting your changes. Hidden cards are simply not in the file.
 
 **Fix:** open Customize, then Cards. *Add From HomeLab's List* brings back a hidden card and offers new ones, and *Put HomeLab's Cards Back* resets all of them to the shipped names, icons and groups (your own cards are kept). If the list says the cards aren't on this machine yet, run `sudo homelab-setup upgrade` once and reload the panel.
 

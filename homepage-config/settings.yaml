@@ -60,11 +60,6 @@ layout:
     icon: mdi-harddisk
     style: row
     columns: 2
-  Edit Links:
-    tab: Links
-    icon: mdi-pencil-box-multiple
-    style: row
-    columns: 1
   Entertainment:
     tab: Links
     icon: mdi-popcorn

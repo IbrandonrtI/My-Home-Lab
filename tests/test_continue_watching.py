@@ -1,4 +1,4 @@
-"""The Continue Watching card on the Home tab (a card you can move on the Cards screen), drawn from images/watching.json and images/watching-posters.json. Needs Python Playwright and a Chromium browser, and is skipped without them."""
+"""The Continue Watching card on the Home tab (a card you can move in Edit mode), drawn from images/watching.json and images/watching-posters.json. Needs Python Playwright and a Chromium browser, and is skipped without them."""
 import functools
 import http.server
 import json

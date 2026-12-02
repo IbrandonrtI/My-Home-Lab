@@ -1964,7 +1964,6 @@ PREVIEW_FOUR = "~preview-4-columns"
 CAL_BEGIN, CAL_END = "# >>> homelab calendar >>>", "# <<< homelab calendar <<<"
 CUSTOM_BEGIN, CUSTOM_END = "# >>> homelab customize >>>", "# <<< homelab customize <<<"
 CUSTOMIZE_GROUPS = {"Customize": ("mdi-tune", 1)}
-LINKEDIT_GROUPS = {"Edit Links": ("mdi-pencil-box-multiple", 1), "Terminal": ("mdi-console", 1)}
 TERMINAL_GROUPS = {"Terminal": ("mdi-console", 1)}
 CALENDAR_GROUPS = {"Calendar": ("mdi-calendar-month", 2)}
 
@@ -2053,27 +2052,6 @@ def yaml_key(name):
     return name
 
 
-def linkedit_at(lines, start, end, g, default):
-    keys = [i for i in range(start + 1, end) if re.match(r"^  \S", lines[i])]
-
-    def block_end(i):
-        n = [k for k in keys if k > i]
-        return n[0] if n else end
-
-    def tab_of(i):
-        for j in range(i + 1, block_end(i)):
-            m = re.match(r"^    tab:\s*(\S+)\s*$", lines[j])
-            if m:
-                return m.group(1)
-        return None
-    if g != "Edit Links":
-        mine = next((i for i in keys if re.match(r"^  '?Edit Links'?:\s*$", lines[i]) and tab_of(i) == "Links"), None)
-        if mine is not None:
-            return block_end(mine)
-    first = next((i for i in keys if tab_of(i) == "Links"), None)
-    return default if first is None else first
-
-
 def terminal_at(lines, start, end, default):
     keys = [i for i in range(start + 1, end) if re.match(r"^  \S", lines[i])]
     last = None
@@ -2117,9 +2095,6 @@ def layout_complete(settings, service_groups, bookmark_groups, seen):
         elif g in TERMINAL_GROUPS:
             icon_g, cols_g = TERMINAL_GROUPS[g]
             new = ["  %s:" % yaml_key(g), "    tab: Customize", "    icon: %s" % icon_g, "    style: row", "    columns: %d" % cols_g]
-        elif g in LINKEDIT_GROUPS:
-            icon_g, cols_g = LINKEDIT_GROUPS[g]
-            new = ["  %s:" % yaml_key(g), "    tab: Links", "    icon: %s" % icon_g, "    style: row", "    columns: %d" % cols_g]
         elif g in CALENDAR_GROUPS:
             icon_g, cols_g = CALENDAR_GROUPS[g]
             new = ["  %s:" % yaml_key(g), "    tab: Home", "    icon: %s" % icon_g, "    style: row", "    columns: %d" % cols_g]
@@ -2128,8 +2103,6 @@ def layout_complete(settings, service_groups, bookmark_groups, seen):
         at = end
         if g in TERMINAL_GROUPS:
             at = terminal_at(lines, start, end, at)
-        elif g in LINKEDIT_GROUPS:
-            at = linkedit_at(lines, start, end, g, at)
         after = STATS_AFTER.get(g)
         if tab == "Stats" and after:
             for i in range(start + 1, end):
@@ -2251,27 +2224,22 @@ def layout_stats_before_links(settings, seen):
     return _entries_text((head, entries, tail, rest)), seen
 
 
-LINKEDIT_FIRST = "~linkedit-first"
+LINKEDIT_GONE = "~linkedit-gone"
 
 
-def layout_linkedit_first(settings, seen):
-    if LINKEDIT_FIRST in seen:
+def layout_drop_linkedit(settings, seen):
+    """The Edit Links box is gone (Edit mode on the dashboard does what it did), so its group leaves the layout once."""
+    if LINKEDIT_GONE in seen:
         return settings, seen
-    seen = sorted(set(seen) | {LINKEDIT_FIRST})
+    seen = sorted(set(seen) | {LINKEDIT_GONE})
     parts = layout_entries(settings)
     if not parts:
         return settings, seen
     head, entries, tail, rest = parts
-    mine = [e for e in entries if _entry_name(e) in LINKEDIT_GROUPS and _entry_tab(e) == "Links"]
-    if not mine:
+    keep = [e for e in entries if _entry_name(e) != "Edit Links"]
+    if len(keep) == len(entries):
         return settings, seen
-    mine.sort(key=lambda e: list(LINKEDIT_GROUPS).index(_entry_name(e)))
-    others = [e for e in entries if e not in mine]
-    first = next((i for i, e in enumerate(others) if _entry_tab(e) == "Links"), None)
-    if first is None:
-        return settings, seen
-    entries = others[:first] + mine + others[first:]
-    return _entries_text((head, entries, tail, rest)), seen
+    return _entries_text((head, keep, tail, rest)), seen
 
 
 TERMINAL_MOVED = "~terminal-in-customize"
@@ -4608,7 +4576,7 @@ class HomepageTabs(Step):
             sett, seen = layout_calendar_on_stats(sett, seen)
             sett, seen = layout_calendar_on_home(sett, seen)
             sett, seen = layout_stats_before_links(sett, seen)
-            sett, seen = layout_linkedit_first(sett, seen)
+            sett, seen = layout_drop_linkedit(sett, seen)
             sett, seen = layout_terminal_to_customize(sett, seen)
             sett, seen = layout_home_order(sett, seen)
         sett, seen = settings_quicklaunch(sett, seen)
@@ -4890,9 +4858,9 @@ def watching_card_wanted(svc):
 
 @step
 class WatchingCard(Step):
-    """Once: put Jellyfin right under Navidrome and add the Continue Watching card under Jellyfin. After that the cards are ordered on the Cards screen, and a removed card stays removed."""
+    """Once: put Jellyfin right under Navidrome and add the Continue Watching card under Jellyfin. After that the cards are ordered in Edit mode, and a removed card stays removed."""
     id, group = "watching-card", "Homepage"
-    title = "Continue Watching card under Jellyfin (added once; move it on the Cards screen)"
+    title = "Continue Watching card under Jellyfin (added once; move it in Edit mode)"
     needs = ("stack-jellyfin", "homepage-files")
 
     def applies(self):
@@ -4962,9 +4930,9 @@ def services_with_new_downloaders(text, handled):
 
 @step
 class DownloadersCard(Step):
-    """Add a closed Downloaders dropdown under the players and put the download apps under it. Apps that get their card later (MeTube, say) are put there once too. After that the order is set on the Cards screen."""
+    """Add a closed Downloaders dropdown under the players and put the download apps under it. Apps that get their card later (MeTube, say) are put there once too. After that the order is set in Edit mode."""
     id, group = "downloaders-card", "Homepage"
-    title = "Downloaders dropdown under the players (apps are put in once; change it on the Cards screen)"
+    title = "Downloaders dropdown under the players (apps are put in once; change it in Edit mode)"
     needs = ("homepage-files", "stack-music-downloader", "watching-card")
 
     def applies(self):

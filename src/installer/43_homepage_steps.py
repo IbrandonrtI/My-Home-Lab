@@ -247,7 +247,7 @@ class HomepageTabs(Step):
             sett, seen = layout_calendar_on_stats(sett, seen)
             sett, seen = layout_calendar_on_home(sett, seen)
             sett, seen = layout_stats_before_links(sett, seen)
-            sett, seen = layout_linkedit_first(sett, seen)
+            sett, seen = layout_drop_linkedit(sett, seen)
             sett, seen = layout_terminal_to_customize(sett, seen)
             sett, seen = layout_home_order(sett, seen)
         sett, seen = settings_quicklaunch(sett, seen)
