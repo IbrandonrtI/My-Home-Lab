@@ -229,12 +229,12 @@ def auto_location(a):
             a["tz_found"] = found["tz"]
         if not a.get("weather"):
             a["weather"] = {k: found[k] for k in ("name", "region", "country", "lat", "lon")}
-        good("Detected automatically: %s, time zone %s (change it any time on the Look tab of Customize)" % (
+        good("Detected automatically: %s, time zone %s (change it any time: Edit, then Look, then Time Zone and City)" % (
             ", ".join(x for x in (found["name"], found["region"], found["country"]) if x), a.get("tz") or Ctx.tz))
     else:
         a.setdefault("tz", Ctx.tz)
         warn("The location lookup did not answer, so the machine's time zone (%s) is used and the weather card shows New York. "
-             "Change both on the Look tab of Customize." % a["tz"])
+             "Change both any time: Edit, then Look, then Time Zone and City." % a["tz"])
 
 
 LVM_EXPLAIN = ("The Ubuntu Server installer creates a small system volume (about 100 GB) and leaves the rest of the drive unused. "

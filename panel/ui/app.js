@@ -15,16 +15,14 @@ const framed = window.parent !== window;
   window.addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(fit, 150); });
 })();
 let S = null;
-let view = "look";
-let stripEl = null;
+let view = "layout";
 let lookW = null, bgW = null, layW = null, linkW = null, linkBase = "", schedW = null, schedOn = null;
 const root = document.getElementById("app");
-const LOOKVIEWS = ["look"];
 const BLURS = ["none", "sm", "md", "lg", "xl", "2xl", "3xl"];
 const BLUR_NAMES = { none: "None", sm: "Small", md: "Medium", lg: "Large", xl: "Extra Large", "2xl": "Huge", "3xl": "Very Huge" };
 const ONLY = new URLSearchParams(location.search).get("only");
 const VIEWS = ONLY === "links" ? [["links", "Links"]]
-  : [["look", "Look"], ["layout", "Layout"], ["cards", "Cards"], ["drives", "Drives"], ["upload", "Upload"], ["backups", "Backups"], ["updates", "Updates"]];
+  : [["layout", "Layout"], ["cards", "Cards"], ["drives", "Drives"], ["upload", "Upload"], ["backups", "Backups"], ["updates", "Updates"]];
 // Screens whose buttons act at once. They have no Save and no Undo in the header.
 const NOSAVE = ["drives", "upload", "backups"];
 if (ONLY === "links") view = "links";
@@ -128,7 +126,6 @@ function afterChange(reload) {
     const y = window.scrollY;
     S = s;
     lookW = bgW = layW = linkW = schedW = schedOn = null;
-    clearDraft();
     render();
     window.scrollTo(0, y);
     if (reload && autoReload()) setTimeout(() => send({ type: "reload" }), 900);
@@ -256,7 +253,7 @@ function showLogin(passwordSet = true, msg = "") {
 window.addEventListener("hashchange", () => {
   const id = location.hash.slice(1);
   if (ONLY === "links" || !S || id === view || !VIEWS.some(x => x[0] === id)) return;
-  if (!(LOOKVIEWS.includes(view) && LOOKVIEWS.includes(id))) discardPreview();
+  discardPreview();
   view = id;
   render();
   window.scrollTo(0, 0);
@@ -267,23 +264,18 @@ function render() {
   if (ONLY === "edit") { applyAccent(); return; }
   try { sessionStorage.setItem("hlp-view", view); } catch (e) {  }
   if (ONLY !== "links" && location.hash.slice(1) !== view) { try { history.replaceState(null, "", "#" + view); } catch (e) {  } }
-  const fns = { look: viewLook, layout: viewLayout, cards: viewCards, drives: viewDrives, upload: viewUpload, backups: viewBackups, updates: viewUpdates, links: viewLinks };
+  const fns = { layout: viewLayout, cards: viewCards, drives: viewDrives, upload: viewUpload, backups: viewBackups, updates: viewUpdates, links: viewLinks };
   if (ONLY === "links") { put(root, viewLinks()); applyAccent(); return; }
   footEl = h("div", { class: "hactions" });
   drawFoot(false, null, null);
   const auto = h("input", { type: "checkbox", checked: autoReload(), id: "auto", onchange: ev => { try { localStorage.setItem("hlp-auto", ev.target.checked ? "1" : "0"); } catch (e) {  } } });
-  stripEl = h("div", { class: "substrip" });
-  // On a phone the header already takes much of the screen, so the section menu scrolls with the page there.
-  const narrow = window.matchMedia("(max-width: 760px)").matches;
   put(root,
     h("div", { class: "stickytop" },
       h("header", { class: "top" },
         h("h1", {}, "Customize Your Dashboard"),
         h("nav", { class: "tabs", role: "tablist" }, VIEWS.map(([id, label]) =>
-          h("button", { role: "tab", "aria-selected": String(view === id), onclick: () => { if (view !== id) { if (!(LOOKVIEWS.includes(view) && LOOKVIEWS.includes(id))) discardPreview(); view = id; render(); window.scrollTo(0, 0); } } }, label))),
-        footEl),
-      narrow ? null : stripEl),
-    narrow ? stripEl : null,
+          h("button", { role: "tab", "aria-selected": String(view === id), onclick: () => { if (view !== id) { discardPreview(); view = id; render(); window.scrollTo(0, 0); } } }, label))),
+        footEl)),
     fns[view](),
     framed ? h("p", { class: "muted small" }, h("label", { for: "auto" }, auto, " Refresh the dashboard automatically after layout, cards or links change")) : null);
   applyAccent();
@@ -329,7 +321,7 @@ function applyAccent() {
 async function doUndo() {
   try { const r = await api("POST", "/api/undo", {}); send({ type: "clear" }); toast("Undone: " + r.undone); await afterChange(true); } catch (e) { fail(e); }
 }
-function discardPreview() { send({ type: "clear" }); lookW = bgW = layW = null; clearDraft(); }
+function discardPreview() { send({ type: "clear" }); lookW = bgW = layW = null; }
 
 let footEl = null, footSave = null;
 function saveButton(off, fn) {
@@ -1964,7 +1956,7 @@ async function bkRestore(t) {
 }
 
 function rgb(hex) { const m = /^#?([0-9a-f]{6})$/i.exec(hex || ""); const n = m ? parseInt(m[1], 16) : 0; return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
-let lookBarEl = null, pvTimer = null, pvSeq = 0;
+let pvTimer = null, pvSeq = 0;
 
 function cleanOut(look) {
   const out = clone(look);
@@ -1986,16 +1978,6 @@ function rimShadow(level, bevel, tone) {
 }
 function glassAlpha(v) { if (v.glassTint === false) return 0; return v.glassClear ? 0.4 * (1 - v.glassLevel / 100) : v.glassOpacity / 100; }
 function lookPreview(quiet) {
-  const p = document.getElementById("mock");
-  if (p) {
-    p.style.setProperty("--pc", rgb(lookW.accent).join(", "));
-    p.style.setProperty("--pg", rgb(lookW.glass).join(", "));
-    p.style.setProperty("--pa", glassAlpha(lookW));
-    p.style.setProperty("--pr", Math.min(lookW.radius, 30) + "px");
-    p.style.setProperty("--pe", lookW.edge / 100);
-    p.style.setProperty("--pbl", Math.round(lookW.glassBlur * 0.6) + "px");
-    p.style.setProperty("--prm", rimShadow(lookW.glassRim, lookW.glassBevel, lookW.tone));
-  }
   applyAccent();
   if (quiet) return;
   send({ type: "names", names: lookW.names || {}, logo: (lookW.logo && !lookW.logo.off) ? lookW.logo : {} });
@@ -2011,24 +1993,8 @@ function bgDirty() {
   const b = S.background, B = bgW;
   return !!B && (B.url !== "" || B.blur !== (b.blur || "none") || B.saturate !== b.saturate || B.brightness !== b.brightness || B.opacity !== b.opacity);
 }
-function refreshLookBar() {
-  if (!lookBarEl) return;
-  put(lookBarEl, saveBar(lookDirty() || bgDirty(), saveLook, () => { discardPreview(); render(); }, "Save",
-    h("button", { onclick: resetLook }, "Reset All Settings")));
-}
-function lookChanged() { lookPreview(); refreshLookBar(); if (ONLY === "edit") return; try { sessionStorage.setItem("hlp-draft", JSON.stringify(lookW)); } catch (e) {  } }
-function clearDraft() { try { sessionStorage.removeItem("hlp-draft"); } catch (e) {  } }
-function startLook() {
-  if (ONLY === "edit") return clone(S.look.values);
-  try {
-    const d = JSON.parse(sessionStorage.getItem("hlp-draft") || "null");
-    if (d && typeof d === "object") { const l = Object.assign(clone(S.look.values), d); if (!same(lookNorm(l), lookNorm(S.look.values))) return l; }
-  } catch (e) {  }
-  return clone(S.look.values);
-}
-async function saveLook() {
-  try { await saveLookNow(); } catch (e) { fail(e); }
-}
+function lookChanged() { lookPreview(); }
+function startLook() { return clone(S.look.values); }
 async function saveLookNow() {
   {
     const both = lookDirty() && bgDirty();
@@ -2051,29 +2017,6 @@ async function saveLookNow() {
     if (restarting) setTimeout(() => send({ type: "reload", wait: true }), 4000);
   }
 }
-async function resetLook() {
-  if (!await confirmBox("Reset All Settings?", "Colors, glass, shapes, names, logo and card and label colors return to the defaults. The picture, cards and layout are unchanged. Undo restores the previous settings.", "Reset All Settings")) return;
-  try { await api("POST", "/api/look/reset", {}); send({ type: "saved" }); toast("All settings are back to the defaults."); await afterChange(false); } catch (e) { fail(e); }
-}
-function lookSlider(label, key, lo, hi, step, unit, hint) {
-  const L = lookW;
-  const val = h("span", { class: "val" }, L[key] + unit);
-  const inp = h("input", { type: "range", min: lo, max: hi, step, value: L[key], "aria-label": label, oninput: ev => { L[key] = Number(ev.target.value); val.textContent = L[key] + unit; lookChanged(); } });
-  return h("div", { class: "field" }, h("div", { class: "slider" }, h("span", { class: "lab" }, label), val, inp), hint ? h("div", { class: "hint" }, hint) : null);
-}
-function colorField(label, key, hint, swatches) {
-  const L = lookW;
-  const hex = h("input", { type: "text", value: L[key], maxlength: 7, "aria-label": label + " (hex code)", style: { maxWidth: "120px" } });
-  const pick = h("input", { type: "color", value: L[key], "aria-label": label });
-  const set = v => { L[key] = v; hex.value = v; pick.value = v; lookChanged(); };
-  pick.addEventListener("input", () => set(pick.value));
-  hex.addEventListener("input", () => { const v = hex.value.trim().toLowerCase(); if (/^#[0-9a-f]{6}$/.test(v) && v !== L[key]) { L[key] = v; pick.value = v; lookChanged(); } });
-  hex.addEventListener("change", () => { const v = hex.value.trim().toLowerCase(); if (/^#[0-9a-f]{6}$/.test(v)) { if (v !== L[key]) set(v); hex.value = v; } else hex.value = L[key]; });
-  return h("div", { class: "field" }, h("div", { class: "lab" }, label),
-    h("div", { class: "row" }, pick, hex, h("div", { class: "swatches" }, (swatches || []).map(c => h("button", { class: "swatch", style: { background: c }, title: c, "aria-label": "Use " + c, onclick: () => set(c) })))),
-    hint ? h("div", { class: "hint" }, hint) : null);
-}
-
 const SHIPPED_NAMES = [
   ["main", "Main Pool", "Main Pool Name", "The first drive: shown on its tile at the top and in the Stats tab."],
   ["backup", "Backup Pool", "Backup Pool Name", "The second drive. When it is not connected, its tile shows “Connect”, then this name, then “Drive”."]];
@@ -2132,146 +2075,6 @@ function logoPicture(i, color) {
     img.src = logoArt(i, color, 256);
   });
 }
-let logoPick = { i: -1, color: "", src: "" };
-// The card on the Look screen where the dashboard's title and other names are set.
-function namesCard() {
-  const L = lookW;
-  L.names = L.names || {}; L.logo = L.logo || {};
-  const inputs = SHIPPED_NAMES.map(([key, shipped, label, hint]) => {
-    const inp = h("input", { type: "text", maxlength: 24, value: L.names[key] || "", placeholder: shipped, "aria-label": label,
-      oninput: ev => { const v = ev.target.value.replace(/\s+/g, " ").trim(); if (v && v !== shipped) L.names[key] = v; else delete L.names[key]; lookChanged(); } });
-    return [key, inp, h("div", { class: "field" }, h("div", { class: "lab" }, label), inp, h("div", { class: "hint" }, hint))];
-  });
-  const now = h("span", { class: "logo-now" }), nowName = h("span", { class: "small muted" });
-  const status = h("div", {});
-  const tiles = [];
-  const file = h("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif,image/svg+xml", hidden: true, onchange: async () => {
-    const f = file.files[0]; file.value = "";
-    if (!f) return;
-    if (f.size > 15 * 1024 * 1024) return toast("That picture is larger than 15 MB. Choose a smaller one.", true);
-    try { L.logo.src = await shrinkLogo(f); delete L.logo.off; logoPick.i = -1; lookChanged(); refresh(); toast("The logo is ready. Press Save to keep it."); } catch (e) { fail(e); }
-  } });
-  const color = logoPick.color || L.accent;
-  LOGO_ART.forEach(([name], i) => tiles.push(h("button", { class: "logo-tile", title: name, "aria-label": "Use the " + name + " logo",
-    onclick: async () => {
-      try {
-        L.logo.src = await logoPicture(i, logoPick.color || L.accent); delete L.logo.off;
-        logoPick = { i, color: logoPick.color, src: L.logo.src };
-        lookChanged(); refresh(); toast("The logo is ready. Press Save to keep it.");
-      } catch (e) { fail(e); }
-    } }, h("img", { src: logoArt(i, color, 40), alt: "", width: 40, height: 40 }))));
-  const pick = h("input", { type: "color", value: color, "aria-label": "Color of the ready-made logos" });
-  pick.addEventListener("input", async () => {
-    logoPick.color = pick.value;
-    tiles.forEach((t, i) => { t.firstChild.src = logoArt(i, pick.value, 40); });
-    if (logoPick.i >= 0 && logoPick.src === L.logo.src) {
-      try { L.logo.src = await logoPicture(logoPick.i, pick.value); logoPick.src = L.logo.src; lookChanged(); refresh(); } catch (e) {  }
-    }
-  });
-  const url = h("input", { type: "url", placeholder: "https://…", "aria-label": "Address of a logo picture on the web" });
-  const menu = h("details", { class: "logo-menu" },
-    h("summary", {}, now, h("b", {}, "Choose a Logo"), nowName),
-    h("div", { class: "field" }, h("div", { class: "lab" }, "Ready-Made Logos"),
-      h("div", { class: "logo-tiles" }, tiles),
-      h("div", { class: "row", style: { marginTop: "8px", alignItems: "center" } }, pick, h("span", { class: "small muted" }, "Color of the ready-made logos"))),
-    h("div", { class: "field" }, h("div", { class: "lab" }, "Your Own Picture"),
-      h("div", { class: "row" }, h("button", { class: "primary", onclick: () => file.click() }, "Choose a Picture from This Computer…"), file),
-      h("div", { class: "row", style: { marginTop: "8px" } }, h("div", { class: "grow" }, url), h("button", { onclick: () => {
-        const v = url.value.trim();
-        if (!/^https?:\/\/\S+$/.test(v)) return toast("Type a web address that starts with http:// or https:// first.", true);
-        L.logo.src = v; delete L.logo.off; logoPick.i = -1; lookChanged(); refresh(); toast("Press Save to keep it.");
-      } }, "Use This Address")),
-      h("div", { class: "hint" }, "A picture from the web needs an address that starts with http:// or https://.")));
-  // What the top left of the page shows: the name, the logo, both, or neither.
-  const nameInp = h("input", { type: "text", maxlength: 24, value: L.helloName || "", placeholder: S.look.helloDefault || "Your name", "aria-label": "Name at the top of the page",
-    oninput: ev => { L.helloName = ev.target.value.replace(/\s+/g, " ").trim(); lookChanged(); } });
-  const top = h("div", { class: "field" });
-  function drawTop() {
-    const has = !!L.logo.src, logoOn = has && !L.logo.off, nameOn = L.hello !== false;
-    nameInp.disabled = !nameOn;
-    put(top, h("div", { class: "lab" }, "Top of the Page"),
-      h("label", { class: "row check" }, h("input", { type: "checkbox", checked: nameOn, "aria-label": "Show the name at the top of the page",
-        onchange: ev => { L.hello = ev.target.checked; lookChanged(); drawTop(); } }), h("span", {}, "Show a Name")),
-      nameInp,
-      h("label", { class: "row check", style: { marginTop: "8px" } }, h("input", { type: "checkbox", checked: logoOn, disabled: !has, "aria-label": "Show the logo at the top of the page",
-        onchange: ev => { if (ev.target.checked) delete L.logo.off; else L.logo.off = true; lookChanged(); refresh(); } }), h("span", {}, "Show the Logo")),
-      h("div", { class: "hint" }, has ? "Tick both to show the logo and the name side by side, one of them to show only that, or neither to leave the top of the page empty. Leave the name empty to use the admin name from the installer (or the account the panel runs as)."
-        : "Choose a logo below to be able to show it. Leave the name empty to use the admin name from the installer (or the account the panel runs as)."));
-  }
-  function refresh() {
-    drawTop();
-    const has = !!L.logo.src, on = has && !L.logo.off;
-    const shown = has && logoPick.i >= 0 && logoPick.src === L.logo.src;
-    put(now, has ? h("img", { src: L.logo.src, alt: "", style: { opacity: on ? 1 : 0.4 } }) : h("span", { class: "small muted" }, "None"));
-    nowName.textContent = !has ? "No logo chosen" : (shown ? LOGO_ART[logoPick.i][0] + (on ? "" : " (off)") : (on ? "Your picture" : "Your picture (off)"));
-    tiles.forEach((t, i) => t.setAttribute("aria-pressed", String(on && logoPick.i === i && logoPick.src === L.logo.src)));
-    const link = h("input", { type: "url", placeholder: "https://… (optional)", value: L.logo.link || "", "aria-label": "Web address the logo opens",
-      oninput: ev => { const v = ev.target.value.trim(); if (v) L.logo.link = v; else delete L.logo.link; lookChanged(); } });
-    const val = h("span", { class: "val" }, (L.logo.size || 48) + " px");
-    put(status,
-      h("div", { class: "lab" }, "Logo"),
-      has ? [
-        h("p", { class: "small muted" }, on ? "Shown at the top left of the dashboard." : "Hidden. It is kept and can be shown again under Top of the Page."),
-        h("div", { class: "field" }, h("div", { class: "lab" }, "Web Address the Logo Opens"), link,
-          h("div", { class: "hint" }, "Optional. Leave it empty for a logo that only shows.")),
-        h("div", { class: "field" }, h("div", { class: "slider" }, h("span", { class: "lab" }, "Logo Size"), val,
-          h("input", { type: "range", min: 24, max: 96, step: 2, value: L.logo.size || 48, "aria-label": "Logo size",
-            oninput: ev => { const n = Number(ev.target.value); if (n === 48) delete L.logo.size; else L.logo.size = n; val.textContent = n + " px"; lookChanged(); } })))
-      ] : h("p", { class: "muted small" }, "There is no logo yet. Open “Choose a Logo” below to pick one."));
-  }
-  refresh();
-  return h("details", { class: "card" }, h("summary", {}, h("b", {}, "Names and Logo"), saveTag("save"), h("span", { class: "muted small" }, "Name the two drives, the name and logo at the top")),
-    h("p", { class: "muted" }, "Set custom names for the two drives, and choose what the top left of the dashboard shows: your name, a logo, both or neither. Nothing is saved until “Save” is pressed."),
-    h("div", { class: "grid cols2" },
-      h("div", {}, inputs.map(x => x[2]),
-        h("div", { class: "row" }, h("button", { class: "small", onclick: () => { L.names = {}; inputs.forEach(x => { x[1].value = ""; }); lookChanged(); } }, "Restore Original Names"))),
-      h("div", {}, top, status)),
-    menu);
-}
-
-let locDraft = null;
-// The card on the Look screen where the city and time zone are chosen.
-function locationCard() {
-  const Lc = S.location || { timeZone: "", city: "", zones: [] };
-  if (!locDraft) locDraft = { timeZone: Lc.timeZone, place: null };
-  const D = locDraft;
-  const zoneList = h("datalist", { id: "zone-list" }, (Lc.zones || []).map(z => h("option", { value: z })));
-  const zone = h("input", { type: "text", list: "zone-list", value: D.timeZone, placeholder: "America/New_York", maxlength: 60, "aria-label": "Time zone",
-    oninput: ev => { D.timeZone = ev.target.value.trim(); refreshBtn(); } });
-  const q = h("input", { type: "text", placeholder: "Type a city, like Chicago", maxlength: 60, "aria-label": "City for the weather card",
-    onkeydown: ev => { if (ev.key === "Enter") search(); } });
-  const results = h("div", { class: "row", style: { flexWrap: "wrap", gap: "6px", marginTop: "8px" } });
-  const now = h("div", { class: "hint" });
-  const btn = h("button", { class: "primary", onclick: async () => {
-    try {
-      await api("POST", "/api/location", { timeZone: D.timeZone && D.timeZone !== Lc.timeZone ? D.timeZone : undefined, place: D.place || undefined });
-      locDraft = null; toast("Saved. Reload the dashboard to see the new time and weather."); await afterChange(true);
-    } catch (e) { fail(e); }
-  } }, "Save Time Zone and City");
-  function refreshBtn() {
-    const changed = (D.timeZone && D.timeZone !== Lc.timeZone) || !!D.place;
-    btn.disabled = !changed;
-    put(now, h("span", {}, "Now: " + (Lc.city || "no city set") + (Lc.timeZone ? ", time zone " + Lc.timeZone : ", the clock uses the time zone of the browser"),
-      D.place ? "  →  " + D.place.name + (D.place.region ? ", " + D.place.region : "") : ""));
-  }
-  async function search() {
-    const text = q.value.trim();
-    if (!text) return toast("Type the name of a city first.", true);
-    try {
-      const r = await api("POST", "/api/location/search", { q: text });
-      put(results, r.places.length ? r.places.map(p => h("button", { class: "chip", onclick: () => { D.place = p; refreshBtn(); put(results, h("span", { class: "small muted" }, "Chosen: " + p.name + (p.region ? ", " + p.region : "") + (p.country ? ", " + p.country : "") + ". Press Save to keep it.")); } },
-        p.name + (p.region ? ", " + p.region : "") + (p.country ? ", " + p.country : ""))) : h("span", { class: "small muted" }, "No city with that name was found. Try the name alone, without a state or country."));
-    } catch (e) { fail(e); }
-  }
-  refreshBtn();
-  return h("details", { class: "card" }, h("summary", {}, h("b", {}, "Time Zone and City"), saveTag("now"), h("span", { class: "muted small" }, "The dashboard clock and the weather card")),
-    h("p", { class: "muted" }, "The installer detected these from the internet connection. Change them here if they are wrong. This changes only the dashboard's clock and its weather card."),
-    h("div", { class: "grid cols2" },
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Time Zone"), zone, zoneList, h("div", { class: "hint" }, "Start typing a region or city, for example America/Chicago or Europe/London, and choose one from the list.")),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "City for the Weather Card"),
-        h("div", { class: "row" }, h("div", { class: "grow" }, q), h("button", { onclick: search }, "Search")), results)),
-    now, h("div", { class: "row" }, btn));
-}
 
 function themeColors(t) {
   const P = S.paint, out = { cards: {}, links: {}, paintAll: t.paintAll || "" };
@@ -2308,19 +2111,6 @@ function chooseTheme(t) {
   render(); lookChanged(); previewBg();
   toast(lookDirty() || bgDirty() ? t.name + " is a draft. Press Save to keep it, or Discard Changes to revert." : t.name + " is already in use.");
 }
-async function chooseMyTheme(t) {
-  const server = t.parts.filter(p => p === "layout" || p === "cards");
-  if (server.length) {
-    const what = server.map(p => p === "layout" ? "layout (tabs and groups)" : "cards (their names, icons, groups and order)").join(" and ");
-    const draft = t.parts.includes("look") || t.parts.includes("background");
-    if (!await confirmBox("Use “" + t.name + "”?", "This also restores the theme's " + what + ". It applies right away, and Undo reverts it. " +
-      (draft ? "The colors and the picture are a draft until you press Save." : ""), "Use This Theme")) return;
-    try { await api("POST", "/api/mytheme", { op: "apply", id: t.id }); await afterChange(true); } catch (e) { return fail(e); }
-    if (framed && autoReload()) await new Promise(r => setTimeout(r, 1400));
-  }
-  useMyThemeLook(t);
-}
-// The colors and the picture of one of your own themes become the draft. The layout and the cards of a theme are written by the panel, not here.
 function useMyThemeLook(t) {
   const def = S.look.defaults;
   if (t.parts.includes("look")) {
@@ -2336,7 +2126,6 @@ function useMyThemeLook(t) {
   toast(t.name + (lookDirty() || bgDirty() ? " is a draft. Press Save to keep it, or Discard Changes to revert." : " is in place."));
 }
 async function refreshMyThemes() { const s = await api("GET", "/api/state"); S.mythemes = s.mythemes; S.undo = s.undo; render(); }
-// The dialog that saves the current look as a new theme.
 // What a new theme of your own is saved with: the look and the picture as they are on screen now, also what is not saved yet.
 function themeBody(name, blurb, chosen) {
   const cur = allThemes().find(x => x.id === lookW.theme);
@@ -2350,56 +2139,6 @@ async function makeTheme(body, chosen) {
   if (chosen.includes("look")) { lookW.theme = r.id; lookChanged(); render(); }
   return r;
 }
-function createThemeDialog() {
-  const name = h("input", { type: "text", maxlength: 30, placeholder: "For example: Movie Night", "aria-label": "Theme name" });
-  const blurb = h("input", { type: "text", maxlength: 90, placeholder: "Optional: a few words about it", "aria-label": "Theme description" });
-  const err = h("div", { class: "err", role: "alert", style: { color: "var(--bad)", minHeight: "20px" } });
-  const parts = [
-    ["look", "Look", "Colors, glass, shapes, the colors of tabs and cards, names and logo, as they are on this screen now (also what is not saved yet).", true],
-    ["background", "Background Picture", "The picture and its sliders (blur, brightness and so on).", true],
-    ["layout", "Layout", "The tabs, which groups are on each tab, their order, icons and columns (the Layout screen).", false],
-    ["cards", "Cards", "The list of cards with their names, icons, texts, groups and order (the Cards screen). Applying the theme later restores them. Undo restores the previous cards.", false]];
-  const boxes = parts.map(([id, label, hint, on]) => ({ id, box: h("input", { type: "checkbox", checked: on, "aria-label": label }), label, hint }));
-  const d = h("dialog", {}, h("h2", {}, "Make a Theme"),
-    h("p", { class: "muted" }, "The settings on the Look screen are included. Select what else the theme should contain, so that applying it later changes those too."),
-    h("div", { class: "field" }, h("label", {}, "Name"), name), h("div", { class: "field" }, h("label", {}, "Description"), blurb),
-    boxes.map(b => h("label", { class: "partrow" }, b.box, h("span", {}, h("b", {}, b.label), h("span", { class: "muted small" }, b.hint)))),
-    err,
-    h("div", { class: "actions" }, h("button", { onclick: () => d.close() }, "Cancel"), h("button", { class: "primary", onclick: async () => {
-      err.textContent = "";
-      const chosen = boxes.filter(b => b.box.checked).map(b => b.id);
-      if (!name.value.trim()) { err.textContent = "Give the theme a name."; name.focus(); return; }
-      if (!chosen.length) { err.textContent = "Select at least one item for the theme to contain."; return; }
-      const body = themeBody(name.value.trim(), blurb.value.trim(), chosen);
-      try {
-        const r = await makeTheme(body, chosen);
-        d.close();
-        toast("The theme “" + body.name + "” is saved. It is listed under Your Themes." + (r.restarting ? " The dashboard restarts for about 10 seconds to store the picture…" : ""));
-        if (r.restarting) setTimeout(() => send({ type: "reload", wait: true }), 4000);
-      } catch (e) { err.textContent = e.message; }
-    } }, "Save the Theme")));
-  d.addEventListener("close", () => d.remove());
-  document.body.append(d);
-  d.showModal();
-  name.focus();
-}
-function myThemeTile(t) {
-  const partName = { look: "Look", background: "Picture", layout: "Layout", cards: "Cards" };
-  const tile = themeTile(t, lookW.theme, () => chooseMyTheme(t));
-  const chips = h("div", { class: "chips2" }, t.parts.map(p => h("span", { class: "badge" }, partName[p])));
-  return h("div", { class: "mytheme" }, tile, chips,
-    h("div", { class: "row tight" },
-      h("button", { class: "small", onclick: async () => {
-        const n = await askText("Rename the Theme", "New name for “" + t.name + "”", t.name);
-        if (!n || n === t.name) return;
-        try { await api("POST", "/api/mytheme", { op: "rename", id: t.id, name: n, blurb: t.blurb }); await refreshMyThemes(); } catch (e) { fail(e); }
-      } }, "Rename"),
-      h("button", { class: "small danger", onclick: async () => {
-        if (!await confirmBox("Delete “" + t.name + "”?", "The theme is removed from the list. The current dashboard is unchanged.", "Delete the Theme", true)) return;
-        try { await api("POST", "/api/mytheme", { op: "delete", id: t.id }); await refreshMyThemes(); toast("Deleted."); } catch (e) { fail(e); }
-      } }, "Delete")));
-}
-// What a theme tile shows: the colors, the glass and the three sample cards. The dashboard draws the same tile from this.
 function themeTileData(t) {
   const lk = Object.assign({}, S.look.defaults, t.look);
   const cols = (t.palette && t.palette.length) ? t.palette : t.paintAll ? [t.paintAll].concat(t.paintLinks ? [t.paintLinks] : []) : S.paint.cards.slice(0, 3).map(c => c.color);
@@ -2407,69 +2146,6 @@ function themeTileData(t) {
     radius: Math.round(Math.min(lk.radius, 30) * 0.5), edge: lk.edge / 100, blur: Math.round(lk.glassBlur * 0.5), rim: rimShadow(lk.glassRim, lk.glassBevel, lk.tone),
     cols: [0, 1, 2].map(i => cols[i % cols.length] || lk.accent) };
 }
-function themeTile(t, now, onpick) {
-  const d = themeTileData(t);
-  const shot = h("div", { class: "shot" },
-    h("div", { class: "tabs" }, h("span", { class: "on" }), h("span", {}), h("span", {})),
-    h("div", { class: "cards" }, d.cols.map(c => { const i = h("i", {}); i.style.setProperty("--c", rgb(c).join(", ")); return i; })));
-  shot.style.setProperty("--pc", rgb(d.accent).join(", "));
-  shot.style.setProperty("--pg", rgb(d.glass).join(", "));
-  shot.style.setProperty("--pa", d.alpha);
-  shot.style.setProperty("--pr", d.radius + "px");
-  shot.style.setProperty("--pe", d.edge);
-  shot.style.setProperty("--bl", d.blur + "px");
-  shot.style.setProperty("--prm", d.rim);
-  return h("button", { class: "theme", "aria-pressed": String(now === t.id), onclick: onpick || (() => chooseTheme(t)) }, shot, h("b", {}, t.name), h("span", { class: "small muted" }, t.blurb));
-}
-function themesCard() {
-  return h("div", { class: "card" }, cardHead("Themes", "save"),
-    h("p", { class: "muted" }, "A theme changes the colors, glass and shapes of the dashboard and of this panel together, and gives every card, tile and bookmark a matching color. Choose one to preview it. Nothing is saved until “Save” is pressed."),
-    h("div", { class: "themes" }, S.look.themes.map(t => themeTile(t, lookW.theme))),
-    (S.mythemes || []).length ? [h("h3", {}, "Your Themes"), h("div", { class: "themes" }, S.mythemes.map(myThemeTile))] : null,
-    h("div", { class: "row", style: { marginBottom: "10px" } }, h("button", { onclick: createThemeDialog }, "+ Make a Theme from These Settings…")),
-    h("label", { class: "row check" }, h("input", { type: "checkbox", checked: themePic, "aria-label": "Also change the background picture", onchange: ev => {
-      themePic = ev.target.checked;
-      const t = S.look.themes.find(x => x.id === lookW.theme);
-      bgW = (themePic && t) ? themeBg(t) : null;
-      render(); previewBg(); refreshLookBar();
-    } }), h("span", {}, "Also Change the Background Picture")),
-    h("p", { class: "muted small" }, "Each theme has a matching background picture. When the box is selected, the picture and its sliders change when a theme is chosen. Clear the box to keep the current picture. Names and the logo are never changed. Colors set for single cards are replaced by the theme’s colors. Any setting below can still be changed after choosing a theme."));
-}
-
-// Motion, icons and quick launch.
-function polishCard() {
-  const L = lookW;
-  const box = h("div", {});
-  const chip = (on, text, set) => h("button", { class: "chip", "aria-pressed": String(on), onclick: () => { set(); lookChanged(); draw(); } }, text);
-  function draw() {
-    const cards = (S.paint.cards || []).filter(c => !DOCK_SKIP.includes(c.id));
-    const mode = L.dockMode || "auto";
-    const picked = Array.isArray(L.dock) ? L.dock : [];
-    put(box,
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Motion"),
-        h("div", { class: "chips" }, [["off", "Off"], ["subtle", "Subtle"], ["lively", "Lively"]].map(([k, t]) => chip((L.motion || "subtle") === k, t, () => { L.motion = k; }))),
-        h("div", { class: "hint" }, "Cards lift when pointed at, a soft light follows the pointer, a slow glow drifts behind the cards, status dots pulse and numbers count up. Lively makes all of it larger and slower. Off turns all of it off. A device that is set to reduce motion always gets Off.")),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Icons"),
-        h("div", { class: "chips" }, chip((L.iconStyle || "plate") === "plate", "Glass Plates", () => { L.iconStyle = "plate"; }), chip(L.iconStyle === "none", "Plain", () => { L.iconStyle = "none"; })),
-        h("div", { class: "hint" }, "Glass Plates puts every icon on the same rounded glass tile, so icons of different shapes and colors look like a set. Plain shows the icons as they are.")),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Quick Launch"),
-        h("div", { class: "chips" }, [["auto", "Most Visited"], ["custom", "Choose Cards"], ["off", "Off"]].map(([k, t]) => chip(mode === k, t, () => { L.dockMode = k; }))),
-        h("div", { class: "hint" }, "A row of icons in the bar next to the search icon that opens a service with one click. Most Visited starts with Jellyfin, Immich, Nextcloud, FileBrowser and Portainer, then moves the services you open most often to the front (counted in this browser only). Choose Cards lets you pick up to 12 (the order is the order you tick them). Off hides the row and its three-dot menu. The three-dot menu at the end of the row lets you add your own links and reorder the icons in this browser. It is not shown on a phone.")),
-      mode === "custom" ? h("div", { class: "grid cols2" }, cards.map(c => {
-        const on = picked.includes(c.id);
-        return h("label", { class: "row check" }, h("input", { type: "checkbox", checked: on, "aria-label": c.name, onchange: ev => {
-          const cur = Array.isArray(L.dock) ? L.dock.slice() : [];
-          if (ev.target.checked) { if (cur.length >= 12) { ev.target.checked = false; return toast("Up to 12 cards can be in quick launch.", true); } cur.push(c.id); }
-          else cur.splice(cur.indexOf(c.id), 1);
-          L.dock = cur; lookChanged();
-        } }), h("span", {}, c.name, h("span", { class: "muted small" }, "  " + c.group)));
-      })) : null);
-  }
-  draw();
-  return h("div", { class: "card" }, cardHead("Motion, Icons and Quick Launch", "save"), box);
-}
-
-// Day and night: the server changes the theme at sunrise and sunset.
 function scheduleStart() {
   const sc = S.schedule || {};
   if (!schedW) schedW = { mode: sc.mode || "sun", dayAt: sc.dayAt || "07:00", nightAt: sc.nightAt || "19:00", day: sc.dayTheme || "liquid", night: sc.nightTheme || "crystalnight" };
@@ -2483,324 +2159,6 @@ function schedulePackage(W) {
   };
   return { op: "save", mode: W.mode, dayAt: W.dayAt, nightAt: W.nightAt, day: pk(W.day), night: pk(W.night) };
 }
-function scheduleCard() {
-  const sc = S.schedule || {};
-  scheduleStart();
-  const W = schedW, themes = S.look.themes;
-  const box = h("div", {});
-  const pick = (label, key) => {
-    const sel = h("select", { "aria-label": label, onchange: ev => { W[key] = ev.target.value; } }, themes.map(t => h("option", { value: t.id }, t.name)));
-    sel.value = W[key];
-    return h("div", { class: "field" }, h("div", { class: "lab" }, label), sel);
-  };
-  const timeBox = (label, key) => {
-    const inp = h("input", { type: "time", value: W[key], "aria-label": label, onchange: ev => { if (ev.target.value) W[key] = ev.target.value; } });
-    return h("div", { class: "field" }, h("div", { class: "lab" }, label), inp);
-  };
-  function draw() {
-    const sun = W.mode === "sun";
-    const now = sc.now ? (sc.now === "day" ? "daytime" : "night") : "";
-    put(box,
-      h("div", { class: "grid cols2" }, pick("Theme by Day", "day"), pick("Theme at Night", "night")),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "When to Switch"),
-        h("div", { class: "chips" }, h("button", { class: "chip", "aria-pressed": String(sun), onclick: () => { W.mode = "sun"; draw(); } }, "Sunrise and Sunset"),
-          h("button", { class: "chip", "aria-pressed": String(!sun), onclick: () => { W.mode = "fixed"; draw(); } }, "Fixed Times")),
-        sun
-          ? h("div", { class: "hint" }, sc.hasPlace
-            ? "Uses the city of the weather card" + (sc.city ? " (" + sc.city + ")" : "") + (sc.sunrise ? ". Today: sunrise " + sc.sunrise + ", sunset " + sc.sunset + "." : ".")
-            : "No city is set for the weather card yet. Choose one under Location first, or use fixed times.")
-          : h("div", { class: "grid cols2" }, timeBox("Day Starts At", "dayAt"), timeBox("Night Starts At", "nightAt"))),
-      h("div", { class: "row" },
-        h("button", { class: "primary", onclick: save }, sc.enabled ? "Save and Switch Now" : "Turn On and Switch Now"),
-        sc.enabled ? h("button", { onclick: off }, "Turn Off") : null),
-      h("p", { class: "muted small" }, sc.enabled
-        ? "On. It is " + now + " now" + (sc.phase ? ", and the " + (sc.phase === "day" ? "day" : "night") + " theme is in place." : ".") + " A theme you choose yourself stays until the next switch."
-        : "Off. Nothing changes by itself."));
-  }
-  async function save() {
-    try {
-      await api("POST", "/api/schedule", schedulePackage(W));
-      toast("Saved. The dashboard changes theme at " + (W.mode === "sun" ? "sunrise and sunset." : W.dayAt + " and " + W.nightAt + "."));
-      await afterChange(true);
-    } catch (e) { fail(e); }
-  }
-  async function off() {
-    try { await api("POST", "/api/schedule", { op: "off" }); toast("Day and night switching is off. The current theme stays."); await afterChange(false); } catch (e) { fail(e); }
-  }
-  draw();
-  return h("div", { class: "card" }, cardHead("Day and Night", "now"),
-    h("p", { class: "muted" }, "Switch the whole dashboard to one theme by day and another at night. It changes for everyone who has the dashboard open. Names, the logo, motion and quick launch stay as they are. It has its own button and does not wait for Save."),
-    box);
-}
-
-// The Look screen: colors, background, logo and names.
-let lookSec = "themes";
-try { lookSec = sessionStorage.getItem("hlp-lsec") || "themes"; } catch (e) {  }
-function viewLook() {
-  if (!lookW) lookW = startLook();
-  const L = lookW;
-  lookBarEl = h("div", {});
-  const glass = h("div", {});
-  function drawGlass() {
-    const chip = (on, text, set) => h("button", { class: "chip", "aria-pressed": String(on), onclick: () => { set(); lookChanged(); drawGlass(); } }, text);
-    const tint = L.glassTint !== false;
-    put(glass,
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Card Tint"),
-        h("div", { class: "chips" }, chip(tint, "Tint On", () => { L.glassTint = true; }), chip(!tint, "No Tint", () => { L.glassTint = false; })),
-        h("div", { class: "hint" }, "No Tint removes the colored glass layer from the cards, so only the blur remains. Colors set for individual cards are kept (see Color Strength below). The text gets a thin shadow so that it stays readable over a bright picture.")),
-      tint ? [h("div", { class: "field" }, h("div", { class: "lab" }, "Glass Style"),
-        h("div", { class: "chips" }, chip(!L.glassClear, "Tinted", () => { L.glassClear = false; }), chip(L.glassClear, "Transparent", () => { L.glassClear = true; })),
-        h("div", { class: "hint" }, "Transparent glass lets the picture and the colors of the cards show through, which makes them look more vivid.")),
-      L.glassClear
-        ? [lookSlider("How Transparent", "glassLevel", 0, 100, 1, "%", "A higher value is clearer. 100% is plain frosted glass with no tint."),
-           h("div", { class: "chips", style: { marginBottom: "12px" } }, [["A Little", 30], ["Medium", 55], ["Very", 80], ["Clear", 100]].map(([t, n]) =>
-             h("button", { class: "chip", onclick: () => { L.glassLevel = n; lookChanged(); render(); } }, t)))]
-        : lookSlider("How Solid the Glass Is", "glassOpacity", 0, 100, 1, "%", "A low value shows the picture through the cards. A high value makes them solid.")] : null,
-      lookSlider("Shine on the Glass Edge", "glassRim", 0, 100, 1, "%", "A thin bright line around the glass and a soft glow just inside it. 0% turns it off."),
-      lookSlider("Raised Glass Edge", "glassBevel", 0, 100, 1, "%", "A rounded, raised edge with a soft shadow, like thick glass. It looks best on light glass. 0% turns it off."),
-      lookSlider("Glow Around Cards", "glow", 0, 100, 1, "%", "A soft glow in the color of each card. 0% turns it off."),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Light or Dark Look"),
-        h("div", { class: "chips" }, chip(L.tone !== "light", "Dark", () => { L.tone = "dark"; }), chip(L.tone === "light", "Light", () => { L.tone = "light"; })),
-        h("div", { class: "hint" }, "Light changes the shadows, the lines and the layer over the picture to suit light glass. Also set the text colors below to dark colors.")),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Text Style"),
-        h("div", { class: "chips" }, [["default", "Dashboard Default"], ["apple", "Apple"], ["windows", "Windows"], ["mono", "Monospace"], ["rounded", "Rounded"]].map(([k, t]) => chip((L.font || "default") === k, t, () => { L.font = k; }))),
-        h("div", { class: "hint" }, "Uses a font that is already on the device that shows the dashboard, so it can look different on another device.")));
-  }
-  drawGlass();
-  const tabRows = S.look.tabNames.map(name => {
-    const cur = () => L.tabs[name] || L.accent;
-    const pick = h("input", { type: "color", value: cur(), "aria-label": "Color of the tab " + name });
-    pick.addEventListener("input", () => { L.tabs[name] = pick.value; lookChanged(); });
-    return h("div", { class: "row", style: { marginBottom: "6px" } }, pick, h("span", { class: "grow" }, name),
-      h("button", { class: "small", onclick: () => { L.tabs[name] = L.accent; pick.value = L.accent; lookChanged(); } }, "Use Main Color"));
-  });
-  const mock = h("div", { class: "preview", id: "mock" },
-    h("div", { class: "mini-tabs" }, h("span", { class: "on" }, "Home"), h("span", {}, "Stats"), h("span", {}, "Links")),
-    h("div", { class: "mini-cards" }, ["Navidrome", "Immich", "Beszel"].map(n => h("div", { class: "mini-card" }, h("b", {}, n), h("span", { class: "small muted" }, "Sample Card"), h("i", {})))));
-  setTimeout(() => { lookPreview(!lookDirty()); refreshLookBar(); }, 0);
-  const shapeCard =
-h("div", { class: "card" }, cardHead("Shape", "save"),
-  h("p", { class: "muted" }, framed ? "The dashboard around this panel changes while the sliders are moved. The small preview at the top stays in view while this page scrolls." : "The small preview at the top shows the result while this page scrolls."),
-  h("div", { class: "grid cols2" },
-    h("div", {},
-      lookSlider("How Round the Corners Are", "radius", 0, 40, 1, " px"),
-      lookSlider("Brightness of the Card Edge", "edge", 0, 60, 0.5, "%")),
-    h("div", {},
-      lookSlider("Space at the Left and Right", "side", 0, 120, 2, " px"),
-      lookSlider("Darkness Over the Picture", "veil", 0, 100, 1, "%", "A dark layer between the picture and the cards that keeps the text readable. 0% shows the picture as it is."))),
-  h("p", { class: "muted small" }, "The height of the music player is changed on the dashboard itself, with the small arrows button next to the shrink button on the player."));
-  const colorsCard =
-h("div", { class: "card" }, cardHead("Colors and Glass", "save"),
-      h("div", { class: "grid cols2" },
-        h("div", {},
-          colorField("Main Color", "accent", "The color of the active tab, bars and icons, and of the edge of a card you point at when the card has no color of its own.", ["#8ab4ff", "#5ec8ff", "#7ee0a0", "#ffa66b", "#ff8fb5", "#c9a0ff", "#ffd36b", "#c3cad6"]),
-          colorField("Glass Color", "glass", "The tint of every card and tile (only when Card Tint is on).", ["#0d121e", "#06141f", "#07150d", "#1c0f12", "#1a0c16", "#111214"]),
-          colorField("Text Color", "text", "The names and numbers on cards, tiles and bookmarks. Choose a light color on a dark picture and a dark color on a bright one.", ["#eef2f9", "#ffffff", "#fff6ee", "#f2fcff", "#fff2f7", "#1a2233"]),
-          colorField("Smaller Text Color", "muted", "The descriptions and labels under the names.", ["#a9b4c7", "#dde8f8", "#ecd0bf", "#bcdbe8", "#efcadb", "#4a5568"])),
-        glass),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Color of Each Tab"), h("div", { class: "hint", style: { marginBottom: "8px" } }, "Each tab can have its own accent color."),
-        h("div", { class: "grid cols2 tabcolors" }, tabRows)),
-      h("p", { class: "muted small" }, "Further down, single cards, tiles, bookmarks and labels can be given their own colors."));
-  const strengthCard =
-h("div", { class: "card" }, cardHead("Color Strength", "save"),
-  lookSlider("How Strong the Colors Are", "paintStrength", 0, 100, 1, "%", "How strong the colors of the cards, tiles and bookmarks are. A higher value makes the color, the edge and the glow stronger."),
-  lookSlider("Card Depth", "cardDepth", 0, 100, 1, "%", "A darker shade of each card's own color under the bright color. A higher value makes the text stand out more and the colors look fuller. 0% turns it off."));
-  const SECTIONS = [
-    ["themes", "Themes", [themesCard(), scheduleCard()]],
-    ["colors", "Colors", [colorsCard, strengthCard]],
-    ["shape", "Shape", [shapeCard]],
-    ["background", "Background", [backgroundCards()]],
-    ["motion", "Motion and Icons", [polishCard()]],
-    ["names", "Names and Place", [namesCard(), locationCard()]],
-    ["cards", "Card Colors", [colorOptions()]]
-  ];
-  if (!SECTIONS.some(x => x[0] === lookSec)) lookSec = "themes";
-  const panes = SECTIONS.map(([id, , kids]) => h("section", { class: "lookpane", id: "look-" + id, hidden: id !== lookSec }, kids));
-  const menu = h("nav", { class: "lookmenu", "aria-label": "Look sections" });
-  const drawMenu = () => put(menu, SECTIONS.map(([id, label]) => h("button", { class: "chip", "aria-pressed": String(id === lookSec), onclick: () => {
-    lookSec = id;
-    try { sessionStorage.setItem("hlp-lsec", id); } catch (e) {  }
-    panes.forEach((p, i) => { p.hidden = SECTIONS[i][0] !== id; });
-    drawMenu();
-    window.scrollTo(0, 0);
-  } }, label)));
-  drawMenu();
-  put(stripEl, menu, mock);
-  return h("div", {},
-    h("p", { class: "legend muted small" }, saveTag("save"), " is shown on the dashboard as a preview and kept when Save is pressed. ", saveTag("now"), " is kept as soon as the button on its card is pressed."),
-    panes,
-    lookBarEl);
-}
-function labelIconSample(style) {
-  return h("span", { class: "lis lis-" + style }, h("img", { src: iconInfo("mdi-movie-open").url, class: "mdi", alt: "" }));
-}
-
-// The color choices of the Look screen: the accent colors of cards, tiles, bookmarks and group labels.
-function colorOptions() {
-  const L = lookW, P = S.paint;
-
-  function colorInput(value, label, onset) {
-    const inp = h("input", { type: "color", value: value || "#8ab4ff", "aria-label": label });
-    inp.addEventListener("input", () => onset(inp.value));
-    return inp;
-  }
-  const followers = [];
-  function itemRow(map, key, name, sub, def) {
-    const badge = h("span", { class: "badge" }), reset = h("button", { class: "small" }, "Reset");
-    const base = () => L.paintAll || def || "#8ab4ff";
-    const inp = colorInput(map[key] || base(), "Color of " + name, v => { map[key] = v; lookChanged(); refresh(); });
-    function refresh() {
-      const set = !!map[key];
-      badge.textContent = set ? "Custom" : (L.paintAll ? "All Color" : "Default");
-      badge.className = "badge" + (set ? "" : " dim");
-      reset.disabled = !set;
-      if (!set && inp.value !== base()) inp.value = base();
-    }
-    reset.addEventListener("click", () => { delete map[key]; lookChanged(); refresh(); });
-    refresh();
-    return h("div", { class: "prow" }, h("div", { class: "txt" }, h("b", {}, name), sub ? h("span", {}, sub) : null), badge, inp, reset);
-  }
-  function section(title, hint, items, map, keyOf, subOf, open) {
-    if (!items.length) return null;
-    let bulk = "#8ab4ff";
-    const rows = h("div", {});
-    const draw = () => put(rows, items.map(it => itemRow(map, keyOf(it), it.name, subOf(it), it.color)));
-    draw();
-    const bulkInp = colorInput(bulk, "One color for all in " + title, v => { bulk = v; });
-    followers.push(draw, () => { if (L.paintAll) { bulk = L.paintAll; bulkInp.value = bulk; } });
-    return h("details", { class: "card", open: open }, h("summary", {}, h("b", {}, title), h("span", { class: "badge" }, String(items.length)), saveTag("save")),
-      h("p", { class: "muted small" }, hint),
-      h("div", { class: "row bulk" }, h("span", { class: "lab" }, "One Color for All Below:"), bulkInp,
-        h("button", { class: "small", onclick: () => { for (const it of items) map[keyOf(it)] = bulk; lookChanged(); draw(); } }, "Apply"),
-        h("button", { class: "small", onclick: () => { for (const it of items) delete map[keyOf(it)]; lookChanged(); draw(); } }, "Set All to Default")),
-      rows);
-  }
-
-  const labelRows = h("div", {});
-  function drawLabels() {
-    put(labelRows, P.labels.map(name => {
-      const part = (key, text, def) => {
-        const reset = h("button", { class: "small", "aria-label": "Reset " + text.toLowerCase() + " of " + name }, "Reset");
-        const inp = colorInput((L.labels[name] || {})[key] || def, text + " of " + name, v => { (L.labels[name] = L.labels[name] || {})[key] = v; lookChanged(); refresh(); });
-        const refresh = () => { reset.disabled = !(L.labels[name] || {})[key]; };
-        reset.addEventListener("click", () => {
-          if (L.labels[name]) { delete L.labels[name][key]; if (!Object.keys(L.labels[name]).length) delete L.labels[name]; }
-          inp.value = def; lookChanged(); refresh();
-        });
-        refresh();
-        return h("span", { class: "lpart" }, h("span", { class: "small muted" }, text), inp, reset);
-      };
-      return h("div", { class: "prow" }, h("div", { class: "txt" }, h("b", {}, name)), part("text", "Text", "#eef2f9"), part("icon", "Icon", "#c9d6f2"));
-    }));
-  }
-  drawLabels();
-  let bulkText = "#eef2f9", bulkIcon = "#c9d6f2";
-  const styles = h("div", { class: "chips" });
-  function drawStyles() {
-    put(styles, [["plain", "Plain Icon"], ["circle", "Circle Badge"], ["square", "Rounded Square Badge"], ["ring", "Glowing Ring"]].map(([id, text]) =>
-      h("button", { class: "chip styl", "aria-pressed": String(L.labelIcon === id), onclick: () => { L.labelIcon = id; lookChanged(); drawStyles(); } }, labelIconSample(id), text)));
-  }
-  drawStyles();
-
-  const allBadge = h("span", { class: "badge" }), allOff = h("button", { class: "small" }, "Turn Off");
-  const allInp = colorInput(L.paintAll || "#8ab4ff", "One color for everything", v => { L.paintAll = v; lookChanged(); refreshAll(); });
-  function refreshAll() {
-    allBadge.textContent = L.paintAll ? "On" : "Off";
-    allBadge.className = "badge" + (L.paintAll ? "" : " dim");
-    allOff.disabled = !L.paintAll;
-    for (const f of followers) f();
-  }
-  allOff.addEventListener("click", () => { L.paintAll = ""; lookChanged(); refreshAll(); });
-  refreshAll();
-  const paintAll = h("div", {},
-    h("div", { class: "row" }, allInp, allBadge, allOff),
-    h("div", { class: "hint" }, "Choose a color to give every card, tile and bookmark the same color. A color chosen for a single item below takes precedence."));
-
-  const styleChips = h("div", { class: "chips" });
-  function drawPaintStyle() {
-    put(styleChips, [["gradient", "Gradient"], ["solid", "Solid"]].map(([id, text]) =>
-      h("button", { class: "chip", "aria-pressed": String(L.paintStyle === id), onclick: () => { L.paintStyle = id; lookChanged(); drawPaintStyle(); } }, text)));
-  }
-  drawPaintStyle();
-
-  return h("div", {},
-    h("details", { class: "card" }, h("summary", {}, h("b", {}, "Colors of Cards, Tiles and Bookmarks"), saveTag("save"), h("span", { class: "muted small" }, "Advanced: a theme already sets these")),
-      h("p", { class: "muted" }, "Set a color for single service cards, the calendar, the tiles of the Stats tab and the bookmarks of the Links tab: a tint, a colored edge and a soft glow. It works best with Transparent glass (set under Colors and Glass)."),
-      h("p", { class: "muted small" }, "To see a color on the dashboard, open the tab that has it (Home, Stats or Links). The preview stays there. Return here and press Save to keep it."),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "Color Style"), styleChips,
-        h("div", { class: "hint" }, "Gradient: the color is strong on one side and fades out across the card. Solid: the same color across the whole card.")),
-      h("div", { class: "field" }, h("div", { class: "lab" }, "One Color for Everything"), paintAll)),
-    section("Service Cards", "The cards of the Home tab, such as Portainer or Downtify.", P.cards, L.cards, it => it.id, it => it.group, false),
-    section("Stats Tiles", "The tiles of the Stats tab.", P.stats, L.cards, it => it.id, it => it.group, false),
-    section("Calendar", "The calendar and the list of coming events.", P.calendar, L.cards, it => it.id, it => it.group, false),
-    section("Bookmarks", "The bookmarks of the Links tab.", P.links, L.links, it => it.name, it => it.group, false),
-    h("details", { class: "card" }, h("summary", {}, h("b", {}, "Labels"), h("span", { class: "badge" }, String(P.labels.length)), saveTag("save")),
-      h("p", { class: "muted small" }, "The names above each row of cards, such as Media & Entertainment. Choose a color for the text and for the small icon next to it."),
-      h("div", { class: "row bulk" }, h("span", { class: "lab" }, "One Color for All Labels:"),
-        h("span", { class: "lpart" }, h("span", { class: "small muted" }, "Text"), colorInput(bulkText, "Text color for all labels", v => { bulkText = v; })),
-        h("span", { class: "lpart" }, h("span", { class: "small muted" }, "Icon"), colorInput(bulkIcon, "Icon color for all labels", v => { bulkIcon = v; })),
-        h("button", { class: "small", onclick: () => { for (const n of P.labels) L.labels[n] = { text: bulkText, icon: bulkIcon }; lookChanged(); drawLabels(); } }, "Apply"),
-        h("button", { class: "small", onclick: () => { L.labels = {}; lookChanged(); drawLabels(); } }, "Set All to Default")),
-      labelRows,
-      h("div", { class: "field", style: { marginTop: "14px" } }, h("div", { class: "lab" }, "Icon Style"), h("div", { class: "hint", style: { marginBottom: "8px" } }, "How the small icon next to every label looks."), styles)));
-}
-
-function bgUrl(img) { return !img ? "" : (img.startsWith("/") && S.background.homepageUrl ? S.background.homepageUrl + img : (img.startsWith("/") ? "" : img)); }
-// The cards of the Look screen that set the background picture.
-function backgroundCards() {
-  const b = S.background;
-  if (!bgW) bgW = savedBg();
-  const B = bgW;
-  const pic = h("div", { class: "pic" });
-  const drawPic = () => { const u = B.url || bgUrl(b.image); pic.style.backgroundImage = u ? 'url("' + u.replace(/"/g, "%22") + '")' : "none"; };
-  drawPic();
-  const preview = () => { send({ type: "bg", image: B.url || b.image, blur: B.blur, saturate: B.saturate, brightness: B.brightness, opacity: B.opacity }); refreshLookBar(); };
-  function reset() {
-    const d = b.defaults || { blur: "md", saturate: 60, brightness: 42, opacity: 80 };
-    B.blur = d.blur; B.saturate = d.saturate; B.brightness = d.brightness; B.opacity = d.opacity;
-    preview();
-    render();
-    toast("The sliders are reset to their default values. Press Save to keep the change.");
-  }
-  function slider(label, key, hint) {
-    const val = h("span", { class: "val" }, B[key] + "%");
-    return h("div", { class: "field" }, h("div", { class: "slider" }, h("span", { class: "lab" }, label), val,
-      h("input", { type: "range", min: 0, max: 100, step: 1, value: B[key], "aria-label": label, oninput: ev => { B[key] = Number(ev.target.value); val.textContent = B[key] + "%"; preview(); } })),
-      h("div", { class: "hint" }, hint));
-  }
-  const blurVal = h("span", { class: "val" }, BLUR_NAMES[B.blur] || B.blur);
-  const url = h("input", { type: "url", placeholder: "https://…", "aria-label": "Picture address" });
-  const file = h("input", { type: "file", accept: "image/jpeg,image/png,image/webp,image/gif,image/avif", hidden: true, onchange: upload });
-  async function upload() {
-    const f = file.files[0];
-    if (!f) return;
-    if (f.size > 14 * 1024 * 1024) return toast("That picture is larger than 14 MB. Choose a smaller one.", true);
-    toast("Sending the picture…");
-    try {
-      const r = await api("POST", "/api/background/upload", undefined, f);
-      toast(r.restarting ? "Picture saved. The dashboard restarts for about 10 seconds…" : "Picture saved.");
-      await afterChange(false);
-      if (r.restarting) setTimeout(() => send({ type: "reload" }), 12000);
-    } catch (e) { fail(e); }
-  }
-  return h("div", { class: "grid cols2" },
-    h("div", { class: "card" }, cardHead("Background Picture", "save"), pic,
-      h("div", { class: "row", style: { marginTop: "12px" } }, file, h("button", { class: "primary", onclick: () => file.click() }, "Upload a Picture…")),
-      h("p", { class: "hint muted small" }, "JPG, PNG, WebP, GIF or AVIF, up to 14 MB. After a new picture the dashboard restarts for about 10 seconds."),
-      b.mounted === false ? h("p", { class: "small", style: { color: "var(--bad)" } }, "The dashboard cannot see its pictures folder yet, so an uploaded picture will not show. Run: sudo homelab-setup upgrade") : null,
-      h("div", { class: "field", style: { marginTop: "12px" } }, h("label", {}, "Or Use a Picture from the Web"), h("div", { class: "row" }, h("div", { class: "grow" }, url),
-        h("button", { onclick: () => { const v = url.value.trim(); if (!/^https?:\/\/\S+$/.test(v)) return toast("Type a web address that starts with http:// or https:// first.", true); B.url = v; B.theme = ""; drawPic(); preview(); toast("Press Save to keep it."); } }, "Use This Address")))),
-    h("div", { class: "card" }, cardHead("How the Background Looks Behind the Cards", "save"),
-      h("div", { class: "field" }, h("div", { class: "slider" }, h("span", { class: "lab" }, "Picture Blur"), blurVal,
-        h("input", { type: "range", min: 0, max: 6, step: 1, value: BLURS.indexOf(B.blur) < 0 ? 2 : BLURS.indexOf(B.blur), "aria-label": "Picture Blur",
-          oninput: ev => { B.blur = BLURS[Number(ev.target.value)]; blurVal.textContent = BLUR_NAMES[B.blur] || B.blur; preview(); } })), h("div", { class: "hint" }, "None keeps the picture sharp. Very Huge makes it very soft.")),
-      slider("Picture Brightness", "brightness", "A low value makes the picture darker, so the text is easier to read."),
-      slider("Picture Color", "saturate", "Low turns the picture toward gray."),
-      slider("How Much Picture Shows", "opacity", "A higher value shows more of the picture. A lower value covers it with the dark layer."),
-      h("div", { class: "row" }, h("button", { class: "small", onclick: reset }, "Restore Default Sliders"))));
-}
-
-// The Layout screen: tabs, the order of groups and their icons, styles and columns.
 function viewLayout() {
   if (!layW) layW = clone(S.layout.tabs);
   const T = layW;

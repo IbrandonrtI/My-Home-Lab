@@ -1,5 +1,4 @@
-"""The Customize panel's screens, in a real browser against the real panel server: Upload and Backups have tabs of their own, the Look screen shows one
-section at a time under a menu that stays in view, and cards say whether a change needs Save. Needs Python Playwright and a Chromium browser, and is
+"""The Customize panel's screens, in a real browser against the real panel server: Upload and Backups have tabs of their own, the panel opens on Layout and has no Look screen. Needs Python Playwright and a Chromium browser, and is
 skipped without them."""
 import os
 import shutil
@@ -87,7 +86,7 @@ class PanelScreens(unittest.TestCase):
 
     def test_upload_and_backups_have_their_own_tabs(self):
         page = self.open("drives")
-        self.assertEqual(self.tabs(page), ["Look", "Layout", "Cards", "Drives", "Upload", "Backups", "Updates"])
+        self.assertEqual(self.tabs(page), ["Layout", "Cards", "Drives", "Upload", "Backups", "Updates"])
         page.wait_for_timeout(800)
         heads = page.locator("h2").all_inner_texts()
         self.assertFalse([t for t in heads if t.startswith("Upload") or t.startswith("Backups")], "the Drives tab no longer holds them: %s" % heads)
@@ -103,95 +102,26 @@ class PanelScreens(unittest.TestCase):
         names = page.locator("header.top button").all_inner_texts()
         self.assertNotIn("Save", names)
         self.assertNotIn("Undo", names)
-        page.get_by_role("tab", name="Look").click()
+        page.get_by_role("tab", name="Layout").click()
         names = page.locator("header.top button").all_inner_texts()
         self.assertIn("Save", names)
         self.assertIn("Undo", names)
 
-    def test_look_shows_one_section_at_a_time(self):
+    def test_the_panel_has_no_look_screen_and_opens_on_layout(self):
         page = self.open("look")
-        menu = page.locator("nav.lookmenu button").all_inner_texts()
-        self.assertEqual(menu, ["Themes", "Colors", "Shape", "Background", "Motion and Icons", "Names and Place", "Card Colors"])
-        visible = lambda: page.locator("section.lookpane:visible").evaluate_all("els => els.map(e => e.id)")
-        self.assertEqual(visible(), ["look-themes"])
-        page.get_by_role("button", name="Colors", exact=True).click()
-        self.assertEqual(visible(), ["look-colors"])
-        page.get_by_role("button", name="Names and Place").click()
-        self.assertEqual(visible(), ["look-names"])
-        self.assertTrue(page.locator("#look-names >> text=Time Zone and City").count())
-        page.reload()
-        page.wait_for_selector("nav.lookmenu")
-        self.assertEqual(visible(), ["look-names"], "the section is remembered")
-
-    def test_a_changed_slider_survives_switching_sections(self):
-        page = self.open("look")
-        page.get_by_role("button", name="Shape", exact=True).click()
-        page.locator("#look-shape input[type=range]").first.fill("5")
-        self.assertTrue(page.locator("header.top .state.dirty").count(), "the change is waiting for Save")
-        page.get_by_role("button", name="Themes", exact=True).click()
-        page.get_by_role("button", name="Shape", exact=True).click()
-        self.assertEqual(page.locator("#look-shape input[type=range]").first.input_value(), "5")
-
-    def test_the_menu_and_preview_stay_in_view_while_scrolling(self):
-        page = self.open("look")
-        page.get_by_role("button", name="Colors", exact=True).click()
-        page.mouse.wheel(0, 900)
-        page.wait_for_timeout(300)
-        for sel in ("nav.lookmenu", "#mock"):
-            box = page.locator(sel).bounding_box()
-            self.assertIsNotNone(box)
-            self.assertGreaterEqual(box["y"], 0, sel)
-            self.assertLess(box["y"], 200, sel)
-
-    def test_on_a_phone_the_menu_scrolls_with_the_page(self):
-        page = self.open("look", width=390)
-        self.assertEqual(page.locator(".stickytop .substrip").count(), 0)
-        self.assertEqual(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), True)
-
-    def test_cards_say_whether_a_change_needs_save(self):
-        page = self.open("look")
-        head = lambda name: page.locator("h2:has-text('%s') .stag" % name).first.inner_text()
-        self.assertEqual(head("Themes"), "Needs Save")
-        self.assertEqual(head("Day and Night"), "Saves Now")
-        page.get_by_role("button", name="Names and Place").click()
-        self.assertEqual(page.locator("summary:has-text('Time Zone and City') .stag").inner_text(), "Saves Now")
-        self.assertEqual(page.locator("summary:has-text('Names and Logo') .stag").inner_text(), "Needs Save")
-
-    def test_top_of_the_page_can_show_the_name_the_logo_both_or_neither(self):
-        page = self.open("look")
-        page.get_by_role("button", name="Names and Place").click()
-        page.locator("summary:has-text('Names and Logo')").click()
-        name = page.get_by_role("checkbox", name="Show the name at the top of the page")
-        logo = page.get_by_role("checkbox", name="Show the logo at the top of the page")
-        self.assertTrue(name.is_checked())
-        self.assertTrue(logo.is_disabled(), "with no logo chosen there is nothing to show")
-        page.locator("summary:has-text('Choose a Logo')").click()
-        page.locator(".logo-tile").first.click()
-        page.wait_for_timeout(400)
-        self.assertTrue(name.is_checked() and logo.is_checked())
-        page.get_by_role("textbox", name="Name at the top of the page").fill("Brandon  Lab")
-        self.assertEqual(page.evaluate("lookW.helloName"), "Brandon Lab")
-        name.uncheck()
-        self.assertEqual(page.evaluate("lookW.hello"), False)
-        self.assertTrue(page.get_by_role("textbox", name="Name at the top of the page").is_disabled())
-        self.assertFalse(page.evaluate("!!lookW.logo.off"), "only the logo is left")
-        logo.uncheck()
-        self.assertTrue(page.evaluate("lookW.logo.off"))
-        self.assertTrue(page.evaluate("!!lookW.logo.src"), "the picture is kept")
-        name.check()
-        logo.check()
-        self.assertTrue(page.evaluate("lookW.hello !== false && !lookW.logo.off"))
-        self.assertEqual(page.locator(".logo-switch").count(), 0)
+        self.assertEqual(self.tabs(page), ["Layout", "Cards", "Drives", "Upload", "Backups", "Updates"])
+        self.assertEqual(page.evaluate("location.hash"), "#layout", "an old #look address falls back to Layout")
+        self.assertEqual(page.locator("nav.lookmenu, .substrip, #mock, section.lookpane").count(), 0)
+        page.evaluate("sessionStorage.setItem('hlp-view', 'look'); sessionStorage.setItem('hlp-draft', '{}')")
+        page.goto("http://127.0.0.1:%d/" % self.port)
+        page.wait_for_selector("nav.tabs")
+        self.assertEqual(page.locator("nav.tabs button[aria-selected=true]").all_inner_texts(), ["Layout"])
         self.assertEqual(self.errors, [])
 
-    def test_no_built_in_label_is_left(self):
-        page = self.open("look")
-        page.get_by_role("button", name="Names and Place").click()
-        page.locator("summary:has-text('Names and Logo')").click()
-        page.locator("summary:has-text('Choose a Logo')").click()
-        text = page.locator("#look-names").inner_text()
-        self.assertNotIn("built-in", text.lower())
-        self.assertIn("Ready-Made Logos", text)
+    def test_on_a_phone_the_tabs_fit_without_a_look_menu(self):
+        page = self.open("layout", width=390)
+        self.assertEqual(page.evaluate("document.documentElement.scrollWidth <= window.innerWidth"), True)
+        self.assertEqual(page.locator(".stickytop .substrip").count(), 0)
 
 
 if __name__ == "__main__":

@@ -15,16 +15,14 @@ const framed = window.parent !== window;
   window.addEventListener("resize", () => { clearTimeout(timer); timer = setTimeout(fit, 150); });
 })();
 let S = null;
-let view = "look";
-let stripEl = null;
+let view = "layout";
 let lookW = null, bgW = null, layW = null, linkW = null, linkBase = "", schedW = null, schedOn = null;
 const root = document.getElementById("app");
-const LOOKVIEWS = ["look"];
 const BLURS = ["none", "sm", "md", "lg", "xl", "2xl", "3xl"];
 const BLUR_NAMES = { none: "None", sm: "Small", md: "Medium", lg: "Large", xl: "Extra Large", "2xl": "Huge", "3xl": "Very Huge" };
 const ONLY = new URLSearchParams(location.search).get("only");
 const VIEWS = ONLY === "links" ? [["links", "Links"]]
-  : [["look", "Look"], ["layout", "Layout"], ["cards", "Cards"], ["drives", "Drives"], ["upload", "Upload"], ["backups", "Backups"], ["updates", "Updates"]];
+  : [["layout", "Layout"], ["cards", "Cards"], ["drives", "Drives"], ["upload", "Upload"], ["backups", "Backups"], ["updates", "Updates"]];
 // Screens whose buttons act at once. They have no Save and no Undo in the header.
 const NOSAVE = ["drives", "upload", "backups"];
 if (ONLY === "links") view = "links";
@@ -128,7 +126,6 @@ function afterChange(reload) {
     const y = window.scrollY;
     S = s;
     lookW = bgW = layW = linkW = schedW = schedOn = null;
-    clearDraft();
     render();
     window.scrollTo(0, y);
     if (reload && autoReload()) setTimeout(() => send({ type: "reload" }), 900);
@@ -256,7 +253,7 @@ function showLogin(passwordSet = true, msg = "") {
 window.addEventListener("hashchange", () => {
   const id = location.hash.slice(1);
   if (ONLY === "links" || !S || id === view || !VIEWS.some(x => x[0] === id)) return;
-  if (!(LOOKVIEWS.includes(view) && LOOKVIEWS.includes(id))) discardPreview();
+  discardPreview();
   view = id;
   render();
   window.scrollTo(0, 0);
@@ -267,23 +264,18 @@ function render() {
   if (ONLY === "edit") { applyAccent(); return; }
   try { sessionStorage.setItem("hlp-view", view); } catch (e) {  }
   if (ONLY !== "links" && location.hash.slice(1) !== view) { try { history.replaceState(null, "", "#" + view); } catch (e) {  } }
-  const fns = { look: viewLook, layout: viewLayout, cards: viewCards, drives: viewDrives, upload: viewUpload, backups: viewBackups, updates: viewUpdates, links: viewLinks };
+  const fns = { layout: viewLayout, cards: viewCards, drives: viewDrives, upload: viewUpload, backups: viewBackups, updates: viewUpdates, links: viewLinks };
   if (ONLY === "links") { put(root, viewLinks()); applyAccent(); return; }
   footEl = h("div", { class: "hactions" });
   drawFoot(false, null, null);
   const auto = h("input", { type: "checkbox", checked: autoReload(), id: "auto", onchange: ev => { try { localStorage.setItem("hlp-auto", ev.target.checked ? "1" : "0"); } catch (e) {  } } });
-  stripEl = h("div", { class: "substrip" });
-  // On a phone the header already takes much of the screen, so the section menu scrolls with the page there.
-  const narrow = window.matchMedia("(max-width: 760px)").matches;
   put(root,
     h("div", { class: "stickytop" },
       h("header", { class: "top" },
         h("h1", {}, "Customize Your Dashboard"),
         h("nav", { class: "tabs", role: "tablist" }, VIEWS.map(([id, label]) =>
-          h("button", { role: "tab", "aria-selected": String(view === id), onclick: () => { if (view !== id) { if (!(LOOKVIEWS.includes(view) && LOOKVIEWS.includes(id))) discardPreview(); view = id; render(); window.scrollTo(0, 0); } } }, label))),
-        footEl),
-      narrow ? null : stripEl),
-    narrow ? stripEl : null,
+          h("button", { role: "tab", "aria-selected": String(view === id), onclick: () => { if (view !== id) { discardPreview(); view = id; render(); window.scrollTo(0, 0); } } }, label))),
+        footEl)),
     fns[view](),
     framed ? h("p", { class: "muted small" }, h("label", { for: "auto" }, auto, " Refresh the dashboard automatically after layout, cards or links change")) : null);
   applyAccent();
@@ -329,5 +321,5 @@ function applyAccent() {
 async function doUndo() {
   try { const r = await api("POST", "/api/undo", {}); send({ type: "clear" }); toast("Undone: " + r.undone); await afterChange(true); } catch (e) { fail(e); }
 }
-function discardPreview() { send({ type: "clear" }); lookW = bgW = layW = null; clearDraft(); }
+function discardPreview() { send({ type: "clear" }); lookW = bgW = layW = null; }
 

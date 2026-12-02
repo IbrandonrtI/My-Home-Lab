@@ -242,7 +242,7 @@
     if (full) pop.appendChild(el("div", "hl-tmsg", "The row can hold up to " + TRAY_MAX + " icons. Remove one to add another."));
     var foot = el("div", "hl-tfoot");
     var rs = el("button", "hl-treset", "Use Most Visited"); rs.type = "button"; rs.disabled = !mine;
-    rs.title = "Go back to the icons chosen on the Look screen";
+    rs.title = "Go back to the icons chosen in Edit mode under Look";
     rs.onclick = function () { trayReset(); TRAY.note = ""; dock(); trayDraw(); };
     foot.appendChild(rs);
     pop.appendChild(foot);

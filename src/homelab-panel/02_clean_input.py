@@ -175,7 +175,7 @@ def clean_map(raw, what, limit, key_ok, value_fn):
 
 
 NAME_KEYS = {"main": "Main Pool", "backup": "Backup Pool"}
-# A server name was once saved from the Look screen. It is shown nowhere any more, so it is dropped quietly.
+# A server name was once saved from the panel's Look screen, which no longer exists. It is shown nowhere any more, so it is dropped quietly.
 OLD_NAME_KEYS = ("homelab",)
 LOGO_DATA_MAX = 150_000
 LOGO_SIZE = (24, 96)

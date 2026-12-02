@@ -145,7 +145,7 @@ docker logs --tail 50 NAME                            # what a container last sa
 
 **Cause:** the browser is showing an older copy of the page, a custom color was set earlier for that card (custom colors win over the theme), or the dashboard files on the server are from an older version.
 
-**Fix:** reload with `Ctrl+F5`. If it's still wrong, run `sudo homelab-setup upgrade` to get the current dashboard files and reload again. Then open the Look screen, go to Colors and Glass and clear that card's own color. After a Save, check that the Look screen says "Saved".
+**Fix:** reload with `Ctrl+F5`. If it's still wrong, run `sudo homelab-setup upgrade` to get the current dashboard files and reload again. Then press Edit, open Look, go to Card Colors and clear that card's own color, and press Save.
 
 ### A card on the Stats tab is gone, or a new one doesn't show up after an upgrade
 

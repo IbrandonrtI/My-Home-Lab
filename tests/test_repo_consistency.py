@@ -253,7 +253,7 @@ class PageScripts(unittest.TestCase):
         for key in set(re.findall(r"\bs\.([a-zA-Z]+)\b", js[js.index("function lkSched"):js.index("function lkDraw")])):
             self.assertIn(key + ":", ui[ui.index("function schedState"):ui.index("function schedDirty")], "the Day and Night part reads %s" % key)
         for key in set(re.findall(r"\bt\.([a-z]+)\b", js[js.index("function lkSwatch"):js.index("function lkTile")])):
-            self.assertIn(key + ":", ui[ui.index("function themeTileData"):ui.index("function themeTile(")], "the tile reads %s" % key)
+            self.assertIn(key + ":", ui[ui.index("function themeTileData"):ui.index("function scheduleStart")], "the tile reads %s" % key)
         self.assertIn('frames[i].id === "hl-edit-bridge"', js, "the dashboard accepts the preview from the hidden copy")
         for cls in (".hl-look", ".hl-themes", ".hl-theme", ".hl-shot", ".hl-shot-tabs", ".hl-shot-cards", ".hl-mine", ".hl-tag", ".hl-check"):
             self.assertIn(cls, css)

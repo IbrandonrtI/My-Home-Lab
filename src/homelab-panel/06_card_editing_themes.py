@@ -196,7 +196,7 @@ def card_move(tx, lines, group, name, to, tab=None, before=None, keep_empty=Fals
 
 
 def api_arrange(body):
-    """Apply an arrangement made on the dashboard itself: the order of the groups on one tab and the cards in each group. It is one change, so Undo takes it back in one step. A card is looked up only inside the groups that were sent, because other tabs may hold a card with the same name."""
+    """Apply an arrangement made on the dashboard itself: the order of the groups on one tab, the cards in each group and, when they are sent, the sizes of cards, groups and top bar widgets. It is one change, so Undo takes it back in one step. A card is looked up only inside the groups that were sent, because other tabs may hold a card with the same name."""
     tab = clean_text(body.get("tab"), "The tab name", 24)
     want = body.get("groups")
     if not isinstance(want, list) or not want or len(want) > 60:
@@ -232,6 +232,8 @@ def api_arrange(body):
             del lines[x["start"]:x["end"]]
             drop_layout_group(tx, x["name"])
     tx.put(SERVICES, "\n".join(lines))
+    if body.get("sizes") is not None:
+        sizes_apply(tx, body.get("sizes"), lines)
     text = tx.get(SETTINGS)
     cur = layout_groups(text)
     slots = [i for i, g in enumerate(cur) if (g["props"].get("tab") or "Home") == tab]
@@ -404,7 +406,7 @@ def mytheme_background(raw, tid):
         name = img[len("/images/"):]
         src = os.path.join(IMAGES, name)
         if not re.fullmatch(r"[A-Za-z0-9._-]{1,120}", name) or not os.path.isfile(src):
-            raise Fail("The background picture cannot be found. Choose it again on the Look screen.")
+            raise Fail("The background picture cannot be found. Choose it again in Edit mode, under Look.")
         ext = os.path.splitext(name)[1].lower()
         mine = "theme-%s%s" % (tid, ext)
         if name != mine:

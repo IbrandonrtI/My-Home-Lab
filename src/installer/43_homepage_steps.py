@@ -318,7 +318,7 @@ class HomepageTabs(Step):
         if STATS_BEGIN in svc:
             out("      The Stats tab is filled in within 15 minutes; folder sizes take a little longer. To fill it in now, run:  sudo homelab-stats")
         if CUSTOM_BEGIN in svc:
-            out("      The Customize tab is the control panel: change the look, the layout, the cards and the links by clicking. Its password is the admin password; change it with:  homelab panel password")
+            out("      The Customize tab is the control panel: change the layout, the cards and the links, manage drives and backups, and install updates. The Edit button on the dashboard changes the look. Its password is the admin password; change it with:  homelab panel password")
         if CAL_BEGIN in svc:
             out("      The Calendar is at the bottom of the Home tab, under the service cards. Add your own events with:  homelab event add 2026-12-25 \"Family dinner\"")
 

@@ -10,7 +10,7 @@ The words this repository uses, and what each one means here. Use these words in
 
 **Tile.** A small card for a statistic or the calendar. Its id starts with `stat-` or `cal-`.
 
-**Look.** How the dashboard appears: theme, colors, picture, motion. It is saved as a marked block in `custom.css` and is changed on the Look screen of the Customize panel. Not to be confused with the installer step "Jellyfin look".
+**Look.** How the dashboard appears: theme, colors, picture, motion. It is saved as a marked block in `custom.css` and is changed with the Look drawer of Edit mode on the dashboard. Not to be confused with the installer step "Jellyfin look".
 
 **Theme.** One of the ten ready-made looks. Each has a picture in `theme-pictures/`.
 
@@ -32,7 +32,7 @@ The words this repository uses, and what each one means here. Use these words in
 
 **Edit mode.** The Edit button at the bottom of the dashboard page. It lets you drag cards and groups on the page itself and save the result. It uses a hidden copy of the Customize panel to sign in and to save (see `dev/decisions.md`).
 
-**Customize panel (the panel).** The small control panel (`scripts/homelab-panel`). It listens on port 8300 of this machine only. Tailscale Serve gives it an HTTPS address on port 1100. It has its own password. Its screens are Look, Layout, Cards, Drives and Updates.
+**Customize panel (the panel).** The small control panel (`scripts/homelab-panel`). It listens on port 8300 of this machine only. Tailscale Serve gives it an HTTPS address on port 1100. It has its own password. Its screens are Layout, Cards, Drives, Upload, Backups and Updates. The look is changed in Edit mode, which uses the panel's look code through a hidden frame.
 
 ## The installer
 

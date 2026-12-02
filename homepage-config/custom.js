@@ -1129,7 +1129,7 @@
     if (full) pop.appendChild(el("div", "hl-tmsg", "The row can hold up to " + TRAY_MAX + " icons. Remove one to add another."));
     var foot = el("div", "hl-tfoot");
     var rs = el("button", "hl-treset", "Use Most Visited"); rs.type = "button"; rs.disabled = !mine;
-    rs.title = "Go back to the icons chosen on the Look screen";
+    rs.title = "Go back to the icons chosen in Edit mode under Look";
     rs.onclick = function () { trayReset(); TRAY.note = ""; dock(); trayDraw(); };
     foot.appendChild(rs);
     pop.appendChild(foot);
@@ -3970,7 +3970,7 @@
     box.appendChild(back);
     return box;
   }
-  // The colors of single cards, tiles, bookmarks and group labels, as on the control panel's Look screen.
+  // The colors of single cards, tiles, bookmarks and group labels, as the control panel did before its Look screen was removed.
   var lkFollow = [], lkOpenList = {};
   function lkList(d, title) {
     d.open = !!lkOpenList[title];
@@ -4268,7 +4268,7 @@
     }
     return box;
   }
-  // The time zone and the city for the clock and the weather. The panel writes them at once, as on its own Look screen.
+  // The time zone and the city for the clock and the weather. The panel writes them at once.
   var lkLoc = null;
   function lkPlaceSection() {
     var L = lk.location, D = lkLoc || (lkLoc = { timeZone: L.timeZone, place: null }), box = el("div");
