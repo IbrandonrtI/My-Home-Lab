@@ -279,7 +279,7 @@ class PageScripts(unittest.TestCase):
         for key in set(re.findall(r'lk(?:Slider|Color)\("[^"]+", "(\w+)"', js)):
             self.assertTrue(key in numbers or key in colors, "the drawer changes %s, which the bridge must allow" % key)
         for key in set(re.findall(r'lkSet\("(\w+)"', js)):
-            self.assertTrue(key in numbers or key in colors or key in flags or key in ("tone", "font", "tabs", "paintAll", "paintStyle", "labelIcon", "background", "cards", "links", "labels", "motion", "iconStyle", "dockMode", "dock", "names", "helloName"), "the drawer sets %s, which the bridge must allow" % key)
+            self.assertTrue(key in numbers or key in colors or key in flags or key in ("tone", "font", "tabs", "paintAll", "paintStyle", "labelIcon", "background", "cards", "links", "labels", "motion", "iconStyle", "dockMode", "dock", "names", "helloName", "logo"), "the drawer sets %s, which the bridge must allow" % key)
         self.assertIn("tabNames", ui, "the bridge checks tab names")
         self.assertRegex(ui, r'motion: \["off", "subtle", "lively"\], iconStyle: \["plate", "none"\], dockMode: \["auto", "custom", "off"\]')
         self.assertEqual(sorted(re.findall(r'"(\w+)": "--lk-mo', panel)), ["lively", "off", "subtle"])
@@ -293,6 +293,20 @@ class PageScripts(unittest.TestCase):
         self.assertIn(r're.search(r"[\x00-\x1f\x7f\"\\<>{}`]", val)', panel)
         self.assertRegex(panel, r"len\(val\) > 12")
         self.assertIn("x.length > 12", ui)
+        self.assertRegex(panel, r"LOGO_DATA_MAX = 150_000")
+        self.assertIn("EDIT_LOGO_DATA_MAX = 150000", ui, "the bridge allows the same logo size as the panel")
+        self.assertRegex(panel, r"LOGO_SIZE = \(24, 96\)")
+        self.assertIn("x.size < 24 || x.size > 96", ui)
+        self.assertIn("EDIT_LOGO_FILE_MAX = 15 * 1024 * 1024", ui)
+        self.assertIn("(png|jpeg|webp|gif);base64", ui)
+        self.assertIn("(png|jpeg|webp|gif);base64", panel)
+        for route in ("/api/location/search", "/api/location"):
+            self.assertIn('"%s"' % route, ui, "the bridge uses the panel's own " + route)
+        for key in ("timeZone", "place"):
+            self.assertIn('body.get("%s")' % key, panel, "the panel reads " + key)
+        for op in ("logo-tiles", "logo-art", "logo-file", "place-search", "place-save"):
+            self.assertIn('"%s"' % op, js, "the drawer asks for " + op)
+            self.assertIn('"%s": async' % op, ui, "the bridge answers " + op)
         self.assertRegex(js, r"SKIP = /\^\(customize\|linkedit\|terminal\|navidrome\|watching\|downloaders\)-card\$/", "the quick launch row skips these cards")
         self.assertIn('const DOCK_SKIP = ["navidrome-card", "downloaders-card"]', ui, "so the bridge does not offer the cards the row skips")
         for key in ("names", "helloName", "dock"):

@@ -153,13 +153,29 @@ class EditMode(unittest.TestCase):
         for name, links in (("index.html", False), ("links.html", True)):
             with open(os.path.join(cls.web, name), "w", encoding="utf-8") as f:
                 f.write(page_html(links))
-        cls.panel_port, cls.web_port = free_port(), free_port()
+        cls.panel_port, cls.web_port, cls.geo_port = free_port(), free_port(), free_port()
+
+        class Geocoder(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                found = [{"name": "Chicago", "admin1": "Illinois", "country": "United States", "latitude": 41.85, "longitude": -87.65}] if "Chicago" in self.path else []
+                data = json.dumps({"results": found}).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+        cls.geo = http.server.ThreadingHTTPServer(("127.0.0.1", cls.geo_port), Geocoder)
+        threading.Thread(target=cls.geo.serve_forever, daemon=True).start()
         with open(os.path.join(cls.dir, "shipped.yaml"), "w", encoding="utf-8") as f:
             f.write(SHIPPED_LIST)
         cls.reset()
         env = dict(os.environ, HLP_HOME=cls.dir, HOMELAB_HOMEPAGE_DIR=hp, HLP_STATE=os.path.join(cls.dir, "state"), HLP_UI=os.path.join(helpers.ROOT, "panel", "ui"),
                    HLP_PORT=str(cls.panel_port), HLP_NO_DOCKER="1", HLP_COOKIE_PLAIN="1", HLP_SHIPPED=os.path.join(cls.dir, "shipped.yaml"), HLP_DRIVES=os.path.join(helpers.ROOT, "scripts", "drives"),
-                   HLP_FRAME="http://127.0.0.1:%d" % cls.web_port)
+                   HLP_FRAME="http://127.0.0.1:%d" % cls.web_port, HLP_GEOCODE_API="http://127.0.0.1:%d" % cls.geo_port)
         os.makedirs(env["HLP_STATE"], exist_ok=True)
         script = os.path.join(helpers.ROOT, "scripts", "homelab-panel")
         subprocess.run([sys.executable, script, "set-password", "--stdin"], input=PASSWORD + "\n", text=True, env=env, check=True, capture_output=True)
@@ -219,6 +235,7 @@ class EditMode(unittest.TestCase):
             cls.pw.stop()
         if getattr(cls, "httpd", None):
             cls.httpd.shutdown()
+        cls.geo.shutdown()
         cls.server.terminate()
         cls.server.wait(10)
         shutil.rmtree(cls.dir, True)
@@ -228,7 +245,11 @@ class EditMode(unittest.TestCase):
         if not hasattr(cls, "css_text"):
             with open(os.path.join(os.path.dirname(cls.services), "custom.css"), encoding="utf-8") as f:
                 cls.css_text = f.read()
-        for path, text in ((cls.services, SERVICES), (cls.settings, SETTINGS), (cls.bookmarks, BOOKMARKS), (os.path.join(os.path.dirname(cls.services), "custom.css"), cls.css_text)):
+        if not hasattr(cls, "widgets_text"):
+            with open(os.path.join(os.path.dirname(cls.services), "widgets.yaml"), encoding="utf-8") as f:
+                cls.widgets_text = f.read()
+        for path, text in ((cls.services, SERVICES), (cls.settings, SETTINGS), (cls.bookmarks, BOOKMARKS), (os.path.join(os.path.dirname(cls.services), "custom.css"), cls.css_text),
+                           (os.path.join(os.path.dirname(cls.services), "widgets.yaml"), cls.widgets_text)):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         for name in (".panel-themes.json", ".panel-schedule.json"):
@@ -2047,7 +2068,7 @@ class EditMode(unittest.TestCase):
     def test_the_drawer_has_colors_and_shape_sections_with_every_control_of_the_panel(self):
         page = self.open()
         self.look_open(page)
-        self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(), ["Themes", "Colors", "Shape", "Background", "Card Colors", "Motion and Icons", "Quick Launch", "Names"])
+        self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(), ["Themes", "Colors", "Shape", "Background", "Card Colors", "Motion and Icons", "Quick Launch", "Names", "Logo", "Time Zone and City"])
         self.look_section(page, "Colors")
         for label in ("Main Color", "Glass Color", "Text Color", "Smaller Text Color"):
             self.assertEqual(page.locator("#hl-look input[aria-label='%s']" % label).count(), 1, label)
@@ -2172,7 +2193,7 @@ class EditMode(unittest.TestCase):
         page = self.open()
         self.edit(page)
         before = self.css_file()
-        bad = ({"foo": 1}, {"radius": 99}, {"radius": "5"}, {"accent": "red"}, {"accent": "#ff00"}, {"glassTint": "yes"}, {"tone": "blue"}, {"font": "comic"}, {"tabs": {"Nothing": "#ffffff"}}, {"tabs": {"Home": "white"}}, {"theme": "mocha"}, {"logo": {"src": "https://x.test/a.png"}})
+        bad = ({"foo": 1}, {"radius": 99}, {"radius": "5"}, {"accent": "red"}, {"accent": "#ff00"}, {"glassTint": "yes"}, {"tone": "blue"}, {"font": "comic"}, {"tabs": {"Nothing": "#ffffff"}}, {"tabs": {"Home": "white"}}, {"theme": "mocha"}, {"logo": 5})
         for values in bad:
             got = page.evaluate("""v => new Promise(resolve => {
                 const f = document.getElementById('hl-edit-bridge');
@@ -2632,7 +2653,7 @@ class EditMode(unittest.TestCase):
         page = self.open()
         self.look_open(page)
         self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(),
-                         ["Themes", "Colors", "Shape", "Background", "Card Colors", "Motion and Icons", "Quick Launch", "Names"])
+                         ["Themes", "Colors", "Shape", "Background", "Card Colors", "Motion and Icons", "Quick Launch", "Names", "Logo", "Time Zone and City"])
         self.look_section(page, "Motion and Icons")
         for name in ("Off", "Subtle", "Lively", "Glass Plates", "Plain"):
             self.assertEqual(page.locator("#hl-look .hl-chips button", has_text=name).count(), 1, name)
@@ -2641,9 +2662,10 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator("#hl-look .hl-chips button").all_inner_texts(), ["Most Visited", "Choose Cards", "Off"])
         self.assertEqual(page.locator("#hl-look input[type=checkbox]").count(), 0, "the cards are listed only for Choose Cards")
         self.look_section(page, "Names")
-        for label in ("Server Name", "Main Pool Name", "Backup Pool Name", "Name at the Top of the Page"):
+        for label in ("Main Pool Name", "Backup Pool Name", "Name at the Top of the Page"):
             self.assertEqual(page.locator("#hl-look input[aria-label='%s']" % label).count(), 1, label)
-        self.assertEqual(page.locator("#hl-look input[aria-label='Server Name']").get_attribute("placeholder"), "HomeLab")
+        self.assertEqual(page.locator("#hl-look input[aria-label='Main Pool Name']").get_attribute("placeholder"), "Main Pool")
+        self.assertEqual(page.locator("#hl-look input[aria-label='Server Name']").count(), 0, "the server name is shown nowhere, so it is not offered")
 
     def test_motion_icons_and_quick_launch_are_previewed_and_kept_by_save(self):
         page = self.open()
@@ -2687,23 +2709,23 @@ class EditMode(unittest.TestCase):
         self.look_open(page)
         self.look_section(page, "Names")
         page.evaluate("() => { window.__names = []; window.addEventListener('hl-names', e => window.__names.push(e.detail)); }")
-        page.locator("#hl-look input[aria-label='Server Name']").fill("Basement Box")
         page.locator("#hl-look input[aria-label='Main Pool Name']").fill("Photos")
-        page.wait_for_function("() => window.__names.some(n => n.homelab === 'Basement Box' && n.main === 'Photos')", timeout=10000)
+        page.locator("#hl-look input[aria-label='Backup Pool Name']").fill("Basement Box")
+        page.wait_for_function("() => window.__names.some(n => n.backup === 'Basement Box' && n.main === 'Photos')", timeout=10000)
         page.locator("#hl-look input[aria-label='Name at the Top of the Page']").fill("Ana")
         page.locator("#hl-look .hl-check", has_text="Show a Name").locator("input").uncheck()
         page.wait_for_function("() => document.querySelector(\"#hl-look input[aria-label='Name at the Top of the Page']\").disabled", timeout=10000)
         page.wait_for_timeout(500)
         self.save_and_wait(page)
         got = self.look_data()
-        self.assertEqual(got["names"], {"homelab": "Basement Box", "main": "Photos"})
+        self.assertEqual(got["names"], {"backup": "Basement Box", "main": "Photos"})
         self.assertEqual((got["hello"], got["helloName"]), (False, "Ana"))
         self.reopen_look(page)
         self.look_section(page, "Names")
-        self.assertEqual(page.locator("#hl-look input[aria-label='Server Name']").input_value(), "Basement Box")
+        self.assertEqual(page.locator("#hl-look input[aria-label='Backup Pool Name']").input_value(), "Basement Box")
         page.locator("#hl-look button", has_text="Restore Original Names").click()
         page.wait_for_timeout(500)
-        self.assertEqual(page.locator("#hl-look input[aria-label='Server Name']").input_value(), "")
+        self.assertEqual(page.locator("#hl-look input[aria-label='Backup Pool Name']").input_value(), "")
         self.save_and_wait(page)
         self.assertNotIn("names", self.look_data())
 
@@ -2711,10 +2733,10 @@ class EditMode(unittest.TestCase):
         page = self.open()
         self.look_open(page)
         self.look_section(page, "Names")
-        page.locator("#hl-look input[aria-label='Server Name']").fill("Bad<Name")
+        page.locator("#hl-look input[aria-label='Main Pool Name']").fill("Bad<Name")
         page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('cannot have these characters')", timeout=10000)
         self.assertFalse(self.btn(page, "Save").is_enabled(), "nothing was sent")
-        page.locator("#hl-look input[aria-label='Server Name']").fill("HomeLab")
+        page.locator("#hl-look input[aria-label='Main Pool Name']").fill("Main Pool")
         page.wait_for_timeout(500)
         self.assertFalse(self.btn(page, "Save").is_enabled(), "the original name is not a change")
         self.assertNotIn("cannot have these characters", page.locator("#hl-editbar .hl-edit-msg").inner_text(), "the warning goes when the name is valid again")
@@ -2726,15 +2748,160 @@ class EditMode(unittest.TestCase):
         cards = self.bridge(page, "look")["paint"]["cards"]
         ids = [c["id"] for c in cards if c["id"] != "navidrome-card"]
         bad = ({"motion": "wild"}, {"iconStyle": "round"}, {"dockMode": "some"}, {"hello": "yes"}, {"helloName": "a<b"}, {"helloName": "x" * 25}, {"helloName": 5},
-               {"names": {"nothing": "x"}}, {"names": {"homelab": "x" * 25}}, {"names": {"homelab": 'a"b'}}, {"names": {"homelab": 5}}, {"names": ["x"]}, {"names": {"homelab": "ok", "main": "{x}"}},
+               {"names": {"nothing": "x"}}, {"names": {"homelab": "x"}}, {"names": {"main": "x" * 25}}, {"names": {"main": 'a"b'}}, {"names": {"main": 5}}, {"names": ["x"]}, {"names": {"backup": "ok", "main": "{x}"}},
                {"dock": ["nothing"]}, {"dock": "tailscale"}, {"dock": [ids[0], ids[0]]}, {"dock": ["navidrome-card"]}, {"dock": ["downloaders-card"]}, {"dock": ids * 4}, {"dock": [5]})
         for values in bad:
             self.assertNotEqual(self.bridge(page, "look-set", values=values)["ok"], True, values)
         self.assertEqual(self.css_file(), before)
-        reply = self.bridge(page, "look-set", values={"names": {"homelab": "  Two   words "}, "dock": ids[:12], "motion": "off", "helloName": " Ana  B "})
+        reply = self.bridge(page, "look-set", values={"names": {"main": "  Two   words "}, "dock": ids[:12], "motion": "off", "helloName": " Ana  B "})
         self.assertTrue(reply["ok"], reply)
         values = self.bridge(page, "look")["values"]
-        self.assertEqual((values["names"], values["motion"], values["helloName"]), ({"homelab": "Two words"}, "off", "Ana B"))
+        self.assertEqual((values["names"], values["motion"], values["helloName"]), ({"main": "Two words"}, "off", "Ana B"))
+
+    # Logo, Time Zone and City in the drawer (Stage 3c-3b)
+    def widgets_file(self):
+        with open(os.path.join(os.path.dirname(self.services), "widgets.yaml"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_the_logo_section_has_ready_made_logos_a_picture_a_web_address_and_a_show_box(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Logo")
+        page.wait_for_selector("#hl-look .hl-logo-tile img", timeout=10000)
+        self.assertEqual(page.locator("#hl-look .hl-logo-tile").count(), 10)
+        self.assertEqual(page.locator("#hl-look .hl-logo-tile").first.get_attribute("aria-label"), "Use the Server logo")
+        self.assertTrue(page.locator("#hl-look input[aria-label='Show the logo at the top of the page']").is_disabled(), "nothing to show yet")
+        self.assertEqual(page.locator("#hl-look input[type=file]").count(), 1)
+        self.assertEqual(page.locator("#hl-look input[aria-label='Address of a logo picture on the web']").count(), 1)
+        self.assertEqual(page.locator("#hl-look input[aria-label='Web address the logo opens']").count(), 0, "link and size come with a logo")
+
+    def test_a_ready_made_logo_is_previewed_sized_linked_hidden_and_kept_by_save(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.css_file()
+        self.look_section(page, "Logo")
+        page.wait_for_selector("#hl-look .hl-logo-tile img", timeout=10000)
+        page.evaluate("() => { window.__names = []; window.addEventListener('hl-names', e => window.__names.push(e.detail)); }")
+        page.locator("#hl-look .hl-logo-tile").nth(1).click()
+        page.wait_for_function("() => window.__names.some(n => /^data:image\\/png;base64,/.test(n.src))", timeout=10000)
+        self.assertEqual(self.css_file(), before, "nothing is written before Save")
+        page.wait_for_selector("#hl-look input[aria-label='Web address the logo opens']", timeout=10000)
+        self.assertEqual(page.locator("#hl-look .hl-logo-tile[aria-pressed=true]").get_attribute("aria-label"), "Use the House logo")
+        page.locator("#hl-look input[aria-label='Web address the logo opens']").fill("https://example.test/home")
+        self.slide(page, "Logo Size", 70)
+        page.wait_for_function("() => window.__names.some(n => n.size === 70 && n.link === 'https://example.test/home')", timeout=10000)
+        self.save_and_wait(page)
+        got = self.look_data()["logo"]
+        self.assertTrue(got["src"].startswith("data:image/png;base64,"))
+        self.assertEqual((got["link"], got["size"]), ("https://example.test/home", 70))
+        self.assertNotIn("off", got)
+        self.reopen_look(page)
+        self.look_section(page, "Logo")
+        page.wait_for_selector("#hl-look input[aria-label='Web address the logo opens']", timeout=10000)
+        self.assertEqual(page.locator("#hl-look input[aria-label='Web address the logo opens']").input_value(), "https://example.test/home")
+        page.locator("#hl-look input[aria-label='Show the logo at the top of the page']").uncheck()
+        page.wait_for_timeout(600)
+        self.save_and_wait(page)
+        self.assertTrue(self.look_data()["logo"]["off"])
+
+    def test_a_web_address_and_a_picture_from_this_computer_become_the_logo(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Logo")
+        page.wait_for_selector("#hl-look .hl-logo-tile img", timeout=10000)
+        page.locator("#hl-look input[aria-label='Address of a logo picture on the web']").fill("not an address")
+        page.locator("#hl-look button", has_text="Use This Address").click()
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('starts with http')", timeout=10000)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        page.locator("#hl-look input[aria-label='Address of a logo picture on the web']").fill("https://example.test/logo.png")
+        page.locator("#hl-look button", has_text="Use This Address").click()
+        page.wait_for_selector("#hl-look input[aria-label='Web address the logo opens']", timeout=10000)
+        self.save_and_wait(page)
+        self.assertEqual(self.look_data()["logo"], {"src": "https://example.test/logo.png"})
+        self.reopen_look(page)
+        self.look_section(page, "Logo")
+        page.locator("#hl-look input[type=file]").set_input_files({"name": "mine.png", "mimeType": "image/png", "buffer": self.PIXEL})
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('The logo is ready')", timeout=10000)
+        self.save_and_wait(page)
+        self.assertTrue(self.look_data()["logo"]["src"].startswith("data:image/png;base64,"))
+
+    def test_a_logo_file_that_is_not_a_picture_is_refused_and_nothing_changes(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Logo")
+        page.locator("#hl-look input[type=file]").set_input_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": b"hello"})
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('Choose a PNG, JPG, WebP, GIF or SVG picture')", timeout=10000)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+
+    def test_the_bridge_only_takes_a_logo_the_panel_accepts(self):
+        page = self.open()
+        self.edit(page)
+        before = self.css_file()
+        bad = ({"logo": "x"}, {"logo": []}, {"logo": {"src": 5}}, {"logo": {"src": "javascript:alert(1)"}}, {"logo": {"src": "http://x y"}}, {"logo": {"src": "data:text/html;base64,AAAA"}},
+               {"logo": {"src": "data:image/svg+xml;base64,AAAA"}}, {"logo": {"src": "data:image/png;base64," + "A" * 150000}}, {"logo": {"src": "https://x.test/a.png", "size": 10}}, {"logo": {"src": "https://x.test/a.png", "size": 97}},
+               {"logo": {"src": "https://x.test/a.png", "size": "50"}}, {"logo": {"src": "https://x.test/a.png", "size": 50.5}}, {"logo": {"src": "https://x.test/a.png", "off": "yes"}},
+               {"logo": {"src": "https://x.test/a.png", "link": "javascript:alert(1)"}}, {"logo": {"src": "https://x.test/a.png", "link": "https://x.test/a b"}}, {"logo": {"src": "https://x.test/a.png", "extra": 1}})
+        for values in bad:
+            self.assertNotEqual(self.bridge(page, "look-set", values=values)["ok"], True, str(values)[:80])
+        self.assertEqual(self.css_file(), before)
+        for fields in ({"op": "logo-tiles", "color": "red"}, {"op": "logo-art", "i": 99, "color": "#112233"}, {"op": "logo-art", "i": "1", "color": "#112233"}, {"op": "logo-art", "i": 1, "color": "red"},
+                       {"op": "logo-file", "file": None}, {"op": "place-search", "q": ""}, {"op": "place-search", "q": "x" * 61}, {"op": "place-save"}, {"op": "place-save", "timeZone": "x" * 61}, {"op": "place-save", "place": {"name": "x"}}):
+            op = fields.pop("op")
+            self.assertNotEqual(self.bridge(page, op, **fields)["ok"], True, (op, fields))
+        reply = self.bridge(page, "look-set", values={"logo": {"src": " https://x.test/a.png ", "link": "https://x.test/", "size": 48}})
+        self.assertTrue(reply["ok"], reply)
+        self.assertEqual(self.bridge(page, "look")["values"]["logo"], {"src": "https://x.test/a.png", "link": "https://x.test/"})
+
+    def test_the_time_zone_and_city_section_searches_and_saves_at_once_without_save(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.widgets_file()
+        self.look_section(page, "Time Zone and City")
+        self.assertEqual(page.locator("#hl-look datalist option").count() > 300, True, "the list of zones")
+        self.assertTrue(page.locator("#hl-look button", has_text="Save Time Zone and City").is_disabled())
+        self.assertIn("New York", page.locator("#hl-look .hl-fld-h", has_text="Now:").inner_text())
+        page.locator("#hl-look input[aria-label='Time zone']").fill("America/Chicago")
+        page.locator("#hl-look input[aria-label='City for the weather card']").fill("Chicago")
+        page.locator("#hl-look button", has_text="Search").click()
+        page.locator("#hl-look .hl-chips button", has_text="Chicago, Illinois").click()
+        self.assertEqual(self.widgets_file(), before, "nothing is written before the button")
+        self.assertFalse(page.locator("#hl-look button", has_text="Save Time Zone and City").is_disabled())
+        page.locator("#hl-look button", has_text="Save Time Zone and City").click()
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('Reload the dashboard')", timeout=15000)
+        text = self.widgets_file()
+        self.assertIn("timeZone: America/Chicago", text)
+        self.assertIn('label: "Chicago"', text)
+        self.assertIn("latitude: 41.8500", text)
+        self.assertFalse(self.btn(page, "Save").is_enabled(), "the page has nothing else to save")
+        self.assertIn("Chicago", page.locator("#hl-look .hl-fld-h", has_text="Now:").inner_text())
+
+    def test_a_city_search_without_a_result_and_a_bad_time_zone_are_shown_and_write_nothing(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.widgets_file()
+        self.look_section(page, "Time Zone and City")
+        page.locator("#hl-look input[aria-label='City for the weather card']").fill("Nowhereville")
+        page.locator("#hl-look button", has_text="Search").click()
+        page.wait_for_selector("#hl-look .hl-fld-h:text('No city with that name was found')", timeout=10000)
+        page.locator("#hl-look input[aria-label='Time zone']").fill("Mars/Olympus")
+        page.locator("#hl-look button", has_text="Save Time Zone and City").click()
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('not a valid time zone')", timeout=15000)
+        self.assertEqual(self.widgets_file(), before)
+        self.assertEqual(self.bridge(page, "place-save", timeZone="Mars/Olympus")["ok"], False)
+
+    def test_a_time_zone_saved_with_unsaved_look_changes_keeps_those_changes(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Shape")
+        self.slide(page, "How Round the Corners Are", 31)
+        self.look_section(page, "Time Zone and City")
+        page.locator("#hl-look input[aria-label='Time zone']").fill("Europe/London")
+        page.locator("#hl-look button", has_text="Save Time Zone and City").click()
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('Reload the dashboard')", timeout=15000)
+        self.assertIn("timeZone: Europe/London", self.widgets_file())
+        self.assertTrue(self.btn(page, "Save").is_enabled(), "the corner change is still waiting")
+        self.save_and_wait(page)
+        self.assertEqual(self.look_data()["radius"], 31)
 
 
 if __name__ == "__main__":

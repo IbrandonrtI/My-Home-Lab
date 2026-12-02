@@ -62,5 +62,15 @@ class LookWithoutATheme(unittest.TestCase):
             p.look_clean({"theme": "../nothing"})
 
 
+class DriveNames(unittest.TestCase):
+    def test_a_server_name_saved_earlier_is_dropped_and_the_drive_names_are_kept(self):
+        p = helpers.panel()
+        got = p.names_clean({"homelab": "Basement Box", "main": "Photos", "backup": "Backup Pool"})
+        self.assertEqual(got, {"main": "Photos"})
+        self.assertEqual(p.names_clean({"homelab": "Basement Box"}), {})
+        with self.assertRaises(p.Fail):
+            p.names_clean({"nothing": "x"})
+
+
 if __name__ == "__main__":
     unittest.main()

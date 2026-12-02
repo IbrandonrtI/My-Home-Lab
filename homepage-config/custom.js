@@ -362,21 +362,20 @@
   function theNames() {
     if (namesPreview) return namesPreview;
     var w = document.getElementById("inner_wrapper");
-    return { homelab: cssText("--hl-name-homelab"), main: cssText("--hl-name-main"), backup: cssText("--hl-name-backup"), src: cssText("--hl-logo-src"), link: cssText("--hl-logo-link"),
+    return { main: cssText("--hl-name-main"), backup: cssText("--hl-name-backup"), src: cssText("--hl-logo-src"), link: cssText("--hl-logo-link"),
              size: w ? parseFloat(window.getComputedStyle(w).getPropertyValue("--hl-logo-size")) || 48 : 48 };
   }
   function nameOf(text, N) {
     var t = text;
     t = t.replace(/^(\s*)connect (main|backup) drive(\s*)$/i, function (all, a, k, z) { var n = N[k.toLowerCase()]; return n ? a + "Connect " + n + " Drive" + z : all; });
-    t = t.replace(/^(\s*)homelab(\s*)$/i, function (all, a, z) { return N.homelab ? a + N.homelab + z : all; });
     t = t.replace(/\bmain pool\b/gi, function (all) { return N.main || all; });
     t = t.replace(/\bbackup pool\b/gi, function (all) { return N.backup || all; });
     return t;
   }
-  var NAMED = /homelab|main pool|backup pool|connect (main|backup) drive/i;
+  var NAMED = /main pool|backup pool|connect (main|backup) drive/i;
   function rename() {
     var N = theNames(), w = document.getElementById("inner_wrapper");
-    if (!w || !(N.homelab || N.main || N.backup || renamed)) return;
+    if (!w || !(N.main || N.backup || renamed)) return;
     var walk = document.createTreeWalker(w, NodeFilter.SHOW_TEXT, null), n;
     while ((n = walk.nextNode())) {
       var cur = n.nodeValue, mine = textWas.has(n);
@@ -2056,7 +2055,7 @@
   function names(d) {
     function t(v, n) { return typeof v === "string" && v.length <= n && !/[\u0000-\u001f"\\<>{}`]/.test(v) ? v : ""; }
     var n = d.names || {}, lg = d.logo || {}, size = typeof lg.size === "number" && lg.size >= 24 && lg.size <= 96 ? lg.size : 48;
-    window.dispatchEvent(new CustomEvent("hl-names", { detail: { homelab: t(n.homelab, 24), main: t(n.main, 24), backup: t(n.backup, 24), src: t(lg.src, 150000), link: t(lg.link, 600), size: size } }));
+    window.dispatchEvent(new CustomEvent("hl-names", { detail: { main: t(n.main, 24), backup: t(n.backup, 24), src: t(lg.src, 150000), link: t(lg.link, 600), size: size } }));
   }
   function saved(d) {
     if (d && d.bg === true && kept) {
@@ -4128,7 +4127,7 @@
     });
     return box;
   }
-  // The names of the server and the drives, and the name at the top of the page.
+  // The names of the two drives, and the name at the top of the page.
   var LKNAMEBAD = /[\x00-\x1f\x7f"\\<>{}`]/;
   var lkWarned = false;
   function lkNameField(label, hint, shown, now, send) {
@@ -4142,7 +4141,7 @@
     return kids(el("div", "hl-fld"), [el("span", "hl-fld-l", label), inp, hint ? el("span", "hl-fld-h", hint) : null]);
   }
   function lkNames() {
-    var v = lk.values, box = el("div"), hints = { homelab: "The name under the big tile at the top left, and anywhere else it is shown.", main: "The first drive: shown on its tile at the top and in the Stats tab.", backup: "The second drive. When it is not connected, its tile shows “Connect”, then this name, then “Drive”." };
+    var v = lk.values, box = el("div"), hints = { main: "The first drive: shown on its tile at the top and in the Stats tab.", backup: "The second drive. When it is not connected, its tile shows “Connect”, then this name, then “Drive”." };
     lk.shipped.forEach(function (n) {
       box.appendChild(lkNameField(n.label, hints[n.key], n.name, v.names[n.key] || "", function (t) { var c = {}; c[n.key] = t; lkSet("names", c); }));
     });
@@ -4160,10 +4159,149 @@
     kids(show, [tick, el("span", "", "Show a Name")]);
     var who = lkNameField("Name at the Top of the Page", "Leave it empty to use the admin name from the installer, or the account the panel runs as.", lk.helloDefault || "Your name", v.helloName || "", function (t) { lkSet("helloName", t); });
     who.querySelector("input").disabled = v.hello === false;
-    kids(box, [kids(el("div", "hl-actions"), [restore]), el("h3", "", "Top of the Page"), show, who, el("p", "hl-note", "The name at the top of the page changes on the dashboard after you press Save.")]);
+    kids(box, [kids(el("div", "hl-actions"), [restore]), el("h3", "", "Top of the Page"), show, who, el("p", "hl-note", "The name at the top of the page changes on the dashboard after you press Save. To show a logo beside it, use the Logo section.")]);
     return box;
   }
-  var LKSECTIONS = [["themes", "Themes", lkThemes], ["colors", "Colors", lkColors], ["shape", "Shape", lkShape], ["background", "Background", lkBackground], ["paint", "Card Colors", lkPaint], ["motion", "Motion and Icons", lkMotion], ["quick", "Quick Launch", lkQuick], ["names", "Names", lkNames]];
+  // The logo at the top left. The picture, its size and its link are a draft like the colors. Ready-made logos and pictures are made by the panel.
+  var lkLogoPick = { i: -1, src: "" }, lkLogoColor = "";
+  var LKWEB = /^https?:\/\/[^\s"'<>\\]+$/;
+  function lkLogoSet(change, redraw) {
+    var cur = Object.assign({}, lk.values.logo);
+    Object.keys(change).forEach(function (k) { if (change[k] === null) delete cur[k]; else cur[k] = change[k]; });
+    lkSet("logo", cur, redraw);
+  }
+  function lkLogo() {
+    var lg = lk.values.logo || {}, has = !!lg.src, on = has && !lg.off, box = el("div"), color = lkLogoColor || lk.values.accent;
+    var known = has && lkLogoPick.src === lg.src && lkLogoPick.i >= 0;
+    var now = el("div", "hl-logo-now");
+    if (has) { var im = el("img"); im.alt = ""; im.src = lg.src; im.style.opacity = on ? "1" : "0.4"; now.appendChild(im); }
+    kids(now, [el("span", "hl-fld-h", !has ? "No logo chosen" : (known ? lkLogoPick.name : "Your picture") + (on ? "" : " (hidden)"))]);
+    var show = el("label", "hl-check"), tick = el("input");
+    tick.type = "checkbox";
+    tick.checked = on;
+    tick.disabled = !has;
+    tick.setAttribute("aria-label", "Show the logo at the top of the page");
+    tick.addEventListener("change", function () { lkLogoSet({ off: tick.checked ? null : true }, true); });
+    kids(show, [tick, el("span", "", "Show the Logo")]);
+    kids(box, [el("p", "hl-note", "The logo shows at the top left of the dashboard, on its own or beside the name (see Names). It shows on this page now, and Save keeps it."), now, show]);
+    var tiles = el("div", "hl-logo-tiles"), pick = textInput("color", color, 0, "Color of the ready-made logos"), buttons = [];
+    var names = [];
+    function draw(list) {
+      list.forEach(function (t, i) {
+        var b = buttons[i];
+        if (!b) {
+          b = el("button", "hl-logo-tile");
+          b.type = "button";
+          buttons[i] = b;
+          b.addEventListener("click", function () {
+            call("logo-art", { i: i, color: lkLogoColor || lk.values.accent }).then(function (r) {
+              lkLogoPick = { i: i, name: names[i], src: r.src };
+              lkLogoSet({ src: r.src, off: null }, true);
+              say("The logo is ready. Press Save to keep it.");
+            }).catch(function (err) { say(err.message, true); });
+          });
+          tiles.appendChild(b);
+        }
+        names[i] = t.name;
+        b.title = t.name;
+        b.setAttribute("aria-label", "Use the " + t.name + " logo");
+        b.setAttribute("aria-pressed", String(on && lkLogoPick.i === i && lkLogoPick.src === lg.src));
+        b.replaceChildren();
+        var img = el("img");
+        img.alt = "";
+        img.src = t.img;
+        b.appendChild(img);
+      });
+    }
+    function load(c) { call("logo-tiles", { color: c }).then(function (r) { draw(r.tiles); }).catch(function (err) { say(err.message, true); }); }
+    pick.addEventListener("input", function () {
+      lkLogoColor = pick.value;
+      load(pick.value);
+      if (lkLogoPick.i >= 0 && lkLogoPick.src === (lk.values.logo || {}).src) {
+        call("logo-art", { i: lkLogoPick.i, color: pick.value }).then(function (r) { lkLogoPick.src = r.src; lkLogoSet({ src: r.src }); }).catch(function () {  });
+      }
+    });
+    load(color);
+    var file = el("input"), addr = textInput("url", "", 0, "Address of a logo picture on the web");
+    file.type = "file";
+    file.hidden = true;
+    file.accept = "image/png,image/jpeg,image/webp,image/gif,image/svg+xml";
+    file.addEventListener("change", function () {
+      var f = file.files[0];
+      file.value = "";
+      if (!f) return;
+      call("logo-file", { file: f }).then(function (r) { lkLogoPick = { i: -1, src: r.src }; lkLogoSet({ src: r.src, off: null }, true); say("The logo is ready. Press Save to keep it."); }).catch(function (err) { say(err.message, true); });
+    });
+    var up = button("Choose a Picture from This Computer...", "hl-main", function () { file.click(); }), use = button("Use This Address", "", function () {
+      var v = addr.value.trim();
+      if (!LKWEB.test(v) || v.length > 600) { say("Type a web address that starts with http:// or https:// first.", true); return; }
+      lkLogoPick = { i: -1, src: v };
+      lkLogoSet({ src: v, off: null }, true);
+      say("Press Save to keep it.");
+    });
+    kids(box, [el("h3", "", "Ready-Made Logos"), tiles, kids(el("div", "hl-colorrow"), [pick, el("span", "hl-fld-h", "Color of the ready-made logos")]),
+      el("h3", "", "Your Own Picture"), kids(el("div", "hl-actions"), [file, up]), el("p", "hl-fld-h", "PNG, JPG, WebP, GIF or SVG, up to 15 MB. It is shrunk to fit."),
+      kids(el("div", "hl-fld"), [el("span", "hl-fld-l", "Or Use a Picture from the Web"), addr]), use]);
+    if (has) {
+      var link = textInput("url", lg.link || "", 600, "Web address the logo opens");
+      link.addEventListener("input", function () {
+        var v = link.value.trim();
+        if (v && !LKWEB.test(v)) { say("The link must be a web address that starts with http:// or https:// and has no spaces.", true); return; }
+        lkLogoSet({ link: v || null });
+      });
+      kids(box, [el("h3", "", "Link and Size"), kids(el("div", "hl-fld"), [el("span", "hl-fld-l", "Web Address the Logo Opens"), link, el("span", "hl-fld-h", "Optional. Leave it empty for a logo that only shows.")]),
+        lkRange("Logo Size", lg.size || 48, function (n) { lkLogoSet({ size: n === 48 ? null : n }); }, 24, 96, 2, function (n) { return n + " px"; })]);
+    }
+    return box;
+  }
+  // The time zone and the city for the clock and the weather. The panel writes them at once, as on its own Look screen.
+  var lkLoc = null;
+  function lkPlaceSection() {
+    var L = lk.location, D = lkLoc || (lkLoc = { timeZone: L.timeZone, place: null }), box = el("div");
+    var zone = textInput("text", D.timeZone, 60, "Time zone"), q = textInput("text", "", 60, "City for the weather card"), results = el("div", "hl-chips"), now = el("p", "hl-fld-h");
+    zone.placeholder = "America/New_York";
+    zone.setAttribute("list", "hl-zone-list");
+    var zones = el("datalist");
+    zones.id = "hl-zone-list";
+    L.zones.forEach(function (z) { var o = el("option"); o.value = z; zones.appendChild(o); });
+    var save = button("Save Time Zone and City", "hl-main", function () {
+      lkAsk("place-save", { timeZone: D.timeZone && D.timeZone !== L.timeZone ? D.timeZone : undefined, place: D.place || undefined }, function () {
+        lkLoc = null;
+        lkDraw();
+        say("Saved. Reload the dashboard to see the new time and weather. Undo is in the control panel.");
+      });
+    });
+    function refreshBtn() {
+      var changed = !!(D.timeZone && D.timeZone !== L.timeZone) || !!D.place;
+      save.disabled = !changed || lkBusy;
+      now.textContent = "Now: " + (L.city || "no city set") + (L.timeZone ? ", time zone " + L.timeZone : ", the clock uses the time zone of the browser") + (D.place ? "  ->  " + D.place.name + (D.place.region ? ", " + D.place.region : "") : "");
+    }
+    zone.addEventListener("input", function () { D.timeZone = zone.value.trim(); refreshBtn(); });
+    function search() {
+      var text = q.value.trim();
+      if (!text) { say("Type the name of a city first.", true); return; }
+      call("place-search", { q: text }).then(function (r) {
+        results.replaceChildren();
+        if (!r.places.length) { results.appendChild(el("span", "hl-fld-h", "No city with that name was found. Try the name alone, without a state or country.")); return; }
+        r.places.forEach(function (p) {
+          var label = p.name + (p.region ? ", " + p.region : "") + (p.country ? ", " + p.country : "");
+          results.appendChild(lkChip(label, D.place && D.place.name === p.name && D.place.lat === p.lat, function () {
+            D.place = p;
+            refreshBtn();
+            results.replaceChildren(el("span", "hl-fld-h", "Chosen: " + label));
+          }));
+        });
+      }).catch(function (err) { say(err.message, true); });
+    }
+    q.addEventListener("keydown", function (ev) { if (ev.key === "Enter") { ev.preventDefault(); search(); } });
+    refreshBtn();
+    kids(box, [el("p", "hl-note", "The installer found these from the internet connection. Change them here if they are wrong. This changes only the dashboard's clock and its weather card, and it is written at once, without Save."),
+      kids(el("div", "hl-fld"), [el("span", "hl-fld-l", "Time Zone"), zone, zones, el("span", "hl-fld-h", "Start typing a region or city, for example America/Chicago or Europe/London, and choose one from the list.")]),
+      kids(el("div", "hl-fld"), [el("span", "hl-fld-l", "City for the Weather Card"), kids(el("div", "hl-colorrow hl-cityrow"), [q, button("Search", "", search)]), results]),
+      now, kids(el("div", "hl-actions"), [save])]);
+    return box;
+  }
+  var LKSECTIONS = [["themes", "Themes", lkThemes], ["colors", "Colors", lkColors], ["shape", "Shape", lkShape], ["background", "Background", lkBackground], ["paint", "Card Colors", lkPaint], ["motion", "Motion and Icons", lkMotion], ["quick", "Quick Launch", lkQuick], ["names", "Names", lkNames], ["logo", "Logo", lkLogo], ["place", "Time Zone and City", lkPlaceSection]];
   function lkReset() {
     lkConfirm("Reset All Settings?", "Colors, glass, shapes, names, logo and card and label colors return to the defaults. The picture, cards and layout are unchanged. Look changes that are not saved yet are dropped. It is written right away, and Undo in the control panel restores the previous settings.", "Reset All Settings", function () {
       lkPend = {};
@@ -4211,6 +4349,7 @@
     lkOn = false;
     if (lkDrawer) lkDrawer.remove();
     lkDrawer = lkBody = null;
+    lkLoc = null;
     lkBtn.setAttribute("aria-pressed", "false");
     lkBtn.focus();
   }

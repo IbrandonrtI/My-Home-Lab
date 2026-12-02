@@ -520,7 +520,9 @@ def clean_map(raw, what, limit, key_ok, value_fn):
     return out
 
 
-NAME_KEYS = {"homelab": "HomeLab", "main": "Main Pool", "backup": "Backup Pool"}
+NAME_KEYS = {"main": "Main Pool", "backup": "Backup Pool"}
+# A server name was once saved from the Look screen. It is shown nowhere any more, so it is dropped quietly.
+OLD_NAME_KEYS = ("homelab",)
 LOGO_DATA_MAX = 150_000
 LOGO_SIZE = (24, 96)
 
@@ -532,6 +534,8 @@ def names_clean(raw):
         raise Fail("The names are not understood.")
     out = {}
     for k, val in raw.items():
+        if k in OLD_NAME_KEYS:
+            continue
         if k not in NAME_KEYS:
             raise Fail("The name '%s' is not one that can be changed." % k)
         val = re.sub(r"\s+", " ", val.strip()) if isinstance(val, str) else ""

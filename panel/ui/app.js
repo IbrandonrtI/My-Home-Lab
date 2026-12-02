@@ -2074,7 +2074,7 @@ function colorField(label, key, hint, swatches) {
     hint ? h("div", { class: "hint" }, hint) : null);
 }
 
-const SHIPPED_NAMES = [["homelab", "HomeLab", "Server Name", "The name under the big tile at the top left (and anywhere else it is shown)."],
+const SHIPPED_NAMES = [
   ["main", "Main Pool", "Main Pool Name", "The first drive: shown on its tile at the top and in the Stats tab."],
   ["backup", "Backup Pool", "Backup Pool Name", "The second drive. When it is not connected, its tile shows “Connect”, then this name, then “Drive”."]];
 // Shrink a picture chosen as the logo before it is sent to the panel.
@@ -2220,8 +2220,8 @@ function namesCard() {
       ] : h("p", { class: "muted small" }, "There is no logo yet. Open “Choose a Logo” below to pick one."));
   }
   refresh();
-  return h("details", { class: "card" }, h("summary", {}, h("b", {}, "Names and Logo"), saveTag("save"), h("span", { class: "muted small" }, "Name the server and drives, the name and logo at the top")),
-    h("p", { class: "muted" }, "Set custom names for the server and the two drives, and choose what the top left of the dashboard shows: your name, a logo, both or neither. Nothing is saved until “Save” is pressed."),
+  return h("details", { class: "card" }, h("summary", {}, h("b", {}, "Names and Logo"), saveTag("save"), h("span", { class: "muted small" }, "Name the two drives, the name and logo at the top")),
+    h("p", { class: "muted" }, "Set custom names for the two drives, and choose what the top left of the dashboard shows: your name, a logo, both or neither. Nothing is saved until “Save” is pressed."),
     h("div", { class: "grid cols2" },
       h("div", {}, inputs.map(x => x[2]),
         h("div", { class: "row" }, h("button", { class: "small", onclick: () => { L.names = {}; inputs.forEach(x => { x[1].value = ""; }); lookChanged(); } }, "Restore Original Names"))),
@@ -3231,11 +3231,35 @@ const EDIT_NAME_MAX = 24;
 const DOCK_SKIP = ["navidrome-card", "downloaders-card"];
 const EDIT_BG_NUMBERS = ["saturate", "brightness", "opacity"];
 const EDIT_UPLOAD_MAX = 14 * 1024 * 1024;
+const EDIT_LOGO_FILE_MAX = 15 * 1024 * 1024;
+const EDIT_LOGO_DATA_MAX = 150000;
+const EDIT_WEB = /^https?:\/\/[^\s"'<>\\]+$/;
+const EDIT_LOGO_DATA = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+\/]+={0,2}$/;
+// The logo as the panel keeps it: a picture, and optionally "off", a link and a size. Anything else is refused.
+function editLogo(x) {
+  if (!x || typeof x !== "object" || Array.isArray(x) || Object.keys(x).some(k => !["src", "off", "link", "size"].includes(k))) throw new Error("That request is not understood.");
+  const src = typeof x.src === "string" ? x.src.trim() : null;
+  if (src === null || (src && !((EDIT_WEB.test(src) && src.length <= 600) || (EDIT_LOGO_DATA.test(src) && src.length <= EDIT_LOGO_DATA_MAX)))) throw new Error("That logo picture cannot be used. Choose a PNG, JPG, WebP or GIF picture or a web address that starts with http:// or https://.");
+  if (!src) return {};
+  const out = { src };
+  if (x.off !== undefined && typeof x.off !== "boolean") throw new Error("That value is not allowed.");
+  if (x.off) out.off = true;
+  if (x.link !== undefined && x.link !== "") {
+    if (typeof x.link !== "string" || x.link.length > 600 || !EDIT_WEB.test(x.link.trim())) throw new Error("The logo link must be a web address that starts with http:// or https:// and has no spaces.");
+    out.link = x.link.trim();
+  }
+  if (x.size !== undefined) {
+    if (typeof x.size !== "number" || !Number.isInteger(x.size) || x.size < 24 || x.size > 96) throw new Error("The logo size must be from 24 to 96.");
+    if (x.size !== 48) out.size = x.size;
+  }
+  return out;
+}
 const HEX6 = /^#[0-9a-f]{6}$/i;
 function editLookValues() {
   const out = { tabs: Object.assign({}, lookW.tabs || {}), cards: Object.assign({}, lookW.cards || {}), links: Object.assign({}, lookW.links || {}), labels: clone(lookW.labels || {}), paintAll: lookW.paintAll || "" };
   for (const k of [...Object.keys(EDIT_LOOK_NUMBERS), ...EDIT_LOOK_COLORS, ...EDIT_LOOK_FLAGS, ...Object.keys(EDIT_LOOK_CHOICES)]) out[k] = lookW[k];
   out.names = Object.assign({}, lookW.names || {});
+  out.logo = clone(lookW.logo || {});
   out.helloName = lookW.helloName || "";
   out.dock = Array.isArray(lookW.dock) ? lookW.dock.slice() : [];
   return out;
@@ -3250,7 +3274,7 @@ function editLookReply() {
   if (!lookW) lookW = startLook();
   const tile = t => themeTileData(t);
   return { themes: S.look.themes.map(tile), mine: (S.mythemes || []).map(t => Object.assign(tile(t), { parts: t.parts })), current: lookW.theme,
-    pic: themePic, changed: editLookChanged(), sched: schedState(), values: editLookValues(), tabNames: S.look.tabNames.slice(), dockSkip: DOCK_SKIP.slice(), shipped: SHIPPED_NAMES.map(n => ({ key: n[0], name: n[1], label: n[2] })), helloDefault: S.look.helloDefault || "", bg: editBgState(), paint: clone(S.paint), undo: S.undo || "" };
+    pic: themePic, changed: editLookChanged(), sched: schedState(), values: editLookValues(), tabNames: S.look.tabNames.slice(), dockSkip: DOCK_SKIP.slice(), location: { timeZone: (S.location || {}).timeZone || "", city: (S.location || {}).city || "", zones: ((S.location || {}).zones || []).slice() }, shipped: SHIPPED_NAMES.map(n => ({ key: n[0], name: n[1], label: n[2] })), helloDefault: S.look.helloDefault || "", bg: editBgState(), paint: clone(S.paint), undo: S.undo || "" };
 }
 function editTheme(id, list) {
   const t = typeof id === "string" ? list.find(x => x.id === id) : null;
@@ -3294,6 +3318,7 @@ const EDIT_LOOK_OPS = {
       else if (EDIT_LOOK_FLAGS.includes(k)) { if (typeof x !== "boolean") throw new Error("That value is not allowed."); next[k] = x; }
       else if (EDIT_LOOK_CHOICES[k]) { if (!EDIT_LOOK_CHOICES[k].includes(x)) throw new Error("That value is not allowed."); next[k] = x; }
       else if (k === "helloName") { const t = typeof x === "string" ? x.replace(/\s+/g, " ").trim() : null; if (t === null || t.length > EDIT_NAME_MAX || EDIT_NAME_BAD.test(t)) throw new Error("The name can have up to 24 letters, without these characters: \" \\ < > { } `"); next[k] = t; }
+      else if (k === "logo") next.logo = editLogo(x);
       else if (k === "dock") {
         const ok = new Set(S.paint.cards.filter(c => !DOCK_SKIP.includes(c.id)).map(c => c.id));
         if (!Array.isArray(x) || x.length > 12 || x.some(id => typeof id !== "string" || !ok.has(id)) || new Set(x).size !== x.length) throw new Error("Quick launch can have up to 12 different cards.");
@@ -3348,6 +3373,37 @@ const EDIT_LOOK_OPS = {
     if (bgNext) { if (!bgW) bgW = savedBg(); Object.assign(bgW, bgNext); previewBg(); }
     lookChanged();
     return { changed: editLookChanged() };
+  },
+  "logo-tiles": async d => {
+    if (typeof d.color !== "string" || !HEX6.test(d.color)) throw new Error("A color looks like #8ab4ff.");
+    return { tiles: LOGO_ART.map((a, i) => ({ name: a[0], img: logoArt(i, d.color, 40) })) };
+  },
+  "logo-art": async d => {
+    if (!Number.isInteger(d.i) || d.i < 0 || d.i >= LOGO_ART.length || typeof d.color !== "string" || !HEX6.test(d.color)) throw new Error("That request is not understood.");
+    return { src: await logoPicture(d.i, d.color) };
+  },
+  "logo-file": async d => {
+    const f = d.file;
+    if (!(f instanceof Blob) || !f.size) throw new Error("That file could not be read.");
+    if (f.size > EDIT_LOGO_FILE_MAX) throw new Error("That picture is larger than 15 MB. Choose a smaller one.");
+    if (!/^image\/(png|jpeg|webp|gif|svg\+xml)$/.test(f.type)) throw new Error("Choose a PNG, JPG, WebP, GIF or SVG picture.");
+    return { src: await shrinkLogo(f) };
+  },
+  "place-search": async d => {
+    if (typeof d.q !== "string" || !d.q.trim() || d.q.length > 60) throw new Error("Type the name of a city first.");
+    const r = await api("POST", "/api/location/search", { q: d.q.trim() });
+    return { places: r.places };
+  },
+  "place-save": async d => {
+    const tz = d.timeZone === undefined ? "" : d.timeZone, p = d.place;
+    if (typeof tz !== "string" || tz.length > 60) throw new Error("That is not a valid time zone name. Choose one from the list, for example America/New_York.");
+    if (p !== undefined && p !== null && (typeof p !== "object" || typeof p.name !== "string" || typeof p.lat !== "number" || typeof p.lon !== "number")) throw new Error("The city is not valid. Search for it again and choose one from the list.");
+    if (!tz && !p) throw new Error("Nothing to save.");
+    await api("POST", "/api/location", { timeZone: tz || undefined, place: p ? { name: p.name, lat: p.lat, lon: p.lon } : undefined });
+    const st = await api("GET", "/api/state");
+    S.location = st.location;
+    S.undo = st.undo;
+    return editLookReply();
   },
   "bg-url": async d => {
     if (typeof d.url !== "string" || d.url.length > 2000 || !/^https?:\/\/\S+$/.test(d.url)) throw new Error("Type a web address that starts with http:// or https:// first.");

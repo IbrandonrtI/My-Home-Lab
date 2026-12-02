@@ -251,21 +251,20 @@
   function theNames() {
     if (namesPreview) return namesPreview;
     var w = document.getElementById("inner_wrapper");
-    return { homelab: cssText("--hl-name-homelab"), main: cssText("--hl-name-main"), backup: cssText("--hl-name-backup"), src: cssText("--hl-logo-src"), link: cssText("--hl-logo-link"),
+    return { main: cssText("--hl-name-main"), backup: cssText("--hl-name-backup"), src: cssText("--hl-logo-src"), link: cssText("--hl-logo-link"),
              size: w ? parseFloat(window.getComputedStyle(w).getPropertyValue("--hl-logo-size")) || 48 : 48 };
   }
   function nameOf(text, N) {
     var t = text;
     t = t.replace(/^(\s*)connect (main|backup) drive(\s*)$/i, function (all, a, k, z) { var n = N[k.toLowerCase()]; return n ? a + "Connect " + n + " Drive" + z : all; });
-    t = t.replace(/^(\s*)homelab(\s*)$/i, function (all, a, z) { return N.homelab ? a + N.homelab + z : all; });
     t = t.replace(/\bmain pool\b/gi, function (all) { return N.main || all; });
     t = t.replace(/\bbackup pool\b/gi, function (all) { return N.backup || all; });
     return t;
   }
-  var NAMED = /homelab|main pool|backup pool|connect (main|backup) drive/i;
+  var NAMED = /main pool|backup pool|connect (main|backup) drive/i;
   function rename() {
     var N = theNames(), w = document.getElementById("inner_wrapper");
-    if (!w || !(N.homelab || N.main || N.backup || renamed)) return;
+    if (!w || !(N.main || N.backup || renamed)) return;
     var walk = document.createTreeWalker(w, NodeFilter.SHOW_TEXT, null), n;
     while ((n = walk.nextNode())) {
       var cur = n.nodeValue, mine = textWas.has(n);

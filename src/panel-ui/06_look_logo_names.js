@@ -109,7 +109,7 @@ function colorField(label, key, hint, swatches) {
     hint ? h("div", { class: "hint" }, hint) : null);
 }
 
-const SHIPPED_NAMES = [["homelab", "HomeLab", "Server Name", "The name under the big tile at the top left (and anywhere else it is shown)."],
+const SHIPPED_NAMES = [
   ["main", "Main Pool", "Main Pool Name", "The first drive: shown on its tile at the top and in the Stats tab."],
   ["backup", "Backup Pool", "Backup Pool Name", "The second drive. When it is not connected, its tile shows “Connect”, then this name, then “Drive”."]];
 // Shrink a picture chosen as the logo before it is sent to the panel.
@@ -255,8 +255,8 @@ function namesCard() {
       ] : h("p", { class: "muted small" }, "There is no logo yet. Open “Choose a Logo” below to pick one."));
   }
   refresh();
-  return h("details", { class: "card" }, h("summary", {}, h("b", {}, "Names and Logo"), saveTag("save"), h("span", { class: "muted small" }, "Name the server and drives, the name and logo at the top")),
-    h("p", { class: "muted" }, "Set custom names for the server and the two drives, and choose what the top left of the dashboard shows: your name, a logo, both or neither. Nothing is saved until “Save” is pressed."),
+  return h("details", { class: "card" }, h("summary", {}, h("b", {}, "Names and Logo"), saveTag("save"), h("span", { class: "muted small" }, "Name the two drives, the name and logo at the top")),
+    h("p", { class: "muted" }, "Set custom names for the two drives, and choose what the top left of the dashboard shows: your name, a logo, both or neither. Nothing is saved until “Save” is pressed."),
     h("div", { class: "grid cols2" },
       h("div", {}, inputs.map(x => x[2]),
         h("div", { class: "row" }, h("button", { class: "small", onclick: () => { L.names = {}; inputs.forEach(x => { x[1].value = ""; }); lookChanged(); } }, "Restore Original Names"))),
