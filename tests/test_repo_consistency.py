@@ -279,8 +279,22 @@ class PageScripts(unittest.TestCase):
         for key in set(re.findall(r'lk(?:Slider|Color)\("[^"]+", "(\w+)"', js)):
             self.assertTrue(key in numbers or key in colors, "the drawer changes %s, which the bridge must allow" % key)
         for key in set(re.findall(r'lkSet\("(\w+)"', js)):
-            self.assertTrue(key in numbers or key in colors or key in flags or key in ("tone", "font", "tabs", "paintAll", "paintStyle", "labelIcon", "background", "cards", "links", "labels"), "the drawer sets %s, which the bridge must allow" % key)
+            self.assertTrue(key in numbers or key in colors or key in flags or key in ("tone", "font", "tabs", "paintAll", "paintStyle", "labelIcon", "background", "cards", "links", "labels", "motion", "iconStyle", "dockMode", "dock", "names", "helloName"), "the drawer sets %s, which the bridge must allow" % key)
         self.assertIn("tabNames", ui, "the bridge checks tab names")
+        self.assertRegex(ui, r'motion: \["off", "subtle", "lively"\], iconStyle: \["plate", "none"\], dockMode: \["auto", "custom", "off"\]')
+        self.assertEqual(sorted(re.findall(r'"(\w+)": "--lk-mo', panel)), ["lively", "off", "subtle"])
+        self.assertRegex(panel, r'ICON_STYLES = \("plate", "none"\)')
+        self.assertRegex(panel, r'DOCK_MODES = \("auto", "custom", "off"\)')
+        self.assertRegex(ui, r'EDIT_LOOK_FLAGS = \[[^\]]*"hello"')
+        self.assertRegex(clean, r'"hello" in raw:\s+out\["hello"\] = bool')
+        self.assertIn("EDIT_NAME_MAX = 24", ui)
+        self.assertRegex(panel, r"if len\(val\) > 24:\s+raise Fail\(\"A name can have up to 24 characters")
+        self.assertIn(r'/[\x00-\x1f\x7f"\\<>{}`]/', ui, "the bridge refuses the characters the panel refuses in a name")
+        self.assertIn(r're.search(r"[\x00-\x1f\x7f\"\\<>{}`]", val)', panel)
+        self.assertRegex(panel, r"len\(val\) > 12")
+        self.assertIn("x.length > 12", ui)
+        for key in ("names", "helloName", "dock"):
+            self.assertRegex(clean, r'"%s" in raw|\("names", names_clean\)' % key)
         self.assertEqual(sorted(re.findall(r'"(\w+)"', re.search(r"const EDIT_LOOK_CHOICES = .*?paintStyle: \[(.*?)\]", ui).group(1))), ["gradient", "solid"])
         self.assertRegex(panel, r'PAINT_STYLES = \("gradient", "solid"\)')
         self.assertRegex(panel, r'LABEL_ICONS = \("plain", "circle", "square", "ring"\)')

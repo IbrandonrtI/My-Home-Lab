@@ -205,6 +205,16 @@ Take a backup of `settings.yaml`, `custom.css`, `services.yaml` and `bookmarks.y
 - **107.** Calendar. At the end of the page *Calendar* and *Files & Photos* end the same distance below their last card (8 px). Pull the bottom edge of *Calendar* down: it ends the same way as a group of the same height.
 - **108.** Label at the edge. On Stats start dragging the *Music Library* group by its handle at the right: the floating label stays whole inside the window.
 
+**P. Delivery 33: Motion and Icons, Quick Launch, Names**
+
+Take a backup of `settings.yaml` and `custom.css` first. Every step ends with Cancel, and the files must equal the backup at the end.
+
+- **109.** Sections. In Look the row at the top shows eight buttons: Themes, Colors, Shape, Background, Card Colors, Motion and Icons, Quick Launch, Names. The first choices are *Subtle* and *Glass Plates* (unless changed before).
+- **110.** Motion and icons. Choose *Lively*: the cards lift more when pointed at and the glow behind them is stronger. Choose *Off*: no lift, no glow. Choose *Plain*: the icons lose their glass tile. Save stays on while any of these is not saved, Cancel puts everything back.
+- **111.** Quick launch. Choose *Off*, Save: the row of icons next to the search icon is gone after the page reloads. Choose *Choose Cards*: the cards are listed (not *Navidrome*). Tick three, Save: the row shows those three in the order ticked, and Look shows them ticked again. Ticking a 13th card (if there are that many) says *Up to 12 cards can be in quick launch* and does not tick it. *Most Visited* brings the usual row back.
+- **112.** Names. Type a name in *Server Name*: it shows on the big tile at the top left at once, before Save. Do the same for the two pools. Type a name with a `<` in it: the bar says that name cannot have these characters and Save stays off. Type the original name (for example *HomeLab*): it is not a change. *Restore Original Names* clears the three boxes. Save and reload: the names are as saved.
+- **113.** Name at the top. Untick *Show a Name* and the box below it turns grey. Save: the top of the page no longer shows the name. Tick it again, type a name, Save: the name shows after the reload. Leave the box empty: the admin name shows.
+
 ## Report
 
 Write `~/edit-mode-report.md` with:

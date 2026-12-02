@@ -2047,7 +2047,7 @@ class EditMode(unittest.TestCase):
     def test_the_drawer_has_colors_and_shape_sections_with_every_control_of_the_panel(self):
         page = self.open()
         self.look_open(page)
-        self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(), ["Themes", "Colors", "Shape", "Background", "Card Colors"])
+        self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(), ["Themes", "Colors", "Shape", "Background", "Card Colors", "Motion and Icons", "Quick Launch", "Names"])
         self.look_section(page, "Colors")
         for label in ("Main Color", "Glass Color", "Text Color", "Smaller Text Color"):
             self.assertEqual(page.locator("#hl-look input[aria-label='%s']" % label).count(), 1, label)
@@ -2172,7 +2172,7 @@ class EditMode(unittest.TestCase):
         page = self.open()
         self.edit(page)
         before = self.css_file()
-        bad = ({"foo": 1}, {"radius": 99}, {"radius": "5"}, {"accent": "red"}, {"accent": "#ff00"}, {"glassTint": "yes"}, {"tone": "blue"}, {"font": "comic"}, {"tabs": {"Nothing": "#ffffff"}}, {"tabs": {"Home": "white"}}, {"theme": "mocha"}, {"names": {"homelab": "x"}})
+        bad = ({"foo": 1}, {"radius": 99}, {"radius": "5"}, {"accent": "red"}, {"accent": "#ff00"}, {"glassTint": "yes"}, {"tone": "blue"}, {"font": "comic"}, {"tabs": {"Nothing": "#ffffff"}}, {"tabs": {"Home": "white"}}, {"theme": "mocha"}, {"logo": {"src": "https://x.test/a.png"}})
         for values in bad:
             got = page.evaluate("""v => new Promise(resolve => {
                 const f = document.getElementById('hl-edit-bridge');
@@ -2626,6 +2626,113 @@ class EditMode(unittest.TestCase):
         })""")
         self.assertFalse(got["ok"])
         self.assertEqual(open(self.bookmarks, encoding="utf-8").read(), before)
+
+    # Motion, Icons, Quick Launch and Names in the drawer (Stage 3c-3a)
+    def test_the_drawer_has_sections_for_motion_icons_quick_launch_and_names(self):
+        page = self.open()
+        self.look_open(page)
+        self.assertEqual(page.locator("#hl-look .hl-looknav button").all_inner_texts(),
+                         ["Themes", "Colors", "Shape", "Background", "Card Colors", "Motion and Icons", "Quick Launch", "Names"])
+        self.look_section(page, "Motion and Icons")
+        for name in ("Off", "Subtle", "Lively", "Glass Plates", "Plain"):
+            self.assertEqual(page.locator("#hl-look .hl-chips button", has_text=name).count(), 1, name)
+        self.assertEqual(page.locator("#hl-look .hl-chips button[aria-pressed=true]").all_inner_texts(), ["Subtle", "Glass Plates"])
+        self.look_section(page, "Quick Launch")
+        self.assertEqual(page.locator("#hl-look .hl-chips button").all_inner_texts(), ["Most Visited", "Choose Cards", "Off"])
+        self.assertEqual(page.locator("#hl-look input[type=checkbox]").count(), 0, "the cards are listed only for Choose Cards")
+        self.look_section(page, "Names")
+        for label in ("Server Name", "Main Pool Name", "Backup Pool Name", "Name at the Top of the Page"):
+            self.assertEqual(page.locator("#hl-look input[aria-label='%s']" % label).count(), 1, label)
+        self.assertEqual(page.locator("#hl-look input[aria-label='Server Name']").get_attribute("placeholder"), "HomeLab")
+
+    def test_motion_icons_and_quick_launch_are_previewed_and_kept_by_save(self):
+        page = self.open()
+        self.look_open(page)
+        before = self.css_file()
+        self.look_section(page, "Motion and Icons")
+        page.locator("#hl-look .hl-chips button", has_text="Lively").click()
+        page.locator("#hl-look .hl-chips button", has_text="Plain").click()
+        page.wait_for_function("() => { const s = document.getElementById('hl-live-look'); return !!s && s.textContent.includes('--lk-mo: 1.3') && s.textContent.includes('--lk-plate: 0'); }", timeout=10000)
+        self.assertEqual(self.css_file(), before, "nothing is written before Save")
+        self.look_section(page, "Quick Launch")
+        page.locator("#hl-look .hl-chips button", has_text="Choose Cards").click()
+        page.wait_for_selector("#hl-look input[type=checkbox]", timeout=10000)
+        boxes = page.locator("#hl-look input[type=checkbox]")
+        self.assertGreater(boxes.count(), 3)
+        self.assertEqual(page.locator("#hl-look input[aria-label='Navidrome']").count(), 0, "the music player is not a quick launch card")
+        first, second = boxes.nth(0).get_attribute("aria-label"), boxes.nth(1).get_attribute("aria-label")
+        boxes.nth(1).check()
+        boxes.nth(0).check()
+        page.wait_for_timeout(500)
+        self.save_and_wait(page)
+        got = self.look_data()
+        self.assertEqual((got["motion"], got["iconStyle"], got["dockMode"]), ("lively", "none", "custom"))
+        self.assertEqual(len(got["dock"]), 2)
+        self.reopen_look(page)
+        self.look_section(page, "Quick Launch")
+        self.assertEqual(sorted(page.locator("#hl-look input[type=checkbox]:checked").evaluate_all("els => els.map(e => e.getAttribute('aria-label'))")), sorted([first, second]))
+
+    def test_quick_launch_set_to_off_or_most_visited_is_kept_and_the_cards_are_listed_only_for_choose_cards(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Quick Launch")
+        page.locator("#hl-look .hl-chips button", has_text="Off").click()
+        page.wait_for_timeout(500)
+        self.save_and_wait(page)
+        self.assertEqual(self.look_data()["dockMode"], "off")
+
+    def test_names_are_previewed_kept_and_restored_and_the_name_at_the_top_can_be_turned_off(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Names")
+        page.evaluate("() => { window.__names = []; window.addEventListener('hl-names', e => window.__names.push(e.detail)); }")
+        page.locator("#hl-look input[aria-label='Server Name']").fill("Basement Box")
+        page.locator("#hl-look input[aria-label='Main Pool Name']").fill("Photos")
+        page.wait_for_function("() => window.__names.some(n => n.homelab === 'Basement Box' && n.main === 'Photos')", timeout=10000)
+        page.locator("#hl-look input[aria-label='Name at the Top of the Page']").fill("Ana")
+        page.locator("#hl-look .hl-check", has_text="Show a Name").locator("input").uncheck()
+        page.wait_for_function("() => document.querySelector(\"#hl-look input[aria-label='Name at the Top of the Page']\").disabled", timeout=10000)
+        page.wait_for_timeout(500)
+        self.save_and_wait(page)
+        got = self.look_data()
+        self.assertEqual(got["names"], {"homelab": "Basement Box", "main": "Photos"})
+        self.assertEqual((got["hello"], got["helloName"]), (False, "Ana"))
+        self.reopen_look(page)
+        self.look_section(page, "Names")
+        self.assertEqual(page.locator("#hl-look input[aria-label='Server Name']").input_value(), "Basement Box")
+        page.locator("#hl-look button", has_text="Restore Original Names").click()
+        page.wait_for_timeout(500)
+        self.assertEqual(page.locator("#hl-look input[aria-label='Server Name']").input_value(), "")
+        self.save_and_wait(page)
+        self.assertNotIn("names", self.look_data())
+
+    def test_a_name_with_forbidden_characters_is_not_sent_and_a_name_equal_to_the_original_is_not_kept(self):
+        page = self.open()
+        self.look_open(page)
+        self.look_section(page, "Names")
+        page.locator("#hl-look input[aria-label='Server Name']").fill("Bad<Name")
+        page.wait_for_function("() => document.querySelector('#hl-editbar .hl-edit-msg').textContent.includes('cannot have these characters')", timeout=10000)
+        self.assertFalse(self.btn(page, "Save").is_enabled(), "nothing was sent")
+        page.locator("#hl-look input[aria-label='Server Name']").fill("HomeLab")
+        page.wait_for_timeout(500)
+        self.assertFalse(self.btn(page, "Save").is_enabled(), "the original name is not a change")
+
+    def test_the_bridge_only_takes_known_names_motion_icons_and_quick_launch_values(self):
+        page = self.open()
+        self.edit(page)
+        before = self.css_file()
+        cards = self.bridge(page, "look")["paint"]["cards"]
+        ids = [c["id"] for c in cards if c["id"] != "navidrome-card"]
+        bad = ({"motion": "wild"}, {"iconStyle": "round"}, {"dockMode": "some"}, {"hello": "yes"}, {"helloName": "a<b"}, {"helloName": "x" * 25}, {"helloName": 5},
+               {"names": {"nothing": "x"}}, {"names": {"homelab": "x" * 25}}, {"names": {"homelab": 'a"b'}}, {"names": {"homelab": 5}}, {"names": ["x"]}, {"names": {"homelab": "ok", "main": "{x}"}},
+               {"dock": ["nothing"]}, {"dock": "tailscale"}, {"dock": [ids[0], ids[0]]}, {"dock": ["navidrome-card"]}, {"dock": ids * 4}, {"dock": [5]})
+        for values in bad:
+            self.assertNotEqual(self.bridge(page, "look-set", values=values)["ok"], True, values)
+        self.assertEqual(self.css_file(), before)
+        reply = self.bridge(page, "look-set", values={"names": {"homelab": "  Two   words "}, "dock": ids[:12], "motion": "off", "helloName": " Ana  B "})
+        self.assertTrue(reply["ok"], reply)
+        values = self.bridge(page, "look")["values"]
+        self.assertEqual((values["names"], values["motion"], values["helloName"]), ({"homelab": "Two words"}, "off", "Ana B"))
 
 
 if __name__ == "__main__":

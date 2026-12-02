@@ -179,6 +179,13 @@
       if (key === "labels") Object.keys(value).forEach(function (name) { lkPend[key][name] = Object.assign({}, lkPend[key][name], value[name]); }); else Object.assign(lkPend[key], value);
       lkMerge(lk.values[key], value, key === "labels");
     }
+    else if (key === "names") {
+      lkPend.names = Object.assign(lkPend.names || {}, value);
+      Object.keys(value).forEach(function (n) {
+        var t = value[n].replace(/\s+/g, " ").trim(), was = lk.shipped.filter(function (x) { return x.key === n; })[0];
+        if (!t || (was && t === was.name)) delete lk.values.names[n]; else lk.values.names[n] = t;
+      });
+    }
     else { lkPend[key] = value; lk.values[key] = value; }
     lk.changed = true;
     refresh();
@@ -446,7 +453,74 @@
     kids(box, [make, el("h3", "", "Day and Night"), lkSched()]);
     return box;
   }
-  var LKSECTIONS = [["themes", "Themes", lkThemes], ["colors", "Colors", lkColors], ["shape", "Shape", lkShape], ["background", "Background", lkBackground], ["paint", "Card Colors", lkPaint]];
+  // Motion and icons.
+  function lkMotion() {
+    var v = lk.values;
+    return kids(el("div"), [
+      lkChoice("Motion", "Cards lift when pointed at, a soft light follows the pointer, a slow glow drifts behind the cards, status dots pulse and numbers count up. Lively makes all of it larger and slower. Off turns all of it off. A device that is set to reduce motion always gets Off.",
+        [["off", "Off"], ["subtle", "Subtle"], ["lively", "Lively"]].map(function (m) { return lkChip(m[1], (v.motion || "subtle") === m[0], function () { lkSet("motion", m[0], true); }); })),
+      lkChoice("Icons", "Glass Plates puts every icon on the same rounded glass tile, so icons of different shapes and colors look like a set. Plain shows the icons as they are.",
+        [lkChip("Glass Plates", (v.iconStyle || "plate") === "plate", function () { lkSet("iconStyle", "plate", true); }), lkChip("Plain", v.iconStyle === "none", function () { lkSet("iconStyle", "none", true); })])]);
+  }
+  // The row of icons next to the search icon.
+  function lkQuick() {
+    var v = lk.values, mode = v.dockMode || "auto", box = el("div");
+    kids(box, [lkChoice("Quick Launch", "A row of icons in the bar next to the search icon that opens a service with one click. Most Visited starts with Jellyfin, Immich, Nextcloud, FileBrowser and Portainer, then moves the services you open most often to the front (counted in this browser only). Choose Cards lets you pick up to 12, in the order you tick them. Off hides the row and its three-dot menu. The three-dot menu at the end of the row lets you add your own links and reorder the icons in this browser. It is not shown on a phone.",
+      [["auto", "Most Visited"], ["custom", "Choose Cards"], ["off", "Off"]].map(function (m) { return lkChip(m[1], mode === m[0], function () { lkSet("dockMode", m[0], true); }); }))]);
+    box.appendChild(el("p", "hl-note", "The row changes on the dashboard after you press Save."));
+    if (mode !== "custom") return box;
+    lk.paint.cards.filter(function (c) { return c.id !== "navidrome-card"; }).forEach(function (c) {
+      var on = v.dock.indexOf(c.id) >= 0, row = el("label", "hl-check"), inp = el("input"), t = el("span");
+      inp.type = "checkbox";
+      inp.checked = on;
+      inp.setAttribute("aria-label", c.name);
+      inp.addEventListener("change", function () {
+        var cur = v.dock.slice();
+        if (inp.checked) {
+          if (cur.length >= 12) { inp.checked = false; say("Up to 12 cards can be in quick launch.", true); return; }
+          cur.push(c.id);
+        } else cur.splice(cur.indexOf(c.id), 1);
+        lkSet("dock", cur);
+      });
+      kids(t, [document.createTextNode(c.name + "  "), el("span", "hl-fld-h", c.group)]);
+      kids(row, [inp, t]);
+      box.appendChild(row);
+    });
+    return box;
+  }
+  // The names of the server and the drives, and the name at the top of the page.
+  var LKNAMEBAD = /[\x00-\x1f\x7f"\\<>{}`]/;
+  function lkNameField(label, hint, shown, now, send) {
+    var inp = textInput("text", now, 24, label);
+    inp.placeholder = shown;
+    inp.addEventListener("input", function () {
+      if (LKNAMEBAD.test(inp.value)) { say("A name cannot have these characters:  \" \\ < > { } `  or line breaks.", true); return; }
+      send(inp.value);
+    });
+    return kids(el("div", "hl-fld"), [el("span", "hl-fld-l", label), inp, hint ? el("span", "hl-fld-h", hint) : null]);
+  }
+  function lkNames() {
+    var v = lk.values, box = el("div"), hints = { homelab: "The name under the big tile at the top left, and anywhere else it is shown.", main: "The first drive: shown on its tile at the top and in the Stats tab.", backup: "The second drive. When it is not connected, its tile shows “Connect”, then this name, then “Drive”." };
+    lk.shipped.forEach(function (n) {
+      box.appendChild(lkNameField(n.label, hints[n.key], n.name, v.names[n.key] || "", function (t) { var c = {}; c[n.key] = t; lkSet("names", c); }));
+    });
+    var restore = button("Restore Original Names", "", function () {
+      var c = {};
+      lk.shipped.forEach(function (n) { c[n.key] = ""; });
+      lkSet("names", c, true);
+    });
+    var show = el("label", "hl-check"), tick = el("input");
+    tick.type = "checkbox";
+    tick.checked = v.hello !== false;
+    tick.setAttribute("aria-label", "Show the name at the top of the page");
+    tick.addEventListener("change", function () { lkSet("hello", tick.checked, true); });
+    kids(show, [tick, el("span", "", "Show a Name")]);
+    var who = lkNameField("Name at the Top of the Page", "Leave it empty to use the admin name from the installer, or the account the panel runs as.", lk.helloDefault || "Your name", v.helloName || "", function (t) { lkSet("helloName", t); });
+    who.querySelector("input").disabled = v.hello === false;
+    kids(box, [kids(el("div", "hl-actions"), [restore]), el("h3", "", "Top of the Page"), show, who, el("p", "hl-note", "The name at the top of the page changes on the dashboard after you press Save.")]);
+    return box;
+  }
+  var LKSECTIONS = [["themes", "Themes", lkThemes], ["colors", "Colors", lkColors], ["shape", "Shape", lkShape], ["background", "Background", lkBackground], ["paint", "Card Colors", lkPaint], ["motion", "Motion and Icons", lkMotion], ["quick", "Quick Launch", lkQuick], ["names", "Names", lkNames]];
   function lkReset() {
     lkConfirm("Reset All Settings?", "Colors, glass, shapes, names, logo and card and label colors return to the defaults. The picture, cards and layout are unchanged. Look changes that are not saved yet are dropped. It is written right away, and Undo in the control panel restores the previous settings.", "Reset All Settings", function () {
       lkPend = {};

@@ -17,14 +17,19 @@ function schedDirty() {
 // The single settings of the look that the drawer can change, with what the panel accepts for each. The panel checks them again when it saves.
 const EDIT_LOOK_NUMBERS = { radius: [0, 40], edge: [0, 60], side: [0, 120], veil: [0, 100], glassLevel: [0, 100], glassOpacity: [0, 100], glassRim: [0, 100], glassBevel: [0, 100], glow: [0, 100], paintStrength: [0, 100], cardDepth: [0, 100] };
 const EDIT_LOOK_COLORS = ["accent", "glass", "text", "muted"];
-const EDIT_LOOK_FLAGS = ["glassTint", "glassClear"];
-const EDIT_LOOK_CHOICES = { tone: ["dark", "light"], font: ["default", "apple", "windows", "mono", "rounded"], paintStyle: ["gradient", "solid"], labelIcon: ["plain", "circle", "square", "ring"] };
+const EDIT_LOOK_FLAGS = ["glassTint", "glassClear", "hello"];
+const EDIT_LOOK_CHOICES = { tone: ["dark", "light"], font: ["default", "apple", "windows", "mono", "rounded"], paintStyle: ["gradient", "solid"], labelIcon: ["plain", "circle", "square", "ring"], motion: ["off", "subtle", "lively"], iconStyle: ["plate", "none"], dockMode: ["auto", "custom", "off"] };
+const EDIT_NAME_BAD = /[\x00-\x1f\x7f"\\<>{}`]/;
+const EDIT_NAME_MAX = 24;
 const EDIT_BG_NUMBERS = ["saturate", "brightness", "opacity"];
 const EDIT_UPLOAD_MAX = 14 * 1024 * 1024;
 const HEX6 = /^#[0-9a-f]{6}$/i;
 function editLookValues() {
   const out = { tabs: Object.assign({}, lookW.tabs || {}), cards: Object.assign({}, lookW.cards || {}), links: Object.assign({}, lookW.links || {}), labels: clone(lookW.labels || {}), paintAll: lookW.paintAll || "" };
   for (const k of [...Object.keys(EDIT_LOOK_NUMBERS), ...EDIT_LOOK_COLORS, ...EDIT_LOOK_FLAGS, ...Object.keys(EDIT_LOOK_CHOICES)]) out[k] = lookW[k];
+  out.names = Object.assign({}, lookW.names || {});
+  out.helloName = lookW.helloName || "";
+  out.dock = Array.isArray(lookW.dock) ? lookW.dock.slice() : [];
   return out;
 }
 function editBgState() {
@@ -37,7 +42,7 @@ function editLookReply() {
   if (!lookW) lookW = startLook();
   const tile = t => themeTileData(t);
   return { themes: S.look.themes.map(tile), mine: (S.mythemes || []).map(t => Object.assign(tile(t), { parts: t.parts })), current: lookW.theme,
-    pic: themePic, changed: editLookChanged(), sched: schedState(), values: editLookValues(), tabNames: S.look.tabNames.slice(), bg: editBgState(), paint: clone(S.paint), undo: S.undo || "" };
+    pic: themePic, changed: editLookChanged(), sched: schedState(), values: editLookValues(), tabNames: S.look.tabNames.slice(), shipped: SHIPPED_NAMES.map(n => ({ key: n[0], name: n[1], label: n[2] })), helloDefault: S.look.helloDefault || "", bg: editBgState(), paint: clone(S.paint), undo: S.undo || "" };
 }
 function editTheme(id, list) {
   const t = typeof id === "string" ? list.find(x => x.id === id) : null;
@@ -80,6 +85,24 @@ const EDIT_LOOK_OPS = {
       else if (EDIT_LOOK_COLORS.includes(k)) { if (typeof x !== "string" || !HEX6.test(x)) throw new Error("A color looks like #8ab4ff."); next[k] = x.toLowerCase(); }
       else if (EDIT_LOOK_FLAGS.includes(k)) { if (typeof x !== "boolean") throw new Error("That value is not allowed."); next[k] = x; }
       else if (EDIT_LOOK_CHOICES[k]) { if (!EDIT_LOOK_CHOICES[k].includes(x)) throw new Error("That value is not allowed."); next[k] = x; }
+      else if (k === "helloName") { const t = typeof x === "string" ? x.replace(/\s+/g, " ").trim() : null; if (t === null || t.length > EDIT_NAME_MAX || EDIT_NAME_BAD.test(t)) throw new Error("The name can have up to 24 letters, without these characters: \" \\ < > { } `"); next[k] = t; }
+      else if (k === "dock") {
+        const ok = new Set(S.paint.cards.filter(c => c.id !== "navidrome-card").map(c => c.id));
+        if (!Array.isArray(x) || x.length > 12 || x.some(id => typeof id !== "string" || !ok.has(id)) || new Set(x).size !== x.length) throw new Error("Quick launch can have up to 12 different cards.");
+        next[k] = x.slice();
+      }
+      else if (k === "names") {
+        if (!x || typeof x !== "object" || Array.isArray(x)) throw new Error("That request is not understood.");
+        const shipped = {}, got = {};
+        SHIPPED_NAMES.forEach(n => { shipped[n[0]] = n[1]; });
+        for (const [n, v] of Object.entries(x)) {
+          if (!Object.prototype.hasOwnProperty.call(shipped, n) || typeof v !== "string") throw new Error("That name cannot be changed.");
+          const t = v.replace(/\s+/g, " ").trim();
+          if (t.length > EDIT_NAME_MAX || EDIT_NAME_BAD.test(t)) throw new Error("A name can have up to 24 letters, without these characters: \" \\ < > { } `");
+          got[n] = t === shipped[n] ? "" : t;
+        }
+        maps.names = got;
+      }
       else if (k === "paintAll") { if (x !== "" && !(typeof x === "string" && HEX6.test(x))) throw new Error("A color looks like #8ab4ff."); next[k] = x.toLowerCase(); }
       else if (k === "tabs") maps.tabs = mapOf(x, new Set(S.look.tabNames), c => typeof c === "string" && HEX6.test(c));
       else if (k === "cards") maps.cards = mapOf(x, new Set([...S.paint.cards, ...S.paint.stats, ...S.paint.calendar].map(c => c.id)), colorOrNull);
@@ -101,6 +124,10 @@ const EDIT_LOOK_OPS = {
       if (!maps[name]) continue;
       const cur = lookW[name] = Object.assign({}, lookW[name] || {});
       for (const [n, c] of Object.entries(maps[name])) { if (c === null) delete cur[n]; else cur[n] = lower(c); }
+    }
+    if (maps.names) {
+      const cur = lookW.names = Object.assign({}, lookW.names || {});
+      for (const [n, t] of Object.entries(maps.names)) { if (!t) delete cur[n]; else cur[n] = t; }
     }
     if (maps.labels) {
       const cur = lookW.labels = Object.assign({}, lookW.labels || {});
