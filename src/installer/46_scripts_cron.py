@@ -42,7 +42,7 @@ class ScriptsInstalled(Step):
         return "done"
 
     def run(self):
-        panel_changed = False
+        panel_changed = alerts_changed = False
         wanted = self._wanted()
         for n, d, body, trusted in wanted:
             if not body:
@@ -58,8 +58,13 @@ class ScriptsInstalled(Step):
             write_file(dst, body, 0o755)
             if n == "homelab-panel":
                 panel_changed = True
+            if n == "homelab-alerts":
+                alerts_changed = True
         if panel_changed and not Opt.dry:
             act(["systemctl", "try-restart", "homelab-panel"])
+        if alerts_changed and not Opt.dry and not FAKE:
+            # the bell is rewritten every 5 minutes, so after a new version it would show the old result until then
+            run([P("/usr/local/sbin/homelab-alerts")], timeout=120)
         for old in RETIRED_SCRIPTS:
             if os.path.exists(P(old)):
                 os.remove(P(old))

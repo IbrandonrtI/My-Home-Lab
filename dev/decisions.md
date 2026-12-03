@@ -200,3 +200,9 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Decision.** The Main Pool check cuts the options that mergerfs allows after a drive folder in `/etc/fstab` (`/mnt/disks/MAIN2=RW,48015140K`), so a drive that is mounted is no longer reported as missing. A group pulled by its left edge keeps its place in the order; before, it took the start of its row, as a card does. The marker of the drop place is thicker and has a glow in the accent colour, because the dashed outline that every group shows in edit mode made the earlier one hard to see.
 
 **Consequence.** A group at the end of a full row keeps its right edge when it is pulled by the left edge, and the groups beside it give way. A group that is made too wide for its row drops to the next row, as before. The top handles of a group change its height only: the top of a group is set by the row above it, so pulling a top handle up makes the group taller towards the bottom, and pulling it down brings the height back to the height of the content at the smallest.
+
+## The bell is refreshed after an upgrade (edit-mode-50)
+
+**Decision.** When an install or upgrade replaces `homelab-alerts`, the installer runs it once at the end of the step that installs the helper commands, so the bell shows the result of the new version at once. Nothing runs when the script is already the new one, in a dry run, or in the test mode.
+
+**Consequence.** Before this, the bell kept the result of the old version for up to 5 minutes, until the next scheduled run, which is how an old warning stayed on the bell in the tenth live run.

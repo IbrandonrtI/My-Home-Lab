@@ -107,3 +107,40 @@ class NoFoldersOnTheBootDriveTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AlertsRunAfterAnUpgradeTests(unittest.TestCase):
+    def setUp(self):
+        self.s = helpers.installer()
+        self.s.Opt.dry = False
+        self.s.FAKE = False
+        self.calls = []
+        self.s.run = lambda cmd, **kw: self.calls.append(cmd) or (0, "")
+        self.addCleanup(setattr, self.s, "FAKE", True)
+
+    def step(self, body):
+        step = self.s.ScriptsInstalled()
+        step._wanted = lambda: [("homelab-alerts", "/usr/local/sbin", body, True)]
+        return step
+
+    def test_the_bell_is_refreshed_once_when_the_alerts_script_was_replaced(self):
+        dst = self.s.P("/usr/local/sbin/homelab-alerts")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "w", encoding="utf-8") as f:
+            f.write("old")
+        self.step("new").run()
+        self.assertEqual(self.calls, [[dst]])
+
+    def test_nothing_runs_when_the_script_is_already_the_new_one(self):
+        dst = self.s.P("/usr/local/sbin/homelab-alerts")
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        with open(dst, "w", encoding="utf-8") as f:
+            f.write("new")
+        self.step("new").run()
+        self.assertEqual(self.calls, [])
+
+    def test_a_dry_run_runs_nothing(self):
+        self.s.Opt.dry = True
+        self.step("new").run()
+        self.assertEqual(self.calls, [])
+

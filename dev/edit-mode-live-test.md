@@ -343,3 +343,7 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **Z3.** Top handle. Pull the top handle of Network & DNS 120 px up: the group is taller, its top is the same as before (say both numbers). Cancel it.
 - **Z4.** Drop marker. Drag a card and a group again and take a screenshot: the item has a thick dashed outline and a glow in the accent colour that is easy to tell from the dashed outlines of the other groups.
 - **Z5.** Undo everything and compare with the backup as before.
+
+## AA. The bell after an upgrade (edit-mode-50)
+
+- **AA1.** Right after `sudo homelab-setup upgrade` finishes (do not wait for the schedule), open the bell: it shows the result of the new version at once, and `images/alerts.json` was written at the time of the upgrade. Say both times. Do not press the Refresh button.
