@@ -291,10 +291,54 @@ class SmallFixes(LiveFixes):
                     if (hit && hit.closest('#hl-editbar')) continue;
                     if (hit !== z && !z.contains(hit)) out.push(z.className + ' of ' + (z.parentNode.id || z.parentNode.getAttribute('data-hl-group')) + ' is covered by ' + (hit && hit.className));
                 }
+                for (const z of document.querySelectorAll('.services-group > .hl-rz')) {
+                    const a = z.getBoundingClientRect();
+                    for (const o of document.querySelectorAll('li.service .hl-rz')) {
+                        const b = o.getBoundingClientRect(), l = Math.max(a.left, b.left), r = Math.min(a.right, b.right), t = Math.max(a.top, b.top), d = Math.min(a.bottom, b.bottom);
+                        if (r - l < 1 || d - t < 1) continue;
+                        const hit = document.elementFromPoint((l + r) / 2, (t + d) / 2);
+                        if (hit && hit.closest('#hl-editbar')) continue;
+                        if (hit !== z) out.push('a group handle ' + z.className + ' of ' + z.parentNode.getAttribute('data-hl-group') + ' is under a card handle ' + o.className);
+                    }
+                }
+                for (const z of document.querySelectorAll('.services-group > .hl-rz-e, .services-group > .hl-rz-s')) {
+                    const r = z.getBoundingClientRect();
+                    if (!r.width || !r.height) continue;
+                    for (const f of [0.1, 0.3, 0.5, 0.7, 0.9]) {
+                        const x = z.className.indexOf('hl-rz-e') > -1 ? r.left + r.width / 2 : r.left + r.width * f, y = z.className.indexOf('hl-rz-e') > -1 ? r.top + r.height * f : r.top + r.height / 2;
+                        const hit = document.elementFromPoint(x, y);
+                        if (hit && hit.closest('#hl-editbar')) continue;
+                        if (hit !== z) out.push(z.className + ' of ' + z.parentNode.getAttribute('data-hl-group') + ' at ' + f + ' is covered by ' + (hit && hit.className));
+                    }
+                }
                 return out;
             }""")
             self.assertEqual(bad, [], "at %d px with gaps %d and %d" % (width, col_gap, row_gap))
             page.close()
+
+    def test_the_group_of_the_calendar_is_drawn_where_it_stands_in_the_order_and_not_always_last(self):
+        for width in (1200, 1440):
+            page = self.open(width)
+            page.evaluate("""() => { const g = document.querySelector('.services-group[data-hl-group="Files & Photos"]'), li = document.createElement('li');
+                li.id = 'cal-month'; li.className = 'service'; li.textContent = 'This Month'; g.querySelector('ul').appendChild(li); g.parentNode.insertBefore(g, g.parentNode.firstElementChild); }""")
+            tops = page.evaluate("() => [...document.querySelectorAll('#layout-groups > .services-group')].filter(g => g.offsetHeight > 0).map(g => [g.getAttribute('data-hl-group'), Math.round(g.getBoundingClientRect().top)])")
+            names = [t[0] for t in sorted(tops, key=lambda t: t[1])]
+            self.assertEqual(names[0], "Files & Photos", "at %d px the group of the calendar is drawn first when it is first in the order: %s" % (width, tops))
+            page.close()
+
+    def test_the_size_shown_while_pulling_is_the_height_of_the_outer_box_also_when_the_card_has_padding_of_its_own(self):
+        page = self.open()
+        page.add_style_tag(content="li.service { padding-top: 4px !important; padding-bottom: 4px !important; }")
+        self.edit(page)
+        for sel in ("#tailscale-card", ".services-group[data-hl-group='Network & DNS']"):
+            x, y = self.centre(page, sel + " > .hl-rz-s")
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x, y + 60, steps=6)
+            chip = page.locator(".hl-ghost").inner_text()
+            box = page.evaluate("s => Math.round(document.querySelector(s).getBoundingClientRect().height)", sel)
+            page.mouse.up()
+            self.assertTrue(chip.endswith("× %d" % box), "%s: the chip says %r and the box is %d px high" % (sel, chip, box))
 
     def test_a_card_dropped_on_the_card_above_in_a_list_that_wraps_with_one_card_per_row_takes_its_place(self):
         page = self.open()

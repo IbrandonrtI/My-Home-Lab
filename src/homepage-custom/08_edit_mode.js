@@ -639,6 +639,7 @@
     delete gbase[key];
     delete gneed[key];
   }
+  // The height shown is that of the outer box, the one the handles sit on, so the number matches what is seen even where the item has padding of its own.
   function visibleH(n) { var f = firstBox(n); return Math.round((f || n).getBoundingClientRect().height); }
   function noteSize(n, w, h, startW, startH, shownW) {
     var key = n.getAttribute("data-hl-size"), cur = sized[key];
@@ -662,7 +663,8 @@
     // +1 grows with the pointer going right or down, -1 with it going left or up.
     var sx = side.indexOf("e") >= 0 ? 1 : side.indexOf("w") >= 0 ? -1 : 0, sy = side.indexOf("s") >= 0 ? 1 : side.indexOf("n") >= 0 ? -1 : 0;
     var flowed = sx !== 0 && flowOn(n);
-    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
+    var fb = firstBox(n); // the padding an item has around its box is part of the height shown
+    rz = { pad: fb ? Math.max(0, Math.round(r.height - fb.getBoundingClientRect().height)) : 0, el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
       flowed: flowed, first: flowed ? rowFirst(n) : null, next: n.nextSibling };
     e.preventDefault();
   }
@@ -687,7 +689,7 @@
       if (rz.sx < 0 && rz.flowed) takeStart(rz, rz.put.shown > rz.sw + STEP / 2);
       rowFix();
     }
-    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh : visibleH(rz.el), k);
+    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh + rz.pad : visibleH(rz.el), k);
     ghostAt(rz.ghost, e);
   }
   function endResize() {
@@ -818,7 +820,7 @@
     if (k === "group") forgetGroup(n);
     discard = 0;
     refresh();
-    say(sizeText(put ? put.w : Math.round(r.width), h || visibleH(n), k));
+    say(sizeText(put ? put.w : Math.round(r.width), visibleH(n), k));
   }
   function onKey(e) {
     if (!mode || !e.target.closest) return;

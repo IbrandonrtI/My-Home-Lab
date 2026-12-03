@@ -300,3 +300,13 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **U3.** Wide page, Media moved down. At 1500, 1700 and 2300 px: no group sits alone in half a row. Say the top, left and width of every group.
 - **U4.** Load with Media moved down, at 1440 and 1200 px. Sample `#inner_wrapper.scrollTop` every 50 ms for 4 s: it never goes above 0 for more than 300 ms. Then run `document.getElementById('inner_wrapper').scrollTop = 500` after 5 s: it stays at 500.
 - **U5.** Undo everything and compare with the backup as before.
+
+## V. Fixes after the fourth live run (edit-mode-45)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive.
+
+- **V1.** Cold load (U4). With Media & Entertainment moved down, open the Home tab in a fresh browser at 1440 and 1200 px (no cache). Sample `#inner_wrapper.scrollTop` every 50 ms for 8 s: it stays at 0. Then run `document.getElementById('inner_wrapper').scrollTo(0, 700)` from a script 6 s after the load: it stays at 700.
+- **V2.** Handles after a group is made taller. Pull the bottom of Network & DNS down by 150 px, then ask `document.elementFromPoint` at five heights of its right-edge handle: each returns Network's own handle, not a handle of a card of another group. Pull Network wider with it and say that Network changed and nothing else.
+- **V3.** Calendar. Drag the Calendar group by its handle above Monitoring & Management (wide and narrow), Save: the page draws Calendar there after the reload. Say its top and the top of the group it was moved above. Move it back.
+- **V4.** The size chip. Pull the bottom edge of Tailscale and of Network & DNS: the height in the chip equals the height of the box from `getBoundingClientRect` (say both numbers). Same for a link.
+- **V5.** Undo everything and compare with the backup as before.

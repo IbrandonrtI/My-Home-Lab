@@ -464,9 +464,9 @@
     root.style.setProperty("--hl-night", n.toFixed(2));
   }
 
-  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus while it loads scrolls the page to itself. Until the person scrolls, clicks or types, a scroll made while a frame has the focus, within three seconds after one took it, or within a second after one loaded, is undone and the frame gives the focus back. A scroll made by a script at any other time stays.
+  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus while it loads scrolls the page to itself. Until the person scrolls, clicks or types, a scroll made while a frame has the focus, or within three seconds after one took it, is undone and the frame gives the focus back. A scroll made by a script at any other time stays.
   function stayAtTop() {
-    var touched = false, until = Date.now() + 12000, stolen = 0, loaded = 0, last = window.pageYOffset || 0, lastBox = 0, box = null;
+    var touched = false, until = Date.now() + 12000, stolen = 0, last = window.pageYOffset || 0, lastBox = 0, box = null;
     ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, function () { touched = true; }, { capture: true, passive: true }); });
     function scroller() { if (!box) box = document.getElementById("inner_wrapper"); return box; }
     function frame() { var a = document.activeElement; return a && a.tagName === "IFRAME" && a.id !== "hl-edit-bridge" ? a : null; }
@@ -478,11 +478,10 @@
       var b = scroller();
       if (b && b.scrollTop !== lastBox) b.scrollTop = lastBox;
     }
-    document.addEventListener("load", function (ev) { if (ev.target && ev.target.tagName === "IFRAME" && ev.target.id !== "hl-edit-bridge") loaded = Date.now(); }, true);
     window.addEventListener("blur", function () { window.setTimeout(function () { if (frame() && live()) { stolen = Date.now(); restore(); } }, 0); });
     document.addEventListener("scroll", function (ev) {
       var t = ev.target === document ? window : ev.target, now = Date.now();
-      if (live() && (frame() || now - stolen < 3000 || now - loaded < 1000)) { if (frame()) stolen = now; restore(); return; }
+      if (live() && (frame() || now - stolen < 3000)) { if (frame()) stolen = now; restore(); return; }
       if (t === window) last = window.pageYOffset || 0; else if (t === scroller()) lastBox = box.scrollTop;
     }, true);
   }
@@ -2826,6 +2825,7 @@
     delete gbase[key];
     delete gneed[key];
   }
+  // The height shown is that of the outer box, the one the handles sit on, so the number matches what is seen even where the item has padding of its own.
   function visibleH(n) { var f = firstBox(n); return Math.round((f || n).getBoundingClientRect().height); }
   function noteSize(n, w, h, startW, startH, shownW) {
     var key = n.getAttribute("data-hl-size"), cur = sized[key];
@@ -2849,7 +2849,8 @@
     // +1 grows with the pointer going right or down, -1 with it going left or up.
     var sx = side.indexOf("e") >= 0 ? 1 : side.indexOf("w") >= 0 ? -1 : 0, sy = side.indexOf("s") >= 0 ? 1 : side.indexOf("n") >= 0 ? -1 : 0;
     var flowed = sx !== 0 && flowOn(n);
-    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
+    var fb = firstBox(n); // the padding an item has around its box is part of the height shown
+    rz = { pad: fb ? Math.max(0, Math.round(r.height - fb.getBoundingClientRect().height)) : 0, el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
       flowed: flowed, first: flowed ? rowFirst(n) : null, next: n.nextSibling };
     e.preventDefault();
   }
@@ -2874,7 +2875,7 @@
       if (rz.sx < 0 && rz.flowed) takeStart(rz, rz.put.shown > rz.sw + STEP / 2);
       rowFix();
     }
-    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh : visibleH(rz.el), k);
+    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh + rz.pad : visibleH(rz.el), k);
     ghostAt(rz.ghost, e);
   }
   function endResize() {
@@ -3005,7 +3006,7 @@
     if (k === "group") forgetGroup(n);
     discard = 0;
     refresh();
-    say(sizeText(put ? put.w : Math.round(r.width), h || visibleH(n), k));
+    say(sizeText(put ? put.w : Math.round(r.width), visibleH(n), k));
   }
   function onKey(e) {
     if (!mode || !e.target.closest) return;

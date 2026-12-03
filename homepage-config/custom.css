@@ -532,7 +532,7 @@ body { --icon-color: #c9d6f2; }
 
 #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group:has(#navidrome-card) { flex: 0 0 100%; max-width: 100%; }
 #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group:not(:has(#navidrome-card)):not(:has(li[id^="cal-"])) { flex: 1 1 0; min-width: 300px; }
-#inner_wrapper #layout-groups > .services-group:has(li[id^="cal-"]) { flex: 0 0 100%; max-width: 100%; order: 3; }
+#inner_wrapper #layout-groups > .services-group:has(li[id^="cal-"]) { flex: 0 0 100%; max-width: 100%; }
 #inner_wrapper .services-group:has(#navidrome-card) .services-list {
   display: flex !important;
   flex-flow: row wrap !important;
@@ -1818,7 +1818,7 @@ html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz-w::after { top: 50%; left: 3px; width: 3px; height: min(40px, 60%); transform: translateY(-50%); }
 .hl-rz-n::after { left: 50%; top: 3px; height: 3px; width: min(40px, 60%); transform: translateX(-50%); }
 .hl-rz:hover::after, .hl-rz:focus-visible::after { background: rgba(var(--lk-accent, 138, 180, 255), 0.95); }
-.services-group[data-hl-size] > .hl-rz { z-index: 6; }
+.services-group[data-hl-size] > .hl-rz { z-index: 8; }
 .services-group[data-hl-size] > .hl-rz-e { right: -7px; width: 6px; }
 .services-group[data-hl-size] > .hl-rz-w { left: -7px; width: 6px; }
 /* The side handles of a card sit inside it, and those of a group just outside it, so two groups that touch do not put a card handle over a group handle. */

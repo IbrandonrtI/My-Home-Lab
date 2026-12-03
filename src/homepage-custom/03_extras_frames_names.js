@@ -353,9 +353,9 @@
     root.style.setProperty("--hl-night", n.toFixed(2));
   }
 
-  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus while it loads scrolls the page to itself. Until the person scrolls, clicks or types, a scroll made while a frame has the focus, within three seconds after one took it, or within a second after one loaded, is undone and the frame gives the focus back. A scroll made by a script at any other time stays.
+  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus while it loads scrolls the page to itself. Until the person scrolls, clicks or types, a scroll made while a frame has the focus, or within three seconds after one took it, is undone and the frame gives the focus back. A scroll made by a script at any other time stays.
   function stayAtTop() {
-    var touched = false, until = Date.now() + 12000, stolen = 0, loaded = 0, last = window.pageYOffset || 0, lastBox = 0, box = null;
+    var touched = false, until = Date.now() + 12000, stolen = 0, last = window.pageYOffset || 0, lastBox = 0, box = null;
     ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, function () { touched = true; }, { capture: true, passive: true }); });
     function scroller() { if (!box) box = document.getElementById("inner_wrapper"); return box; }
     function frame() { var a = document.activeElement; return a && a.tagName === "IFRAME" && a.id !== "hl-edit-bridge" ? a : null; }
@@ -367,11 +367,10 @@
       var b = scroller();
       if (b && b.scrollTop !== lastBox) b.scrollTop = lastBox;
     }
-    document.addEventListener("load", function (ev) { if (ev.target && ev.target.tagName === "IFRAME" && ev.target.id !== "hl-edit-bridge") loaded = Date.now(); }, true);
     window.addEventListener("blur", function () { window.setTimeout(function () { if (frame() && live()) { stolen = Date.now(); restore(); } }, 0); });
     document.addEventListener("scroll", function (ev) {
       var t = ev.target === document ? window : ev.target, now = Date.now();
-      if (live() && (frame() || now - stolen < 3000 || now - loaded < 1000)) { if (frame()) stolen = now; restore(); return; }
+      if (live() && (frame() || now - stolen < 3000)) { if (frame()) stolen = now; restore(); return; }
       if (t === window) last = window.pageYOffset || 0; else if (t === scroller()) lastBox = box.scrollTop;
     }, true);
   }
