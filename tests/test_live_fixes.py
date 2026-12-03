@@ -394,6 +394,19 @@ class SmallFixes(LiveFixes):
             self.assertEqual(page.evaluate("() => Math.round(document.getElementById('inner_wrapper').scrollTop)"), 400, "a later scroll by a script stays")
             page.close()
 
+    def test_a_script_scroll_made_right_after_a_frame_took_the_focus_stays(self):
+        for kind in ("scrollTop", "scrollTo"):
+            page = self.open()
+            page.add_style_tag(content="#inner_wrapper { height: 500px !important; overflow-y: auto !important; }")
+            page.wait_for_timeout(1200)
+            page.evaluate("""() => { const w = document.getElementById('inner_wrapper'), f = document.createElement('iframe'); f.id = 'hl-player'; f.style.cssText = 'display:block;width:300px;height:80px;margin-top:1500px';
+                f.srcdoc = '<input id="i"><script>setTimeout(function () { document.getElementById("i").focus(); }, 300);</script>'; w.appendChild(f); }""")
+            page.wait_for_timeout(500)
+            page.evaluate("(kind) => { const w = document.getElementById('inner_wrapper'); if (kind === 'scrollTop') w.scrollTop = 400; else w.scrollTo(0, 400); }", kind)
+            page.wait_for_timeout(700)
+            self.assertEqual(page.evaluate("() => Math.round(document.getElementById('inner_wrapper').scrollTop)"), 400, kind)
+            page.close()
+
     def test_a_script_scroll_just_after_a_frame_loaded_without_taking_the_focus_stays(self):
         page = self.open()
         page.add_style_tag(content="#inner_wrapper { height: 500px !important; overflow-y: auto !important; }")

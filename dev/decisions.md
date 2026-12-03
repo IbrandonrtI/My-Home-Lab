@@ -176,3 +176,9 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Decision.** The scroll guard no longer listens for a frame that finished loading: a script that scrolls the page just after a frame loaded (the first load of a page that opens with the player group low down) is left alone, and only a scroll made while a frame has the focus, or within three seconds after one took it, is undone. The resize handles of a group sit above those of the cards (z-index 8 against 7), so a group that was made taller keeps its right and bottom handles where a card of the next group touches them. The group of the calendar has no fixed `order` any more: it takes the place it has in the layout, on its own row, like any other group. The size shown while pulling is the height of the outer box, the one the handles sit on, also when an item has padding of its own. The chip "full width" stays: it says the item fills its row, which is what an item that cannot grow does.
 
 **Consequence.** The calendar can be moved in edit mode and the page draws it where the Layout order puts it.
+
+## Fix after the fifth live run of edit mode (edit-mode-46)
+
+**Decision.** The scroll guard keeps every scroll that a script asks for (`scrollTo`, `scroll`, `scrollBy`, `scrollTop`), whenever it is made, and undoes only the jump that a frame causes by taking the focus. The earlier rule undid any scroll made within three seconds after a frame took the focus, so on a slow first load, where the player frame takes the focus about when a script scrolls, a script scroll was put back to the top.
+
+**Consequence.** A widened group in a row of groups takes room from the groups beside it (they share the rest of the row, down to 300 px each, and then drop to the next row); this is how a row of groups is laid out, not a fault of the handle.

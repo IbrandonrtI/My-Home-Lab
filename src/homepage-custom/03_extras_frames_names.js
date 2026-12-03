@@ -353,24 +353,32 @@
     root.style.setProperty("--hl-night", n.toFixed(2));
   }
 
-  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus while it loads scrolls the page to itself. Until the person scrolls, clicks or types, a scroll made while a frame has the focus, or within three seconds after one took it, is undone and the frame gives the focus back. A scroll made by a script at any other time stays.
+  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus while it loads scrolls the page to itself. Until the person scrolls, clicks or types, a scroll that a frame causes by taking the focus (made while a frame has the focus, or within three seconds after one took it) is undone and the frame gives the focus back. A scroll that a script asks for stays, whenever it is made.
   function stayAtTop() {
-    var touched = false, until = Date.now() + 12000, stolen = 0, last = window.pageYOffset || 0, lastBox = 0, box = null;
+    var touched = false, until = Date.now() + 12000, stolen = 0, asked = 0, last = window.pageYOffset || 0, lastBox = 0, box = null;
     ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, function () { touched = true; }, { capture: true, passive: true }); });
     function scroller() { if (!box) box = document.getElementById("inner_wrapper"); return box; }
     function frame() { var a = document.activeElement; return a && a.tagName === "IFRAME" && a.id !== "hl-edit-bridge" ? a : null; }
     function live() { return !touched && Date.now() <= until; }
+    // A scroll that a script asks for (scrollTo, scrollBy, scrollTop) is the page's own and is kept; only the jump a frame causes by taking the focus is undone.
+    function note() { asked = Date.now(); }
+    ["scrollTo", "scroll", "scrollBy"].forEach(function (n) {
+      [window, Element.prototype].forEach(function (o) { var f = o[n]; if (typeof f === "function") o[n] = function () { note(); return f.apply(this, arguments); }; });
+    });
+    var top = Object.getOwnPropertyDescriptor(Element.prototype, "scrollTop");
+    if (top && top.set && top.configurable) Object.defineProperty(Element.prototype, "scrollTop", { get: top.get, set: function (v) { note(); top.set.call(this, v); }, configurable: true, enumerable: top.enumerable });
     function restore() {
-      var f = frame();
+      var mark = asked, f = frame();
       if (f) { try { f.blur(); } catch (e) {  } }
       if ((window.pageYOffset || 0) !== last) window.scrollTo(0, last);
       var b = scroller();
       if (b && b.scrollTop !== lastBox) b.scrollTop = lastBox;
+      asked = mark;
     }
     window.addEventListener("blur", function () { window.setTimeout(function () { if (frame() && live()) { stolen = Date.now(); restore(); } }, 0); });
     document.addEventListener("scroll", function (ev) {
       var t = ev.target === document ? window : ev.target, now = Date.now();
-      if (live() && (frame() || now - stolen < 3000)) { if (frame()) stolen = now; restore(); return; }
+      if (now - asked > 150 && live() && (frame() || now - stolen < 3000)) { if (frame()) stolen = now; restore(); return; }
       if (t === window) last = window.pageYOffset || 0; else if (t === scroller()) lastBox = box.scrollTop;
     }, true);
   }

@@ -310,3 +310,10 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **V3.** Calendar. Drag the Calendar group by its handle above Monitoring & Management (wide and narrow), Save: the page draws Calendar there after the reload. Say its top and the top of the group it was moved above. Move it back.
 - **V4.** The size chip. Pull the bottom edge of Tailscale and of Network & DNS: the height in the chip equals the height of the box from `getBoundingClientRect` (say both numbers). Same for a link.
 - **V5.** Undo everything and compare with the backup as before.
+
+## W. Fix after the fifth live run (edit-mode-46)
+
+Retest this. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive.
+
+- **W1.** Cold load (V1) again, 6 loads in new browsers at 1440 and 1200 px with Media & Entertainment moved down. Before the script scroll, `#inner_wrapper.scrollTop` stays 0. Then run `document.getElementById('inner_wrapper').scrollTo(0, 700)` at 3 s, 6 s and 9 s in different loads: it stays at 700 at 50, 500, 1000 and 2000 ms, also in the first load after a pause. Say the highest scrollTop before the script scroll.
+- **W2.** Undo everything and compare with the backup as before.
