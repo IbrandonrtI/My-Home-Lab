@@ -416,7 +416,7 @@ class SmallFixes(LiveFixes):
             page.mouse.move(tx, ty, steps=10)
             style = page.evaluate("() => { const d = document.querySelector('.hl-dragging'); const c = getComputedStyle(d); return [c.outlineStyle, c.outlineWidth]; }")
             page.mouse.up()
-            self.assertEqual(style, ["dashed", "2px"], src)
+            self.assertEqual(style, ["dashed", "3px"], src)
             self.assertEqual(page.locator(".hl-dragging").count(), 0, "the outline is gone after the drop")
 
     def test_a_group_that_is_kept_where_it_is_has_no_grip_and_no_resize_handles_and_gets_them_back(self):
@@ -461,6 +461,9 @@ class SmallFixes(LiveFixes):
         self.assertEqual(self.rect(fresh, files)["w"], saved, "the saved width counts on a wide page")
         fresh.close()
 
+    def place(self, page, selector):
+        return page.locator(selector).first.evaluate("e => { const r = e.getBoundingClientRect(); return { x: r.left, y: r.top, w: r.width, h: r.height }; }")
+
     def test_the_group_of_the_player_gets_handles_and_can_be_made_taller_and_a_group_can_be_pulled_from_its_left_edge(self):
         for width in (1200, 1600):
             page = self.open(width)
@@ -476,12 +479,26 @@ class SmallFixes(LiveFixes):
         order = lambda: page.evaluate("() => [...document.querySelectorAll('#layout-groups > .services-group')].map(g => g.getAttribute('data-hl-group'))")
         self.assertEqual(order()[:2], ["Network & DNS", "Files & Photos"])
         files = ".services-group[data-hl-group='Files & Photos']"
+        was = self.place(page, files)
         x, y = self.centre(page, files + " > .hl-rz-w")
         page.mouse.move(x, y)
         page.mouse.down()
-        page.mouse.move(x - 300, y, steps=8)
-        self.assertEqual(order()[:2], ["Files & Photos", "Network & DNS"], "it takes the start of the row")
+        page.mouse.move(x - 60, y, steps=8)
         page.mouse.up()
+        now = self.place(page, files)
+        self.assertEqual(order()[:2], ["Network & DNS", "Files & Photos"], "it keeps its place in the order")
+        self.assertGreater(now["w"], was["w"] + 40)
+        self.assertLess(abs((now["x"] + now["w"]) - (was["x"] + was["w"])), 3, "the group at the end of a row keeps its right edge")
+
+    def test_the_top_handle_of_a_group_changes_the_height_and_the_top_stays_where_the_row_puts_it(self):
+        page = self.open(1200)
+        self.edit(page)
+        net = ".services-group[data-hl-group='Network & DNS']"
+        was = self.place(page, net)
+        self.pull(page, net + " > .hl-rz-n", 0, -120)
+        now = self.place(page, net)
+        self.assertGreater(now["h"], was["h"] + 80)
+        self.assertLess(abs(now["y"] - was["y"]), 3)
 
     def test_a_script_scroll_made_right_after_a_frame_took_the_focus_stays(self):
         for kind in ("scrollTop", "scrollTo"):

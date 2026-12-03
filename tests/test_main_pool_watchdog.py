@@ -52,6 +52,17 @@ class MainPoolAlertTests(unittest.TestCase):
         self.mounted = {"/mnt/storage", "/mnt/disks/MAIN2", "/mnt/disks/MAIN3"}
         self.assertEqual(self.a.check_main_pool(), [])
 
+    def test_branch_options_after_an_equals_sign_are_not_part_of_the_drive_path(self):
+        self.write("/mnt/disks/MAIN2=RW,48015140K:/mnt/disks/MAIN3=RW,48015140K /mnt/storage fuse.mergerfs defaults,nofail 0 0\n")
+        self.mounted = {"/mnt/storage", "/mnt/disks/MAIN2", "/mnt/disks/MAIN3"}
+        self.assertEqual(self.a.main_pool_members(), ["/mnt/disks/MAIN2", "/mnt/disks/MAIN3"])
+        self.assertEqual(self.a.check_main_pool(), [])
+        self.mounted = {"/mnt/storage", "/mnt/disks/MAIN2"}
+        items = self.a.check_main_pool()
+        self.assertEqual([i["id"] for i in items], ["pool:main-drive-missing"])
+        self.assertIn("MAIN3", items[0]["title"])
+        self.assertNotIn("=RW", items[0]["title"])
+
     def test_the_check_is_part_of_the_run(self):
         self.assertIn(self.a.check_main_pool, self.a.CHECKS)
 

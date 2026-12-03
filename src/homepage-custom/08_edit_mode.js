@@ -569,6 +569,7 @@
     for (var i = 0; i < all.length; i++) if (Math.abs(all[i].getBoundingClientRect().top - top) < 4) return all[i];
     return n;
   }
+  // A group keeps its place in the order when it is pulled by the left edge: the row is full, so the groups beside it give way and a group at the end of a row keeps its right edge.
   // A card made wider towards the left takes the start of its row, and the cards that were on its left drop down when there is no room for them. It goes back to its place when it is made narrower again.
   function takeStart(d, grown) {
     var n = d.el, ul = n.parentNode;
@@ -703,7 +704,7 @@
     if (rz.w) {
       rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + rz.sx * (e.clientX - rz.x)))), rz.grp);
       rz.nw = rz.put.w;
-      if (rz.sx < 0 && rz.flowed) takeStart(rz, rz.put.shown > rz.sw + STEP / 2);
+      if (rz.sx < 0 && rz.flowed && k !== "group") takeStart(rz, rz.put.shown > rz.sw + STEP / 2);
       rowFix();
     }
     rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh + rz.pad : visibleH(rz.el), k);
@@ -826,7 +827,7 @@
     var put = null;
     if (h) showSize(n, 0, h);
     if (w) {
-      var first = flowed && west && w > r.width ? rowFirst(n) : null;
+      var first = flowed && west && k !== "group" && w > r.width ? rowFirst(n) : null;
       put = putWidth(n, w, grp);
       if (first && first !== n) n.parentNode.insertBefore(n, first);
       rowFix();

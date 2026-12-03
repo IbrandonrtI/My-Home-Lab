@@ -330,6 +330,16 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **Y2.** Lock. Open the edit window of Network & DNS, tick the lock box, save: the group has no drag grip and cannot be dragged. Reload: it is still locked in the same browser. Untick it and save: the grip is back. Do the same for one link group.
 - **Y3.** Free size at 1600 px. Pull Network & DNS by its right edge to 400 px, Save, reload: the width is kept and the groups beside it flow in the same row (several groups per row). Say the width from `getBoundingClientRect` before and after the reload.
 - **Y4.** Handles. At 1440 px, every group shows handles on all four edges and corners, including Media & Entertainment and Calendar. Ask `document.elementFromPoint` at the centre of each handle of two touching groups: each returns its own handle.
-- **Y5.** Left and top handles. Pull the left handle of a group to the left: its right edge stays, its width grows. Pull the top handle down: the top moves and the bottom stays.
+- **Y5.** Left and top handles. Pull the left handle of a group at the end of a row 60 px to the left: its width grows, the order of the groups stays and its right edge stays. Pull the top handle of a group 120 px up: the group gets taller, its top stays where the row puts it.
 - **Y6.** Main pool check. Open the bell: no item named `pool:main-missing` or `pool:main-drive-missing` while both drives are mounted. Run `homelab-alerts` check output once and say the lines for the pool. Do not unmount anything.
 - **Y7.** Undo everything and compare with the backup as before.
+
+## Z. Fixes after the ninth live run (edit-mode-49)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive.
+
+- **Z1.** Main pool check. Open the bell and run `homelab-alerts show`: there is no line about the Main Pool while both drives are mounted. Say the output.
+- **Z2.** Left handle. At 1440 px pull the left handle of Files & Photos 100 px to the left: the order of the groups is the same, the width grows, the right edge is the same as before (say both numbers). Cancel it.
+- **Z3.** Top handle. Pull the top handle of Network & DNS 120 px up: the group is taller, its top is the same as before (say both numbers). Cancel it.
+- **Z4.** Drop marker. Drag a card and a group again and take a screenshot: the item has a thick dashed outline and a glow in the accent colour that is easy to tell from the dashed outlines of the other groups.
+- **Z5.** Undo everything and compare with the backup as before.

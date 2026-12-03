@@ -1906,7 +1906,7 @@ li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { lef
 @media (min-width: 1024px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-n, 1) - 1) * 0.5rem) / var(--hl-n, 1)) !important; } }
 html.hl-dragmode, html.hl-dragmode * { cursor: grabbing !important; }
 /* The item being dragged is already in the place where it would land; the outline marks that place. */
-html.hl-dragmode body .hl-dragging.hl-dragging { opacity: 0.55; outline: 2px dashed rgba(var(--lk-accent, 138, 180, 255), 0.95) !important; outline-offset: 3px; }
+html.hl-dragmode body .hl-dragging.hl-dragging { opacity: 0.55; outline: 3px dashed rgba(var(--lk-accent, 138, 180, 255), 1) !important; outline-offset: 3px; box-shadow: 0 0 0 8px rgba(var(--lk-accent, 138, 180, 255), 0.22), 0 0 28px 6px rgba(var(--lk-accent, 138, 180, 255), 0.5) !important; }
 .hl-dragging { opacity: 0.55; }
 .hl-ghost {
   position: fixed; left: 0; top: 0; z-index: 2100; pointer-events: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
