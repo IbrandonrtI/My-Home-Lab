@@ -44,7 +44,9 @@
     inp.addEventListener("input", redraw);
     redraw();
     pane.hidden = true;
-    var pick = button("Choose...", "", function () { pane.hidden = !pane.hidden; if (!pane.hidden) openPicker(pane, inp, redraw); });
+    // An icon chosen from the list counts as typed, so the row that owns the box hears about it.
+    function chosen() { redraw(); inp.dispatchEvent(new Event("input", { bubbles: true })); }
+    var pick = button("Choose...", "", function () { pane.hidden = !pane.hidden; if (!pane.hidden) openPicker(pane, inp, chosen); });
     kids(row, [prev, inp, pick]);
     kids(w, [row, pane]);
     return { input: inp, el: w };
@@ -159,7 +161,7 @@
     var no = button("Cancel", "", function () { d.close(); }), yes = button("Put Them Back", "hl-main", function () {
       applyChange({ more: [{ op: "hlrestore", data: {} }], same: true }, "card", "HomeLab's cards are back. Undo is in the control panel.", err, [yes, no]);
     });
-    kids(d.box, [el("p", "hl-note", "HomeLab's own cards return to their name, icon and group, and hidden cards show again. Cards you added are kept. Undo in the control panel takes it back."), err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), no, yes])]);
+    kids(d.box, [el("p", "hl-note", "HomeLab's own cards return to their name, icon and group, and hidden ones show again, the cards of its apps (Speedtest, Immich and the others) included. A card of an app that comes back has no key in it yet: add it with the pencil, or use Undo in the control panel to take the hiding back with its key. Cards you added are kept. Undo takes this whole step back."), err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), no, yes])]);
     yes.focus();
   }
 

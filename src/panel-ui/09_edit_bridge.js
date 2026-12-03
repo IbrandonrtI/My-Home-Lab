@@ -83,7 +83,9 @@ window.addEventListener("message", async e => {
   if (ONLY !== "edit" || !framed || !home || e.source !== window.parent || e.origin !== home) return;
   if (!d || d.hle !== 1 || typeof d.id !== "number" || !Object.prototype.hasOwnProperty.call(EDIT_OPS, d.op)) return;
   let out;
+  editJoin = typeof d.join === "string" && /^[A-Za-z0-9]{6,40}$/.test(d.join) ? d.join : "";
   try { out = Object.assign({ ok: true }, await EDIT_OPS[d.op](d)); }
   catch (err) { out = { ok: false, login: /log in/i.test(err.message || ""), error: err.message || "Something went wrong." }; }
+  finally { editJoin = ""; }
   window.parent.postMessage(Object.assign({ hlp: 1, type: "edit-reply", id: d.id }, out), home);
 });

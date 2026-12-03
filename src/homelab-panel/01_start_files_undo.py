@@ -151,11 +151,8 @@ LOCAL = threading.local()
 MERGE_AFTER = ("Background changed", "Background picture changed")
 
 
-def snap_merge(group, olds):
-    """Add the files of this change to the Undo entry made a moment ago for the background, so saving a look and a background together is one Undo step. Returns None when there is no such entry, otherwise a function that takes the added files out again (used when the save fails)."""
-    last = history_last()
-    if not last or time.time() - last[1].get("time", 0) > 30 or last[1].get("label") not in MERGE_AFTER:
-        return None
+def merge_into(last, olds, label=None):
+    """Add the files of this change to an Undo entry that already exists (files the entry already holds keep their older text). Returns a function that takes the added files out again, for when the save fails."""
     d, meta = last
     before = json.loads(json.dumps(meta))
     have = {i["path"] for i in meta["files"].values()}
@@ -167,7 +164,8 @@ def snap_merge(group, olds):
             f.write(text)
         meta["files"]["f%d" % n] = {"path": path, "existed": os.path.exists(path)}
         n += 1
-    meta["label"] = group
+    if label:
+        meta["label"] = label
     with open(os.path.join(d, "meta.json"), "w", encoding="utf-8", opener=nofollow_open) as f:
         json.dump(meta, f)
 
@@ -183,6 +181,22 @@ def snap_merge(group, olds):
         except OSError:
             pass
     return undo_merge
+
+
+def snap_merge(group, olds):
+    """Add the files of this change to the Undo entry made a moment ago for the background, so saving a look and a background together is one Undo step. Returns None when there is no such entry, otherwise a function that takes the added files out again (used when the save fails)."""
+    last = history_last()
+    if not last or time.time() - last[1].get("time", 0) > 30 or last[1].get("label") not in MERGE_AFTER:
+        return None
+    return merge_into(last, olds, group)
+
+
+def snap_join(token, olds):
+    """Edit mode sends several requests for one window or one Save. They share a token, and the requests after the first join its Undo entry, so one Undo takes the whole window back."""
+    last = history_last()
+    if not last or last[1].get("join") != token or time.time() - last[1].get("time", 0) > 300:
+        return None
+    return merge_into(last, olds)
 
 
 class Tx:
@@ -219,9 +233,12 @@ class Tx:
         olds = {p: self.old[p] for p in changed}
         group = getattr(LOCAL, "merge", "")
         saved = None
+        join = getattr(LOCAL, "join", "")
         merged = snap_merge(group, olds) if group else None
+        if merged is None and join:
+            merged = snap_join(join, olds)
         if merged is None:
-            saved = snap(self.label, olds)
+            saved = snap(self.label, olds, join)
         written = []
         try:
             for p in changed:
@@ -253,13 +270,15 @@ def check_text(path, text):
         raise Fail("That change would break the shape of %s. Nothing was changed." % os.path.basename(path))
 
 
-def snap(label, olds):
+def snap(label, olds, join=""):
     os.makedirs(HISTORY, mode=0o700, exist_ok=True)
     os.chmod(HISTORY, 0o700)
     name = "%s-%04d" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 10000)
     d = os.path.join(HISTORY, name)
     os.makedirs(d, mode=0o700)
     meta = {"label": label, "time": int(time.time()), "files": {}}
+    if join:
+        meta["join"] = join
     for i, (p, text) in enumerate(sorted(olds.items())):
         fn = "f%d" % i
         with open(os.path.join(d, fn), "w", encoding="utf-8", opener=private_open) as f:

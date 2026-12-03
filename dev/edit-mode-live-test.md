@@ -249,7 +249,7 @@ First run `sudo homelab-setup upgrade` once (it takes the Edit Links group out o
 - **135.** Card window, group. Open the pencil of a card, pick another group in *Group*, Save: the card is at the end of that group after the reload. Pick *A new group...*, give it a name and a tab: the group is made on that tab. An empty name for the new group is refused.
 - **136.** Card window, dot and key. A card that is not filled in by HomeLab has the *dot* tick; a card with a key or a password (Tailscale, Immich, AdGuard Home and others) has a box for it. The box starts empty and says whether a key is saved. Type a new key, Save, open the window again: it says a key is saved and never shows it. The key is not in any screenshot or in the report.
 - **137.** Add card. The Add card window has the *Group* choice (existing group, or a new group and its tab), the dot tick, and in the list pane the button *Put HomeLab's Cards Back*.
-- **138.** Put HomeLab's cards back. Hide one of the cards that HomeLab fills in (Remove on it), then press *Put HomeLab's Cards Back* in the Layout window. It asks first; *Cancel* changes nothing. *Put Them Back* shows the hidden card again and keeps the cards you added. Undo takes it back in one step.
+- **138.** Put HomeLab's cards back. Hide one of HomeLab's own cards (Remove on Speedtest Tracker, say) and, on the Stats tab, nothing else (the small tiles have no pencil). Then press *Put HomeLab's Cards Back* in the Layout window. It asks first; *Cancel* changes nothing. *Put Them Back* shows the hidden card again in its own group and keeps the cards you added. A card of an app that is still on the page keeps its address and key. A card of an app that was removed comes back without its key (the box in its pencil window says so). Undo takes the whole step back in one step.
 - **139.** Phone. At 390 px wide there is no Edit button, and the dashboard looks as before (no Edit Links box, nothing left over where it was).
 - **140.** Survival. After all the changes run `sudo homelab-setup refresh` twice: sizes, colors, the layout and the cards are as left. Then put everything back (Undo, or restore the backup) and show the final `diff -r`.
 
@@ -264,3 +264,18 @@ Write `~/edit-mode-report.md` with:
 5. The result of the final `diff` against the backup.
 
 Finish by saying where the report and the screenshots are.
+
+## S. Fixes after the first live run (edit-mode-40)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password.
+
+- **S1.** One Undo for one window (127). Open the pencil of a card, a link, a group of links and the *Edit group* window of a group of cards. In each, rename and pick a color, then Save. Press Undo in the panel once: the name and the color are both back. Do the same on the Links tab with one Save that moves a link and makes another wider (121): one Undo takes both back.
+- **S2.** Handles (37, 122, 124). On Home, Stats and Links, ask `document.elementFromPoint` at the middle of every resize handle of every card, chart, link and group of links: each must return the handle itself. The top handle of a card is its left part and the bottom handle its right part (the move handle sits in the middle of the top edge). On Links, pull the bottom of Entertainment: only Entertainment changes. On Home, pull the bottom of Immich: Immich resizes and nothing moves.
+- **S3.** Put the cards back (138, 50). As in 138 above, with Speedtest Tracker and also with Tailscale and Immich.
+- **S4.** Layout window icon (132). Choose an icon with *Choose* for one group, Save: the icon is in `settings.yaml` and shown after the reload.
+- **S5.** No pencil on the small Stats tiles and the calendar (129). Their colors are in the Look drawer.
+- **S6.** Group order (131). Move *Media & Entertainment* down in the Layout window and Save: the Home tab shows it there. Move it back up: it is first again. `settings.yaml` lists it first after `sudo homelab-setup upgrade` has run once.
+- **S7.** Chart order lines (125). Save a new chart order, reload, move the charts back to the order they are drawn in (Docker CPU... as the page first shows them), Save: the `homelab sizes` block has no `o` for any chart.
+- **S8.** Drops (34, 65). Drop a card exactly on the middle of another in Media & Entertainment and in a one-column group, in both directions: it takes that card's place. Drag a link into another group and below its last link (also just below the group's bottom edge): it goes last.
+- **S9.** The bar (61, 99). On Home, Stats and Links the text in the bar is one line, and on Links it says *links*.
+- **S10.** Light theme (128). Give a card and a link yellow, in the light theme: say the text color and the box color of the card (computed values) and whether the text is readable.

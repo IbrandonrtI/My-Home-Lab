@@ -424,6 +424,8 @@ class Handler(BaseHTTPRequestHandler):
             path = urllib.parse.urlparse(self.path).path
             label = self.headers.get("X-Undo-Merge") or ""
             LOCAL.merge = label if re.fullmatch(r"[A-Za-z ]{1,40}", label) else ""
+            join = self.headers.get("X-Undo-Join") or ""
+            LOCAL.join = join if re.fullmatch(r"[A-Za-z0-9]{6,40}", join) else ""
             if path == "/api/login":
                 if self.headers.get("X-Panel") != "1" or (self.headers.get("Origin") and not self.origin_ok(self.headers.get("Origin"))):
                     raise Fail("This request did not come from the panel page.", 403)

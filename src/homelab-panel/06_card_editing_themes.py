@@ -83,27 +83,38 @@ def hl_lan(live_text):
     return m.group(1) if m else ""
 
 
+def hl_fqdn():
+    """The Tailscale name of this machine, as the installer wrote it into the panel's address (empty when it is not known)."""
+    m = re.match(r"https?://([A-Za-z0-9.-]+)", HOMEPAGE_URL or "")
+    return m.group(1) if m else ""
+
+
 def hl_catalog():
-    """Return the cards HomeLab can fill in, from the files the installer keeps next to the panel: [{id, name, group, icon, description, extra, lines}]."""
+    """Return the cards HomeLab can fill in, from the files the installer keeps next to the panel: [{id, name, group, icon, description, extra, plain, lines}]. The cards of the installer's own apps (Speedtest, Immich, ...) are in it too, marked plain: they are put back only when missing, never reset, so a key typed into one is kept."""
     out, seen = [], set()
     lan = hl_lan(read(SERVICES))
+    fqdn = hl_fqdn()
     for path, extra in ((SHIPPED, False), (SHIPPED_EXTRAS, True)):
         text = read(path)
         if not text:
             continue
         if lan:
             text = text.replace("192.168.X.X", lan)
+        if fqdn:
+            text = text.replace("pc.your-tailnet.ts.net", fqdn)
         lines = text.split("\n")
         for g in services_parse(lines):
-            if g["name"] not in HL_GROUP_LOOK:
+            plain = g["name"] not in HL_GROUP_LOOK
+            if plain and (extra or g["name"] in PROTECTED):
                 continue
             for c in g["cards"]:
                 f = card_fields(lines, c)
-                if not HL_ID.match(f.get("id", "")) or f["id"] in seen:
+                i = f.get("id", "")
+                if plain != (not HL_ID.match(i)) or not re.fullmatch(r"[a-z0-9-]{3,40}", i) or i in seen:
                     continue
-                seen.add(f["id"])
-                out.append({"id": f["id"], "name": c["name"], "group": g["name"], "icon": f.get("icon", ""), "description": f.get("description", ""),
-                            "extra": extra, "lines": lines[c["start"]:c["end"]]})
+                seen.add(i)
+                out.append({"id": i, "name": c["name"], "group": g["name"], "icon": f.get("icon", ""), "description": f.get("description", ""),
+                            "extra": extra, "plain": plain, "lines": lines[c["start"]:c["end"]]})
     return out
 
 
@@ -138,7 +149,10 @@ def api_hl_restore(body):
     tx = Tx("HomeLab cards restored")
     lines = tx.get(SERVICES).split("\n")
     hl_adopt(lines)
-    ids = {c["id"] for c in cat}
+    here = {card_fields(lines, c).get("id") for g in services_parse(lines) for c in g["cards"]}
+    # The cards of the installer's own apps come back only when they are missing: one that is still there keeps its address and keys.
+    cat = [c for c in cat if not c["plain"] or c["id"] not in here]
+    ids = {c["id"] for c in cat if not c["plain"]}
     while True:
         hit = None
         for g in services_parse(lines):

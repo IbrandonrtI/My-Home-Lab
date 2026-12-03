@@ -23,6 +23,9 @@ quicklaunch:
 
 # Tabs and group icons
 layout:
+  Media & Entertainment:
+    tab: Home
+    icon: mdi-movie-open
   Network & DNS:
     tab: Home
     icon: mdi-lan
@@ -32,9 +35,6 @@ layout:
   Files & Photos:
     tab: Home
     icon: mdi-folder-multiple-image
-  Media & Entertainment:
-    tab: Home
-    icon: mdi-movie-open
   Calendar:
     tab: Home
     icon: mdi-calendar-month

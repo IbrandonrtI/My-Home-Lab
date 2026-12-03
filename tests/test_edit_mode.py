@@ -458,7 +458,7 @@ class EditMode(unittest.TestCase):
         self.assertTrue(page.locator("#hl-editbtn button").first.is_disabled())
         self.assertTrue(self.btn(page, "Save").is_disabled())
         self.assertEqual(page.locator("li.service .hl-cgrip").count(), 6)
-        self.assertEqual(page.locator(".services-group > .hl-ggrip").count(), 2, "the group with Navidrome stays at the top and has no handle")
+        self.assertEqual(page.locator(".services-group > .hl-ggrip").count(), 3, "every open group has a move handle, the one with Navidrome too")
         self.assertEqual(self.errors, [])
 
     def test_a_group_handle_keeps_a_small_gap_from_the_fold_arrow_and_the_group_name(self):
@@ -529,7 +529,7 @@ class EditMode(unittest.TestCase):
         self.edit(page)
         self.assertEqual(page.locator("li.service[data-hl-size^='card:'] > .hl-rz").count(), 48, "four edges and four corners on each of the 6 cards")
         self.assertEqual(page.locator(".services-group[data-hl-size^='group:'] > .hl-rz").count(), 6, "three handles on each of the 2 groups that can move")
-        self.assertEqual(page.locator(".services-group:has(#navidrome-card)[data-hl-size]").count(), 0, "the group that stays at the top is not resized")
+        self.assertEqual(page.locator(".services-group:has(#navidrome-card)[data-hl-size]").count(), 0, "the group of the player is as wide as the page and is not resized")
         self.assertEqual(page.locator("[data-hl-size^='top:'] > .hl-rz").count(), 1, "the right edge of the clock; the numbers of the bar share their row and keep their size")
         self.assertEqual(page.locator("#hl-stats .hl-rz").count(), 0)
         self.assertEqual(page.locator("[data-hl-size^='top:'] > .hl-rz-s").count(), 0, "the top bar is resized in width only")

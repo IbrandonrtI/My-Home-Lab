@@ -1,5 +1,5 @@
   // Links in Edit mode (the bookmarks of the Links tab). A pencil on every link changes or removes it, every group has Add link and Edit group, and the bar has Add group. Like card changes, each one is written to the control panel at once as a step of its own, and the page reloads and opens Edit mode again.
-  var HINT_LINKS = "Drag to move or resize. Moves and sizes are kept with Save.", addGroupBtn = null, startLinks = "";
+  var HINT_LINKS = "Drag links or pull their edges. Save keeps it.", addGroupBtn = null, startLinks = "";
 
   function bgroups() { return Array.prototype.slice.call(document.querySelectorAll(".bookmark-group")).filter(function (g) { return g.getClientRects().length > 0; }); }
   function bname(g) {
@@ -54,10 +54,17 @@
       var c = under[i].closest && under[i].closest(".bookmark-group");
       if (c && c.getAttribute("data-hl-drop") === "1" && listOfLinks(c)) g = c;
     }
+    // A pointer just below a group, in its column, means the end of that group (the group grows by one row as the link lands, so the last place can be out of reach otherwise).
+    if (!g) {
+      bgroups().forEach(function (c) {
+        var r = c.getBoundingClientRect();
+        if (!g && c.getAttribute("data-hl-drop") === "1" && listOfLinks(c) && x >= r.left && x <= r.right && y > r.bottom && y <= r.bottom + 60) g = c;
+      });
+    }
     if (!g) return;
-    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null;
+    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null, side = sideBySide(ul);
     for (var j = 0; j < others.length; j++) {
-      if (isBefore((others[j].querySelector(":scope > a") || others[j]).getBoundingClientRect(), x, y, false, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
+      if (isBefore((others[j].querySelector(":scope > a") || others[j]).getBoundingClientRect(), x, y, side, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
     }
     var at = all.indexOf(d.el);
     if (at >= 0 && (all[at + 1] || null) === ref) return;

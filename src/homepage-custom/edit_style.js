@@ -1,6 +1,6 @@
   // Colors and charts in Edit mode. Every pencil window has a Color field (background and accent), and the four charts of the Stats tab can be moved and resized like cards. The colors are written to the control panel at once with the rest of the window; the order and the sizes of the charts are kept with Save.
   var COLORS = ["#e5484d", "#f76b15", "#f5d90a", "#30a46c", "#12a594", "#3e63dd", "#8e4ec6", "#d6409f"];
-  var gseq = [], gseq0 = [], gmoved = false, gdrag = null;
+  var gseq = [], gseq0 = [], gnat = [], gmoved = false, gdrag = null;
 
   // Same rule as the control panel and as 01_groups.js: lower case, every run of other characters becomes one dash.
   function slug(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
@@ -50,6 +50,8 @@
     var list = gcards().map(function (c, i) { return { id: gid(c), o: parseInt(window.getComputedStyle(c).order, 10) || 0, i: i }; });
     list.sort(function (a, b) { return a.o - b.o || a.i - b.i; });
     gseq0 = list.map(function (x) { return x.id; });
+    // The order the charts are drawn in is the natural one: with it no place needs to be kept.
+    gnat = gcards().map(gid);
     gseq = gseq0.slice();
     gmoved = false;
   }
@@ -59,11 +61,19 @@
   }
   // The places go into the sizes that Save sends. A chart that is back where it was has no place of its own to send.
   function graphNote() {
-    var same = gseq.join() === gseq0.join();
+    var live = gseq.filter(function (id) { return gcard(id); }), nat = gnat.filter(function (id) { return gcard(id); });
+    var same = gseq.join() === gseq0.join(), natural = live.join() === nat.join(), was = gseq0.filter(function (id) { return gcard(id); }).join() !== nat.join();
     gseq.forEach(function (id, i) {
       var key = "graph:" + id, cur = sized[key];
       if (cur === null || (cur && cur.reset)) cur = same ? cur : { w: null, h: null };
-      if (same) {
+      if (natural && was) {
+        // Back in the drawn order after a saved order: the saved places are taken away.
+        cur = cur || {};
+        cur.o = null;
+        sized[key] = cur;
+        return;
+      }
+      if (same || natural) {
         if (cur && typeof cur === "object" && "o" in cur) { delete cur.o; if (cur.w === undefined && cur.h === undefined) delete sized[key]; }
         return;
       }

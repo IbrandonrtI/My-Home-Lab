@@ -2,7 +2,7 @@
 (function () {
   if (window.parent !== window) return;
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
-  var HINT = "Drag to move or resize. Moves and sizes are kept with Save.";
+  var HINT = "Drag cards or pull their edges. Save keeps it.";
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0], link: [80, 32], bgroup: [240, 80], graph: [240, 120] };
   // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
   var NOSIZE = { "downloaders-card": 1 };
@@ -128,6 +128,10 @@
       });
     });
   }
+  // The requests of one window or one Save carry the same token, so the panel keeps them as one Undo step.
+  var joinToken = "";
+  function joinStart() { joinToken = "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  function joinEnd() { joinToken = ""; }
   function ask(op, data) {
     return new Promise(function (resolve, reject) {
       var id = ++seq;
@@ -138,7 +142,7 @@
         err.login = !!d.login;
         reject(err);
       } };
-      frame.contentWindow.postMessage(Object.assign({ hle: 1, id: id, op: op }, data || {}), origin);
+      frame.contentWindow.postMessage(Object.assign({ hle: 1, id: id, op: op, join: joinToken }, data || {}), origin);
     });
   }
   // A request that fails because the login ran out asks for the password again, once, and then repeats.
@@ -262,7 +266,7 @@
     if (!mode) return;
     groups().forEach(function (g) {
       var n = gname(g), gi = groupInfo(n), open = !!gi && !gi.locked;
-      var moves = open && window.getComputedStyle(g).order === "0";
+      var moves = open;
       g.setAttribute("data-hl-drop", open ? "1" : "0");
       g.setAttribute("data-hl-move", moves ? "1" : "0");
       groupButton(g, n, open, moves);
@@ -276,7 +280,8 @@
       }
       if (!moves && gg) gg.remove();
       if (gg) gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
-      sizable(g, moves ? "group:" + n : "", "Resize the group " + n, true);
+      // The group of the player is as wide as the page by design, so it moves but is not resized.
+      sizable(g, moves && !g.querySelector("#navidrome-card") ? "group:" + n : "", "Resize the group " + n, true);
       cardsOf(g).forEach(function (c) {
         var name = c.getAttribute("data-name"), can = open && !locked[name];
         c.setAttribute("data-hl-move", can ? "1" : "0");
@@ -435,6 +440,12 @@
     if (!grid) return y < r.top + r.height / 2 || (tie && y === r.top + r.height / 2);
     return y < r.top || (y <= r.bottom && (x < r.left + r.width / 2 || (tie && x === r.left + r.width / 2)));
   }
+  // A list whose items sit side by side (a grid with columns, or a row that wraps) is read left to right, row by row.
+  function sideBySide(ul) {
+    var cs = window.getComputedStyle(ul);
+    if (cs.display === "grid") return cs.gridTemplateColumns.split(" ").length > 1;
+    return /flex/.test(cs.display) && /^row/.test(cs.flexDirection) && cs.flexWrap !== "nowrap";
+  }
   function placeCard(d, x, y) {
     var under = document.elementsFromPoint(x, y), g = null;
     for (var i = 0; i < under.length && !g; i++) {
@@ -443,7 +454,7 @@
     }
     if (!g) return;
     var ul = listOf(g), all = cardsOf(g), others = all.filter(function (c) { return c !== d.el; });
-    var cs = window.getComputedStyle(ul), grid = cs.display === "grid" && cs.gridTemplateColumns.split(" ").length > 1, ref = null;
+    var grid = sideBySide(ul), ref = null;
     for (var j = 0; j < others.length; j++) {
       if (isBefore(others[j].getBoundingClientRect(), x, y, grid, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
     }
@@ -853,6 +864,7 @@
     busy = true;
     say("Saving...");
     draw();
+    joinStart();
     var sent = read(), data = { tab: activeTab(), groups: sent };
     if (Object.keys(sized).length) data.sizes = sized;
     // Cards and links are separate files with their own panel changes. Only one of them can change on one tab, because the Links tab has no cards that move.
@@ -862,10 +874,12 @@
     }).then(function () {
       return lkSave();
     }).then(function () {
+      joinEnd();
       say("Saved. The page reloads in a moment.");
       leaving = true;
       setTimeout(reloadOnFreshPage, 900);
     }).catch(function (err) {
+      joinEnd();
       busy = false;
       say(err.message, true);
       draw();

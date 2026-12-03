@@ -313,7 +313,10 @@ def color_rule(key, value):
         lines.append("%s :is(.service-group-name, .bookmark-group-name) { color: rgb(%s) !important; }" % (sel, rgb))
     else:
         edge = box or sel
-        lines.append("%s { background: color-mix(in srgb, rgb(%s) 26%%, rgba(var(--lk-glass), var(--lk-glass-a))) !important; border-color: rgba(%s, 0.65) !important; }" % (edge, rgb, rgb))
+        # A light color (yellow, say) makes a light box, so it gets less of the tint, and the text of the box always takes the theme's own text color.
+        light = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6
+        lines.append("%s { background: color-mix(in srgb, rgb(%s) %d%%, rgba(var(--lk-glass), var(--lk-glass-a))) !important; border-color: rgba(%s, 0.65) !important; }" % (edge, rgb, 14 if light else 26, rgb))
+        lines.append("%s :is(.service-name, .bookmark-name, .service-title-text, .service-block-value, .service-block-label) { color: var(--lk-text) !important; }" % edge)
     return "%s /* color:%s|%s */" % (" ".join(lines), key, value)
 
 

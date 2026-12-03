@@ -151,11 +151,8 @@ LOCAL = threading.local()
 MERGE_AFTER = ("Background changed", "Background picture changed")
 
 
-def snap_merge(group, olds):
-    """Add the files of this change to the Undo entry made a moment ago for the background, so saving a look and a background together is one Undo step. Returns None when there is no such entry, otherwise a function that takes the added files out again (used when the save fails)."""
-    last = history_last()
-    if not last or time.time() - last[1].get("time", 0) > 30 or last[1].get("label") not in MERGE_AFTER:
-        return None
+def merge_into(last, olds, label=None):
+    """Add the files of this change to an Undo entry that already exists (files the entry already holds keep their older text). Returns a function that takes the added files out again, for when the save fails."""
     d, meta = last
     before = json.loads(json.dumps(meta))
     have = {i["path"] for i in meta["files"].values()}
@@ -167,7 +164,8 @@ def snap_merge(group, olds):
             f.write(text)
         meta["files"]["f%d" % n] = {"path": path, "existed": os.path.exists(path)}
         n += 1
-    meta["label"] = group
+    if label:
+        meta["label"] = label
     with open(os.path.join(d, "meta.json"), "w", encoding="utf-8", opener=nofollow_open) as f:
         json.dump(meta, f)
 
@@ -183,6 +181,22 @@ def snap_merge(group, olds):
         except OSError:
             pass
     return undo_merge
+
+
+def snap_merge(group, olds):
+    """Add the files of this change to the Undo entry made a moment ago for the background, so saving a look and a background together is one Undo step. Returns None when there is no such entry, otherwise a function that takes the added files out again (used when the save fails)."""
+    last = history_last()
+    if not last or time.time() - last[1].get("time", 0) > 30 or last[1].get("label") not in MERGE_AFTER:
+        return None
+    return merge_into(last, olds, group)
+
+
+def snap_join(token, olds):
+    """Edit mode sends several requests for one window or one Save. They share a token, and the requests after the first join its Undo entry, so one Undo takes the whole window back."""
+    last = history_last()
+    if not last or last[1].get("join") != token or time.time() - last[1].get("time", 0) > 300:
+        return None
+    return merge_into(last, olds)
 
 
 class Tx:
@@ -219,9 +233,12 @@ class Tx:
         olds = {p: self.old[p] for p in changed}
         group = getattr(LOCAL, "merge", "")
         saved = None
+        join = getattr(LOCAL, "join", "")
         merged = snap_merge(group, olds) if group else None
+        if merged is None and join:
+            merged = snap_join(join, olds)
         if merged is None:
-            saved = snap(self.label, olds)
+            saved = snap(self.label, olds, join)
         written = []
         try:
             for p in changed:
@@ -253,13 +270,15 @@ def check_text(path, text):
         raise Fail("That change would break the shape of %s. Nothing was changed." % os.path.basename(path))
 
 
-def snap(label, olds):
+def snap(label, olds, join=""):
     os.makedirs(HISTORY, mode=0o700, exist_ok=True)
     os.chmod(HISTORY, 0o700)
     name = "%s-%04d" % (time.strftime("%Y%m%d-%H%M%S"), int(time.time() * 1000) % 10000)
     d = os.path.join(HISTORY, name)
     os.makedirs(d, mode=0o700)
     meta = {"label": label, "time": int(time.time()), "files": {}}
+    if join:
+        meta["join"] = join
     for i, (p, text) in enumerate(sorted(olds.items())):
         fn = "f%d" % i
         with open(os.path.join(d, fn), "w", encoding="utf-8", opener=private_open) as f:
@@ -1753,7 +1772,10 @@ def color_rule(key, value):
         lines.append("%s :is(.service-group-name, .bookmark-group-name) { color: rgb(%s) !important; }" % (sel, rgb))
     else:
         edge = box or sel
-        lines.append("%s { background: color-mix(in srgb, rgb(%s) 26%%, rgba(var(--lk-glass), var(--lk-glass-a))) !important; border-color: rgba(%s, 0.65) !important; }" % (edge, rgb, rgb))
+        # A light color (yellow, say) makes a light box, so it gets less of the tint, and the text of the box always takes the theme's own text color.
+        light = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.6
+        lines.append("%s { background: color-mix(in srgb, rgb(%s) %d%%, rgba(var(--lk-glass), var(--lk-glass-a))) !important; border-color: rgba(%s, 0.65) !important; }" % (edge, rgb, 14 if light else 26, rgb))
+        lines.append("%s :is(.service-name, .bookmark-name, .service-title-text, .service-block-value, .service-block-label) { color: var(--lk-text) !important; }" % edge)
     return "%s /* color:%s|%s */" % (" ".join(lines), key, value)
 
 
@@ -2194,27 +2216,38 @@ def hl_lan(live_text):
     return m.group(1) if m else ""
 
 
+def hl_fqdn():
+    """The Tailscale name of this machine, as the installer wrote it into the panel's address (empty when it is not known)."""
+    m = re.match(r"https?://([A-Za-z0-9.-]+)", HOMEPAGE_URL or "")
+    return m.group(1) if m else ""
+
+
 def hl_catalog():
-    """Return the cards HomeLab can fill in, from the files the installer keeps next to the panel: [{id, name, group, icon, description, extra, lines}]."""
+    """Return the cards HomeLab can fill in, from the files the installer keeps next to the panel: [{id, name, group, icon, description, extra, plain, lines}]. The cards of the installer's own apps (Speedtest, Immich, ...) are in it too, marked plain: they are put back only when missing, never reset, so a key typed into one is kept."""
     out, seen = [], set()
     lan = hl_lan(read(SERVICES))
+    fqdn = hl_fqdn()
     for path, extra in ((SHIPPED, False), (SHIPPED_EXTRAS, True)):
         text = read(path)
         if not text:
             continue
         if lan:
             text = text.replace("192.168.X.X", lan)
+        if fqdn:
+            text = text.replace("pc.your-tailnet.ts.net", fqdn)
         lines = text.split("\n")
         for g in services_parse(lines):
-            if g["name"] not in HL_GROUP_LOOK:
+            plain = g["name"] not in HL_GROUP_LOOK
+            if plain and (extra or g["name"] in PROTECTED):
                 continue
             for c in g["cards"]:
                 f = card_fields(lines, c)
-                if not HL_ID.match(f.get("id", "")) or f["id"] in seen:
+                i = f.get("id", "")
+                if plain != (not HL_ID.match(i)) or not re.fullmatch(r"[a-z0-9-]{3,40}", i) or i in seen:
                     continue
-                seen.add(f["id"])
-                out.append({"id": f["id"], "name": c["name"], "group": g["name"], "icon": f.get("icon", ""), "description": f.get("description", ""),
-                            "extra": extra, "lines": lines[c["start"]:c["end"]]})
+                seen.add(i)
+                out.append({"id": i, "name": c["name"], "group": g["name"], "icon": f.get("icon", ""), "description": f.get("description", ""),
+                            "extra": extra, "plain": plain, "lines": lines[c["start"]:c["end"]]})
     return out
 
 
@@ -2249,7 +2282,10 @@ def api_hl_restore(body):
     tx = Tx("HomeLab cards restored")
     lines = tx.get(SERVICES).split("\n")
     hl_adopt(lines)
-    ids = {c["id"] for c in cat}
+    here = {card_fields(lines, c).get("id") for g in services_parse(lines) for c in g["cards"]}
+    # The cards of the installer's own apps come back only when they are missing: one that is still there keeps its address and keys.
+    cat = [c for c in cat if not c["plain"] or c["id"] not in here]
+    ids = {c["id"] for c in cat if not c["plain"]}
     while True:
         hit = None
         for g in services_parse(lines):
@@ -4847,6 +4883,8 @@ class Handler(BaseHTTPRequestHandler):
             path = urllib.parse.urlparse(self.path).path
             label = self.headers.get("X-Undo-Merge") or ""
             LOCAL.merge = label if re.fullmatch(r"[A-Za-z ]{1,40}", label) else ""
+            join = self.headers.get("X-Undo-Join") or ""
+            LOCAL.join = join if re.fullmatch(r"[A-Za-z0-9]{6,40}", join) else ""
             if path == "/api/login":
                 if self.headers.get("X-Panel") != "1" or (self.headers.get("Origin") and not self.origin_ok(self.headers.get("Origin"))):
                     raise Fail("This request did not come from the panel page.", 403)

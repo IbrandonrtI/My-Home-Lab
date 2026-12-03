@@ -1,0 +1,256 @@
+"""Fixes found by the live test of edit-mode-39 (edit-mode-40)."""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(__file__))
+import test_edit_mode as base  # noqa: E402
+
+
+class LiveFixes(base.EditMode):
+    pass
+
+
+# Run only the tests of this file, not the inherited ones.
+for _n in [n for n in dir(base.EditMode) if n.startswith("test_")]:
+    setattr(LiveFixes, _n, None)
+
+
+class LinkDrops(LiveFixes):
+    def test_a_link_dragged_below_the_bottom_of_another_group_goes_last(self):
+        with open(self.settings, "a", encoding="utf-8") as f:
+            f.write("  Productivity:\n    tab: Links\n    icon: mdi-briefcase\n")
+        page = self.open(1200, "links.html")
+        self.edit_links(page)
+        box = page.locator('.bookmark-group:has(.bookmark-group-name:text-is("Entertainment"))').bounding_box()
+        x, y = self.centre(page, self.lrow("GitHub"))
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 8, y + 8, steps=3)
+        page.mouse.move(box["x"] + 30, box["y"] + box["height"] + 20, steps=14)
+        page.mouse.up()
+        names = page.locator('.bookmark-group:has(.bookmark-group-name:text-is("Entertainment")) li.bookmark .bookmark-name').all_inner_texts()
+        self.assertEqual(names, ["YouTube", "Twitch", "GitHub"])
+
+
+class CardDrops(LiveFixes):
+    def test_a_card_dropped_on_the_exact_middle_of_another_takes_its_place_in_a_row_that_wraps(self):
+        page = self.open()
+        self.edit(page)
+        page.add_style_tag(content=".services-group:has(#immich-card) ul.services-list { display: flex !important; flex-flow: row wrap !important; column-gap: 12px; } .services-group:has(#immich-card) ul.services-list > li { flex: 1 1 230px; min-width: 0; margin: 0 !important; }")
+        names = lambda: page.locator(".services-group:has(#immich-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))")
+        first = names()
+        self.assertEqual(page.evaluate("() => { const a = document.querySelector('#immich-card').getBoundingClientRect(), b = document.querySelector('#nextcloud-card').getBoundingClientRect(); return Math.abs(a.top - b.top) < 5; }"), True, "side by side")
+        self.drag(page, "#nextcloud-card", "#immich-card")
+        self.assertEqual(names()[:2], ["Nextcloud", "Immich"])
+        self.drag(page, "#nextcloud-card", "#immich-card")
+        self.assertEqual(names()[:2], ["Immich", "Nextcloud"])
+        self.assertEqual(sorted(names()), sorted(first))
+
+
+class OneUndo(LiveFixes):
+    def read_css(self):
+        return self.saved_css()
+
+    def test_a_rename_and_a_color_of_one_window_are_one_undo_step(self):
+        page = self.open()
+        self.edit(page)
+        before = (self.hp_file("services.yaml"), self.read_css())
+        self.pencil(page, "Tailscale").click()
+        self.dlg_in(page, "Name").fill("VPN")
+        page.locator(".hl-dlg .hl-clr-sw").nth(1).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Card saved.")
+        self.assertEqual(self.saved_colors(), {"card:tailscale-card": "#f76b15"})
+        self.undo_through_the_panel()
+        self.assertEqual((self.hp_file("services.yaml"), self.read_css()), before, "one Undo takes the name and the color back")
+
+    def test_a_link_group_rename_and_color_are_one_undo_step(self):
+        page = self.open(1200, "linktab.html")
+        self.edit_links(page)
+        before = (self.hp_file("bookmarks.yaml"), self.read_css())
+        page.locator('.bookmark-group:has(.bookmark-group-name:text-is("Entertainment")) > .hl-gedit').click()
+        page.wait_for_selector(".hl-dlg", timeout=5000)
+        self.dlg_in(page, "Group name").fill("Fun")
+        page.locator(".hl-dlg .hl-clr-sw").nth(2).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+        self.wait_again(page, "Group renamed.")
+        self.assertTrue(self.saved_colors())
+        self.undo_through_the_panel()
+        self.assertEqual((self.hp_file("bookmarks.yaml"), self.read_css()), before)
+
+    def test_one_save_of_links_that_moved_and_were_resized_is_one_undo_step(self):
+        page = self.open(1200, "linktab.html")
+        self.edit_links(page)
+        before = (self.hp_file("bookmarks.yaml"), self.read_css())
+        self.drag(page, self.lrow("YouTube"), self.lrow("Twitch"), dy=10)
+        self.pull(page, 'li.bookmark:has(.bookmark-name:text-is("Twitch")) > .hl-rz-e', -60, 0)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.save_and_wait(page)
+        self.assertNotEqual(self.hp_file("bookmarks.yaml"), before[0])
+        self.assertTrue(any(k.startswith("link:") for k in self.saved_sizes()))
+        self.undo_through_the_panel()
+        self.assertEqual((self.hp_file("bookmarks.yaml"), self.read_css()), before)
+
+    def test_requests_with_the_same_token_join_and_other_requests_do_not(self):
+        page = self.open()
+        self.edit(page)
+        before = self.hp_file("services.yaml")
+        got = page.evaluate("""async () => {
+            const f = document.getElementById('hl-edit-bridge'), o = new URL(f.src).origin;
+            const ask = (id, op, data, join) => new Promise(resolve => {
+                const h = e => { if (e.data && e.data.type === 'edit-reply' && e.data.id === id) { window.removeEventListener('message', h); resolve(e.data); } };
+                window.addEventListener('message', h);
+                f.contentWindow.postMessage(Object.assign({ hle: 1, id, op, join }, data), o);
+            });
+            const a = await ask(801, 'card', { card: { op: 'edit', group: 'Network & DNS', old: 'Tailscale', name: 'One', href: 'http://192.168.1.5:1' } }, 'tokenabc123');
+            const b = await ask(802, 'card', { card: { op: 'edit', group: 'Network & DNS', old: 'One', name: 'Two', href: 'http://192.168.1.5:1' } }, 'tokenabc123');
+            return [a.ok, b.ok];
+        }""")
+        self.assertEqual(got, [True, True])
+        self.undo_through_the_panel()
+        self.assertEqual(self.hp_file("services.yaml"), before)
+
+
+class PlainCardsComeBack(LiveFixes):
+    PLAIN = """- Network & DNS:
+
+    - Speedtest Tracker:
+        id: speedtest-card
+        href: https://pc.your-tailnet.ts.net:1007/admin
+        siteMonitor: http://192.168.X.X:8088
+        icon: speedtest-tracker.png
+        description: Internet speed
+        widget:
+          type: speedtest
+          key: your-own-key
+"""
+
+    def put_shipped(self):
+        path = os.path.join(self.dir, "shipped.yaml")
+        with open(path, encoding="utf-8") as f:
+            old = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(self.PLAIN + "\n" + old)
+        self.addCleanup(lambda: open(path, "w", encoding="utf-8").write(old))
+
+    def test_a_removed_card_of_an_installer_app_comes_back_and_one_that_is_there_keeps_its_key(self):
+        self.put_shipped()
+        page = self.open()
+        self.edit(page)
+        state = self.bridge(page, "state")
+        self.assertIn("speedtest-card", [c["id"] for c in state["hlcards"]])
+        self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
+        self.open_layout(page)
+        page.locator(".hl-dlg").get_by_role("button", name="Put HomeLab's Cards Back", exact=True).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Put Them Back", exact=True).click()
+        self.wait_again(page, "HomeLab's cards are back.")
+        self.assertIn("Speedtest Tracker", self.file_cards()["Network & DNS"])
+        self.assertEqual(self.file_cards()["Network & DNS"][:2], ["Tailscale", "AdGuard Home"], "the cards that were there stay")
+        # A second time nothing is added again, and a key typed into the card stays.
+        text = self.hp_file("services.yaml").replace("key: your-own-key", "key: real-secret-key")
+        with open(os.path.join(os.path.dirname(self.services), "services.yaml"), "w", encoding="utf-8") as f:
+            f.write(text)
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        page.locator(".hl-dlg").get_by_role("button", name="Put HomeLab's Cards Back", exact=True).click()
+        page.locator(".hl-dlg").get_by_role("button", name="Put Them Back", exact=True).click()
+        self.wait_again(page, "HomeLab's cards are back.")
+        self.assertEqual(self.file_cards()["Network & DNS"].count("Speedtest Tracker"), 1)
+        self.assertIn("key: real-secret-key", self.hp_file("services.yaml"))
+
+    def test_the_card_list_offers_the_plain_cards_too(self):
+        self.put_shipped()
+        page = self.open()
+        self.edit(page)
+        state = self.bridge(page, "state")
+        plain = [c for c in state["hlcards"] if c["id"] == "speedtest-card"]
+        self.assertEqual(len(plain), 1)
+        self.assertEqual(plain[0]["in"], "")
+        self.assertEqual(self.errors, [])
+
+
+class SmallFixes(LiveFixes):
+    def test_the_icon_chosen_in_the_layout_window_is_saved(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        row = page.locator(".hl-dlg .hl-lrow", has_text="Files & Photos")
+        row.get_by_role("button", name="Choose...").click()
+        page.wait_for_selector(".hl-dlg .hl-pick-grid .hl-pick-it", timeout=15000)
+        page.locator(".hl-dlg .hl-pick-tabs .hl-chip", has_text="Symbols").click()
+        item = page.locator(".hl-dlg .hl-pick-grid .hl-pick-it").first
+        chosen = item.get_attribute("title")
+        item.click()
+        self.assertEqual(row.locator("input[aria-label=\"Icon of Files & Photos\"]").input_value(), chosen)
+        page.locator(".hl-dlg").get_by_role("button", name="Save the layout", exact=True).click()
+        self.wait_again(page, "Layout saved.")
+        self.assertIn("icon: " + chosen, self.settings_file())
+
+    def test_the_small_tiles_and_the_calendar_of_homelab_have_no_pencil(self):
+        page = self.open()
+        page.evaluate("""() => { const g = document.querySelector('.services-group'); const li = document.createElement('li'); li.id = 'stat-x'; li.className = 'service'; li.setAttribute('data-name', 'Tile'); li.innerHTML = '<div class="service-card">Tile</div>'; g.querySelector('ul').appendChild(li); }""")
+        self.edit(page)
+        self.assertEqual(self.pencil(page, "Tailscale").count(), 1)
+        self.assertEqual(page.locator("li#stat-x > .hl-cedit").count(), 0)
+
+    def test_the_hint_in_the_bar_is_one_short_line_and_names_links_on_the_links_tab(self):
+        page = self.open()
+        self.edit(page)
+        msg = page.locator("#hl-editbar .hl-edit-msg")
+        self.assertLessEqual(len(msg.text_content().split()), 14)
+        self.assertIn("cards", msg.text_content())
+        self.assertLess(msg.bounding_box()["height"], 22, "one line")
+        links = self.open(1200, "linktab.html")
+        self.edit_links(links)
+        msg = links.locator("#hl-editbar .hl-edit-msg")
+        self.assertIn("links", msg.text_content())
+        self.assertLess(msg.bounding_box()["height"], 22, "one line")
+
+    def test_charts_put_back_in_the_drawn_order_after_a_saved_order_leave_no_order_lines(self):
+        page = self.stats_page()
+        self.edit(page)
+        self.drag(page, "[data-hl-graph=temp] > .hl-xgrip", "[data-hl-graph=docker-mem]", dy=40)
+        self.save_and_reload(page)
+        self.assertTrue(any("o" in v for k, v in self.saved_sizes().items() if k.startswith("graph:")))
+        fresh = self.stats_page()
+        fresh.add_style_tag(content=self.saved_css())
+        self.edit(fresh)
+        fresh.locator("[data-hl-graph=temp] > .hl-xgrip").focus()
+        for _ in range(3):
+            fresh.keyboard.press("ArrowLeft")
+        self.assertEqual(self.graph_ids(fresh), ["temp", "plays", "docker-cpu", "docker-mem"])
+        self.assertTrue(self.btn(fresh, "Save").is_enabled(), "the saved order is still on the page, so putting it back is a change")
+        self.save_and_reload(fresh)
+        self.assertEqual([k for k, v in self.saved_sizes().items() if k.startswith("graph:") and "o" in v], [])
+
+    def test_the_resize_handles_of_stacked_cards_get_the_pointer_in_their_middle(self):
+        page = self.open()
+        page.add_style_tag(content=".services-group ul.services-list { gap: 0 !important; } .services-group ul.services-list > li { margin: 0 !important; }")
+        self.edit(page)
+        bad = page.evaluate("""() => {
+            const out = [];
+            for (const z of document.querySelectorAll('li.service[data-hl-size] > .hl-rz')) {
+                const r = z.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2, hit = document.elementFromPoint(x, y);
+                if (z.parentNode.getBoundingClientRect().height < 60) continue;
+                if (hit !== z && hit && /hl-rz|hl-grip|hl-cgrip|hl-xgrip/.test(hit.className)) out.push(z.className + ' of ' + z.parentNode.id + ' is covered by ' + (hit && hit.className));
+            }
+            return out;
+        }""")
+        self.assertEqual(bad, [])
+
+    def test_media_and_entertainment_follows_the_order_of_the_layout(self):
+        css = open(os.path.join(base.helpers.ROOT, "homepage-config", "custom.css"), encoding="utf-8").read()
+        self.assertNotIn(".services-group:has(#navidrome-card) { order: -1;", css)
+
+    def test_a_light_color_gets_a_lighter_tint_and_the_text_keeps_the_theme_color(self):
+        p = base.helpers.panel()
+        rule = p.color_rule("card:tailscale-card", "#facc15")
+        self.assertIn("rgb(250, 204, 21) 14%", rule)
+        self.assertIn("var(--lk-text)", rule)
+        self.assertIn("rgb(58, 123, 213) 26%", p.color_rule("card:tailscale-card", "#3a7bd5"))
+
+
+if __name__ == "__main__":
+    unittest.main()

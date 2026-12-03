@@ -2156,7 +2156,7 @@
 (function () {
   if (window.parent !== window) return;
   var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
-  var HINT = "Drag to move or resize. Moves and sizes are kept with Save.";
+  var HINT = "Drag cards or pull their edges. Save keeps it.";
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0], link: [80, 32], bgroup: [240, 80], graph: [240, 120] };
   // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
   var NOSIZE = { "downloaders-card": 1 };
@@ -2282,6 +2282,10 @@
       });
     });
   }
+  // The requests of one window or one Save carry the same token, so the panel keeps them as one Undo step.
+  var joinToken = "";
+  function joinStart() { joinToken = "w" + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); }
+  function joinEnd() { joinToken = ""; }
   function ask(op, data) {
     return new Promise(function (resolve, reject) {
       var id = ++seq;
@@ -2292,7 +2296,7 @@
         err.login = !!d.login;
         reject(err);
       } };
-      frame.contentWindow.postMessage(Object.assign({ hle: 1, id: id, op: op }, data || {}), origin);
+      frame.contentWindow.postMessage(Object.assign({ hle: 1, id: id, op: op, join: joinToken }, data || {}), origin);
     });
   }
   // A request that fails because the login ran out asks for the password again, once, and then repeats.
@@ -2416,7 +2420,7 @@
     if (!mode) return;
     groups().forEach(function (g) {
       var n = gname(g), gi = groupInfo(n), open = !!gi && !gi.locked;
-      var moves = open && window.getComputedStyle(g).order === "0";
+      var moves = open;
       g.setAttribute("data-hl-drop", open ? "1" : "0");
       g.setAttribute("data-hl-move", moves ? "1" : "0");
       groupButton(g, n, open, moves);
@@ -2430,7 +2434,8 @@
       }
       if (!moves && gg) gg.remove();
       if (gg) gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
-      sizable(g, moves ? "group:" + n : "", "Resize the group " + n, true);
+      // The group of the player is as wide as the page by design, so it moves but is not resized.
+      sizable(g, moves && !g.querySelector("#navidrome-card") ? "group:" + n : "", "Resize the group " + n, true);
       cardsOf(g).forEach(function (c) {
         var name = c.getAttribute("data-name"), can = open && !locked[name];
         c.setAttribute("data-hl-move", can ? "1" : "0");
@@ -2589,6 +2594,12 @@
     if (!grid) return y < r.top + r.height / 2 || (tie && y === r.top + r.height / 2);
     return y < r.top || (y <= r.bottom && (x < r.left + r.width / 2 || (tie && x === r.left + r.width / 2)));
   }
+  // A list whose items sit side by side (a grid with columns, or a row that wraps) is read left to right, row by row.
+  function sideBySide(ul) {
+    var cs = window.getComputedStyle(ul);
+    if (cs.display === "grid") return cs.gridTemplateColumns.split(" ").length > 1;
+    return /flex/.test(cs.display) && /^row/.test(cs.flexDirection) && cs.flexWrap !== "nowrap";
+  }
   function placeCard(d, x, y) {
     var under = document.elementsFromPoint(x, y), g = null;
     for (var i = 0; i < under.length && !g; i++) {
@@ -2597,7 +2608,7 @@
     }
     if (!g) return;
     var ul = listOf(g), all = cardsOf(g), others = all.filter(function (c) { return c !== d.el; });
-    var cs = window.getComputedStyle(ul), grid = cs.display === "grid" && cs.gridTemplateColumns.split(" ").length > 1, ref = null;
+    var grid = sideBySide(ul), ref = null;
     for (var j = 0; j < others.length; j++) {
       if (isBefore(others[j].getBoundingClientRect(), x, y, grid, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
     }
@@ -3007,6 +3018,7 @@
     busy = true;
     say("Saving...");
     draw();
+    joinStart();
     var sent = read(), data = { tab: activeTab(), groups: sent };
     if (Object.keys(sized).length) data.sizes = sized;
     // Cards and links are separate files with their own panel changes. Only one of them can change on one tab, because the Links tab has no cards that move.
@@ -3016,10 +3028,12 @@
     }).then(function () {
       return lkSave();
     }).then(function () {
+      joinEnd();
       say("Saved. The page reloads in a moment.");
       leaving = true;
       setTimeout(reloadOnFreshPage, 900);
     }).catch(function (err) {
+      joinEnd();
       busy = false;
       say(err.message, true);
       draw();
@@ -3056,10 +3070,10 @@
     for (var i = 0; i < g.cards.length; i++) if (g.cards[i].name === name) return g.cards[i];
     return null;
   }
-  // The pencil is for cards the panel may change. The Customize card and the cards of the panel's own groups are left alone.
+  // The pencil is for cards the panel may change. The Customize card, the cards of the panel's own groups and the small tiles and calendar that HomeLab fills in (their colors are in the Look drawer) are left alone.
   function editable(group, name) {
     var g = groupInfo(group), c = g && cardInfo(group, name);
-    return !!c && !g.locked && !c.locked;
+    return !!c && !g.locked && !c.locked && !c.hl;
   }
   function unsaved() {
     if (!dirty) return false;
@@ -3190,6 +3204,7 @@
     draw();
     // `colors` and `same` are not for the panel's card or link action: the colors go to their own request after it, and `same` says the window changed nothing but the color, so the first request is left out.
     // `more` is a list of further requests of the same window, in order ({op, data}: a card moved to another group, a layout, a group renamed).
+    joinStart();
     var colors = data.colors, more = data.more || [], main = Object.assign({}, data), miss = "";
     delete main.colors;
     delete main.same;
@@ -3201,6 +3216,7 @@
       if (!colors || !Object.keys(colors).length) return null;
       return call("colors", { colors: colors }).catch(function (e) { miss = " The color was not saved: " + e.message; });
     }).then(function () {
+      joinEnd();
       done += miss;
       try { window.sessionStorage.setItem(AGAIN, done); } catch (e) {  }
       leaving = true;
@@ -3209,6 +3225,7 @@
       draw();
       setTimeout(reloadOnFreshPage, 600);
     }).catch(function (e) {
+      joinEnd();
       busy = false;
       buttons.forEach(function (b) { if (b) b.disabled = false; });
       err.textContent = e.message;
@@ -3455,7 +3472,7 @@
     }, 250);
   }
   // Links in Edit mode (the bookmarks of the Links tab). A pencil on every link changes or removes it, every group has Add link and Edit group, and the bar has Add group. Like card changes, each one is written to the control panel at once as a step of its own, and the page reloads and opens Edit mode again.
-  var HINT_LINKS = "Drag to move or resize. Moves and sizes are kept with Save.", addGroupBtn = null, startLinks = "";
+  var HINT_LINKS = "Drag links or pull their edges. Save keeps it.", addGroupBtn = null, startLinks = "";
 
   function bgroups() { return Array.prototype.slice.call(document.querySelectorAll(".bookmark-group")).filter(function (g) { return g.getClientRects().length > 0; }); }
   function bname(g) {
@@ -3510,10 +3527,17 @@
       var c = under[i].closest && under[i].closest(".bookmark-group");
       if (c && c.getAttribute("data-hl-drop") === "1" && listOfLinks(c)) g = c;
     }
+    // A pointer just below a group, in its column, means the end of that group (the group grows by one row as the link lands, so the last place can be out of reach otherwise).
+    if (!g) {
+      bgroups().forEach(function (c) {
+        var r = c.getBoundingClientRect();
+        if (!g && c.getAttribute("data-hl-drop") === "1" && listOfLinks(c) && x >= r.left && x <= r.right && y > r.bottom && y <= r.bottom + 60) g = c;
+      });
+    }
     if (!g) return;
-    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null;
+    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null, side = sideBySide(ul);
     for (var j = 0; j < others.length; j++) {
-      if (isBefore((others[j].querySelector(":scope > a") || others[j]).getBoundingClientRect(), x, y, false, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
+      if (isBefore((others[j].querySelector(":scope > a") || others[j]).getBoundingClientRect(), x, y, side, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
     }
     var at = all.indexOf(d.el);
     if (at >= 0 && (all[at + 1] || null) === ref) return;
@@ -4536,7 +4560,7 @@
   function lkSave() { return lkIdle().then(function () { return lkChanged() ? call("look-save") : null; }); }
   // Colors and charts in Edit mode. Every pencil window has a Color field (background and accent), and the four charts of the Stats tab can be moved and resized like cards. The colors are written to the control panel at once with the rest of the window; the order and the sizes of the charts are kept with Save.
   var COLORS = ["#e5484d", "#f76b15", "#f5d90a", "#30a46c", "#12a594", "#3e63dd", "#8e4ec6", "#d6409f"];
-  var gseq = [], gseq0 = [], gmoved = false, gdrag = null;
+  var gseq = [], gseq0 = [], gnat = [], gmoved = false, gdrag = null;
 
   // Same rule as the control panel and as 01_groups.js: lower case, every run of other characters becomes one dash.
   function slug(t) { return String(t || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, ""); }
@@ -4586,6 +4610,8 @@
     var list = gcards().map(function (c, i) { return { id: gid(c), o: parseInt(window.getComputedStyle(c).order, 10) || 0, i: i }; });
     list.sort(function (a, b) { return a.o - b.o || a.i - b.i; });
     gseq0 = list.map(function (x) { return x.id; });
+    // The order the charts are drawn in is the natural one: with it no place needs to be kept.
+    gnat = gcards().map(gid);
     gseq = gseq0.slice();
     gmoved = false;
   }
@@ -4595,11 +4621,19 @@
   }
   // The places go into the sizes that Save sends. A chart that is back where it was has no place of its own to send.
   function graphNote() {
-    var same = gseq.join() === gseq0.join();
+    var live = gseq.filter(function (id) { return gcard(id); }), nat = gnat.filter(function (id) { return gcard(id); });
+    var same = gseq.join() === gseq0.join(), natural = live.join() === nat.join(), was = gseq0.filter(function (id) { return gcard(id); }).join() !== nat.join();
     gseq.forEach(function (id, i) {
       var key = "graph:" + id, cur = sized[key];
       if (cur === null || (cur && cur.reset)) cur = same ? cur : { w: null, h: null };
-      if (same) {
+      if (natural && was) {
+        // Back in the drawn order after a saved order: the saved places are taken away.
+        cur = cur || {};
+        cur.o = null;
+        sized[key] = cur;
+        return;
+      }
+      if (same || natural) {
         if (cur && typeof cur === "object" && "o" in cur) { delete cur.o; if (cur.w === undefined && cur.h === undefined) delete sized[key]; }
         return;
       }
@@ -4766,7 +4800,9 @@
     inp.addEventListener("input", redraw);
     redraw();
     pane.hidden = true;
-    var pick = button("Choose...", "", function () { pane.hidden = !pane.hidden; if (!pane.hidden) openPicker(pane, inp, redraw); });
+    // An icon chosen from the list counts as typed, so the row that owns the box hears about it.
+    function chosen() { redraw(); inp.dispatchEvent(new Event("input", { bubbles: true })); }
+    var pick = button("Choose...", "", function () { pane.hidden = !pane.hidden; if (!pane.hidden) openPicker(pane, inp, chosen); });
     kids(row, [prev, inp, pick]);
     kids(w, [row, pane]);
     return { input: inp, el: w };
@@ -4881,7 +4917,7 @@
     var no = button("Cancel", "", function () { d.close(); }), yes = button("Put Them Back", "hl-main", function () {
       applyChange({ more: [{ op: "hlrestore", data: {} }], same: true }, "card", "HomeLab's cards are back. Undo is in the control panel.", err, [yes, no]);
     });
-    kids(d.box, [el("p", "hl-note", "HomeLab's own cards return to their name, icon and group, and hidden cards show again. Cards you added are kept. Undo in the control panel takes it back."), err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), no, yes])]);
+    kids(d.box, [el("p", "hl-note", "HomeLab's own cards return to their name, icon and group, and hidden ones show again, the cards of its apps (Speedtest, Immich and the others) included. A card of an app that comes back has no key in it yet: add it with the pencil, or use Undo in the control panel to take the hiding back with its key. Cards you added are kept. Undo takes this whole step back."), err, kids(el("div", "hl-actions"), [el("span", "hl-grow"), no, yes])]);
     yes.focus();
   }
 

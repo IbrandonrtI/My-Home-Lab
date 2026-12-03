@@ -18,10 +18,10 @@
     for (var i = 0; i < g.cards.length; i++) if (g.cards[i].name === name) return g.cards[i];
     return null;
   }
-  // The pencil is for cards the panel may change. The Customize card and the cards of the panel's own groups are left alone.
+  // The pencil is for cards the panel may change. The Customize card, the cards of the panel's own groups and the small tiles and calendar that HomeLab fills in (their colors are in the Look drawer) are left alone.
   function editable(group, name) {
     var g = groupInfo(group), c = g && cardInfo(group, name);
-    return !!c && !g.locked && !c.locked;
+    return !!c && !g.locked && !c.locked && !c.hl;
   }
   function unsaved() {
     if (!dirty) return false;
@@ -152,6 +152,7 @@
     draw();
     // `colors` and `same` are not for the panel's card or link action: the colors go to their own request after it, and `same` says the window changed nothing but the color, so the first request is left out.
     // `more` is a list of further requests of the same window, in order ({op, data}: a card moved to another group, a layout, a group renamed).
+    joinStart();
     var colors = data.colors, more = data.more || [], main = Object.assign({}, data), miss = "";
     delete main.colors;
     delete main.same;
@@ -163,6 +164,7 @@
       if (!colors || !Object.keys(colors).length) return null;
       return call("colors", { colors: colors }).catch(function (e) { miss = " The color was not saved: " + e.message; });
     }).then(function () {
+      joinEnd();
       done += miss;
       try { window.sessionStorage.setItem(AGAIN, done); } catch (e) {  }
       leaving = true;
@@ -171,6 +173,7 @@
       draw();
       setTimeout(reloadOnFreshPage, 600);
     }).catch(function (e) {
+      joinEnd();
       busy = false;
       buttons.forEach(function (b) { if (b) b.disabled = false; });
       err.textContent = e.message;

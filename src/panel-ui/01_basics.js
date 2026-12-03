@@ -51,10 +51,13 @@ const clone = o => JSON.parse(JSON.stringify(o));
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function send(msg) { if (framed) { try { window.parent.postMessage(Object.assign({ hlp: 1 }, msg), "*"); } catch (e) {  } } }
 
+// Edit mode sends several requests for one window or one Save with the same token, and the panel keeps them as one Undo step.
+let editJoin = "";
 async function api(method, path, body, raw, undoGroup) {
   noChange = false;
   const opt = { method, credentials: "same-origin", headers: { "X-Panel": "1" } };
   if (undoGroup) opt.headers["X-Undo-Merge"] = undoGroup;
+  if (editJoin && method === "POST") opt.headers["X-Undo-Join"] = editJoin;
   if (raw) { opt.body = raw; opt.headers["Content-Type"] = "application/octet-stream"; }
   else if (body !== undefined) { opt.body = JSON.stringify(body); opt.headers["Content-Type"] = "application/json"; }
   let r;
