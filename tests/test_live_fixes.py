@@ -350,6 +350,16 @@ class SmallFixes(LiveFixes):
             self.assertEqual(page.evaluate("() => Math.round(document.getElementById('inner_wrapper').scrollTop)"), 400, "a later scroll by a script stays")
             page.close()
 
+    def test_a_script_scroll_just_after_a_frame_loaded_without_taking_the_focus_stays(self):
+        page = self.open()
+        page.add_style_tag(content="#inner_wrapper { height: 500px !important; overflow-y: auto !important; }")
+        page.wait_for_timeout(1500)
+        page.evaluate("""() => { const f = document.createElement('iframe'); f.srcdoc = '<p>plain</p>'; f.style.cssText = 'width:200px;height:40px'; document.getElementById('inner_wrapper').appendChild(f); }""")
+        page.wait_for_timeout(1300)
+        page.evaluate("() => { document.getElementById('inner_wrapper').scrollTop = 400; }")
+        page.wait_for_timeout(800)
+        self.assertEqual(page.evaluate("() => Math.round(document.getElementById('inner_wrapper').scrollTop)"), 400)
+
     def test_a_light_color_gets_a_lighter_tint_and_the_text_keeps_the_theme_color(self):
         p = base.helpers.panel()
         rule = p.color_rule("card:tailscale-card", "#facc15")
