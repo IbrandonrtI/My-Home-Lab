@@ -914,10 +914,10 @@ html #inner_wrapper::-webkit-scrollbar-thumb:hover { background-color: rgba(var(
   #inner_wrapper #myTab { width: min(100%, 460px); }
   #inner_wrapper button[id$="-tab"] { padding: 7px 10px !important; font-size: 15px !important; letter-spacing: 0.05em; }
   #inner_wrapper .service-group-name, #inner_wrapper .bookmark-group-name { font-size: 0.92rem !important; }
-  #inner_wrapper #layout-groups:has(#navidrome-card) { display: grid !important; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 18px; row-gap: 8px; align-items: start; }
-  #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group { grid-column: 2; min-width: 0 !important; max-width: none !important; width: auto !important; }
-  #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group:has(#navidrome-card) { grid-column: 1; grid-row: 1 / span 3; }
-  #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group:has(li[id^="cal-"]) { grid-column: 1 / -1; grid-row: auto; }
+  #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) { display: grid !important; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: 18px; row-gap: 8px; align-items: start; }
+  #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) > .services-group { grid-column: 2; min-width: 0 !important; max-width: none !important; width: auto !important; }
+  #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) > .services-group:has(#navidrome-card) { grid-column: 1; grid-row: 1 / span 3; }
+  #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) > .services-group:has(li[id^="cal-"]) { grid-column: 1 / -1; grid-row: auto; }
   #inner_wrapper li[id^="stat-"] .service-block { padding: 10px 6px !important; min-width: 0; }
   #inner_wrapper li[id^="stat-"] .service-block-label { overflow-wrap: break-word; line-height: 1.25; }
   #inner_wrapper li[id^="stat-"] .service-block-value { font-size: 1.08rem !important; }
@@ -935,7 +935,7 @@ html #inner_wrapper::-webkit-scrollbar-thumb:hover { background-color: rgba(var(
   #inner_wrapper #layout-groups:is(.hl-cal-a, .hl-cal-b) li#cal-month button[style*="14%"] { height: var(--hl-cal-cell, 36px) !important; }
 }
 @media (min-width: 2200px) {
-  #inner_wrapper #layout-groups:has(#navidrome-card) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
 }
 html[data-hl-fit="1080"] #information-widgets { zoom: 0.70; }
 html[data-hl-fit="1440"] #information-widgets { zoom: 0.80; }
@@ -1477,26 +1477,26 @@ html.hl-jf-side #hl-jf-slot { display: block; flex: 1 1 auto; min-height: 340px;
 }
 @media (min-width: 1500px) {
   /* Navidrome and Jellyfin side by side on top, the other groups in rows below them. */
-  html.hl-jf-side #inner_wrapper #layout-groups:has(#navidrome-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  html.hl-jf-side #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group { grid-column: auto; grid-row: auto; }
-  html.hl-jf-side #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group:has(#navidrome-card) { grid-column: 1 / -1; grid-row: 1; }
-  html.hl-jf-side #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group:has(li[id^="cal-"]) { grid-column: auto; grid-row: auto; align-self: start; }
+  html.hl-jf-side #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html.hl-jf-side #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) > .services-group { grid-column: auto; grid-row: auto; }
+  html.hl-jf-side #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) > .services-group:has(#navidrome-card) { grid-column: 1 / -1; grid-row: 1; }
+  html.hl-jf-side #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) > .services-group:has(li[id^="cal-"]) { grid-column: auto; grid-row: auto; align-self: start; }
   html.hl-jf-side #inner_wrapper .services-group:has(li[id^="cal-"]) .services-list { grid-template-columns: minmax(0, 1fr) !important; }
 }
 @media (min-width: 1800px) {
   html.hl-jf-side #inner_wrapper .services-group:has(li[id^="cal-"]) .services-list { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) !important; }
 }
 @media (min-width: 2200px) {
-  html.hl-jf-side #inner_wrapper #layout-groups:has(#navidrome-card) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  html.hl-jf-side #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
 /* With the Media & Entertainment group anywhere but first (the script sets hl-media-later), a wide page keeps the order of the layout: two equal columns, the player group as wide as the page in its own place. */
 @media (min-width: 1500px) {
-  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group { grid-column: auto; grid-row: auto; }
-  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group:has(#navidrome-card) { grid-column: 1 / -1; grid-row: auto; }
-  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group:has(li[id^="cal-"]) { grid-column: 1 / -1; grid-row: auto; align-self: start; }
-  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group.hl-span { grid-column: 1 / -1; }
+  html #inner_wrapper #layout-groups.hl-media-later:not(.hl-free):has(#navidrome-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html #inner_wrapper #layout-groups.hl-media-later:not(.hl-free):has(#navidrome-card) > .services-group { grid-column: auto; grid-row: auto; }
+  html #inner_wrapper #layout-groups.hl-media-later:not(.hl-free):has(#navidrome-card) > .services-group:has(#navidrome-card) { grid-column: 1 / -1; grid-row: auto; }
+  html #inner_wrapper #layout-groups.hl-media-later:not(.hl-free):has(#navidrome-card) > .services-group:has(li[id^="cal-"]) { grid-column: 1 / -1; grid-row: auto; align-self: start; }
+  html #inner_wrapper #layout-groups.hl-media-later:not(.hl-free):has(#navidrome-card) > .services-group.hl-span { grid-column: 1 / -1; }
 }
 
 /* One slim strip on a wide screen: the name on the left, the gauges and graph in the middle, the clock over the weather on the right. Below 1480 pixels the header keeps its two rows. */
@@ -1825,7 +1825,13 @@ html.hl-editing [data-hl-size] { position: relative; }
 li.service[data-hl-size] > .hl-rz-e { right: 1px; width: 7px; }
 li.service[data-hl-size] > .hl-rz-w { left: 1px; width: 7px; }
 .services-group[data-hl-size] > .hl-rz-s { bottom: -11px; }
-.services-group[data-hl-size] > .hl-rz-se { right: -11px; bottom: -11px; }
+.services-group[data-hl-size] > .hl-rz-n { top: -2px; height: 6px; }
+/* Corner handles use the same 6 px strip as the side handles, so the handles of two touching groups interleave and never cover each other. */
+.services-group[data-hl-size] > .hl-rz-se, .services-group[data-hl-size] > .hl-rz-sw, .services-group[data-hl-size] > .hl-rz-ne, .services-group[data-hl-size] > .hl-rz-nw { width: 6px; height: 12px; }
+.services-group[data-hl-size] > .hl-rz-se { right: -7px; bottom: -9px; }
+.services-group[data-hl-size] > .hl-rz-sw { left: -7px; bottom: -9px; }
+.services-group[data-hl-size] > .hl-rz-ne { top: -2px; right: -7px; }
+.services-group[data-hl-size] > .hl-rz-nw { top: -2px; left: -7px; }
 [data-hl-size^="top:"] > .hl-rz-e { top: 6px; bottom: 6px; right: 0; }
 /* A group of links clips what is outside it (the page gives it overflow-hidden), so while it is edited it does not, and its handles sit just outside it like the handles of a group of cards. A link is as high as its text, so its side handles use all of that height. */
 html.hl-editing .bookmark-group[data-hl-size] { overflow: visible !important; }
@@ -1899,7 +1905,9 @@ li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { lef
 @media (min-width: 768px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-m, 1) - 1) * 0.5rem) / var(--hl-m, 1)) !important; } }
 @media (min-width: 1024px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-n, 1) - 1) * 0.5rem) / var(--hl-n, 1)) !important; } }
 html.hl-dragmode, html.hl-dragmode * { cursor: grabbing !important; }
-.hl-dragging { opacity: 0.4; }
+/* The item being dragged is already in the place where it would land; the outline marks that place. */
+html.hl-dragmode body .hl-dragging.hl-dragging { opacity: 0.55; outline: 2px dashed rgba(var(--lk-accent, 138, 180, 255), 0.95) !important; outline-offset: 3px; }
+.hl-dragging { opacity: 0.55; }
 .hl-ghost {
   position: fixed; left: 0; top: 0; z-index: 2100; pointer-events: none; max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   padding: 7px 14px; border-radius: 10px; background: rgba(var(--lk-accent, 138, 180, 255), 0.92); color: #0b101c; font: 600 14px/1.2 system-ui, sans-serif;

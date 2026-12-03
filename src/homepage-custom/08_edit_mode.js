@@ -25,6 +25,21 @@
     var h = g.querySelector(".service-group-name");
     return h ? h.textContent.replace(/\s*·\s*\d+$/, "").trim() : "";
   }
+  // A group can be kept where it is: it then cannot be dragged or resized. The choice is kept in this browser.
+  function pinList() { try { return JSON.parse(window.localStorage.getItem("hl-pinned") || "[]"); } catch (e) { return []; } }
+  function isPinned(key) { return pinList().indexOf(key) >= 0; }
+  function setPinned(key, on) {
+    var list = pinList().filter(function (k) { return k !== key; });
+    if (on) list.push(key);
+    try { window.localStorage.setItem("hl-pinned", JSON.stringify(list)); } catch (e) {  }
+  }
+  function pinField(key) {
+    var cb = el("input"), row = el("label", "hl-chk");
+    cb.type = "checkbox";
+    cb.checked = isPinned(key);
+    kids(row, [cb, el("span", "", "Keep this group where it is, with no moving or resizing")]);
+    return { el: row, box: cb };
+  }
   function listOf(g) { return g.querySelector(".services-list"); }
   function cardsOf(g) {
     var ul = listOf(g), out = [];
@@ -266,7 +281,7 @@
     if (!mode) return;
     groups().forEach(function (g) {
       var n = gname(g), gi = groupInfo(n), open = !!gi && !gi.locked;
-      var moves = open;
+      var pin = isPinned("group:" + n), moves = open && !pin;
       g.setAttribute("data-hl-drop", open ? "1" : "0");
       g.setAttribute("data-hl-move", moves ? "1" : "0");
       groupButton(g, n, open, moves);
@@ -280,8 +295,7 @@
       }
       if (!moves && gg) gg.remove();
       if (gg) gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
-      // The group of the player is as wide as the page by design, so it moves but is not resized.
-      sizable(g, moves && !g.querySelector("#navidrome-card") ? "group:" + n : "", "Resize the group " + n, true);
+      sizable(g, moves ? "group:" + n : "", "Resize the group " + n, true);
       cardsOf(g).forEach(function (c) {
         var name = c.getAttribute("data-name"), can = open && !locked[name];
         c.setAttribute("data-hl-move", can ? "1" : "0");
@@ -323,7 +337,7 @@
   }
   // The places to take hold of an element for resizing. A card has all four edges and all four corners, a group its right edge, bottom edge and corner, and the top bar its right edge only.
   var ALL8 = ["n", "e", "s", "w", "ne", "nw", "se", "sw"];
-  var SIDES = { card: ALL8, link: ALL8, bgroup: ALL8, graph: ALL8, group: ["e", "s", "se"], top: ["e"] };
+  var SIDES = { card: ALL8, link: ALL8, bgroup: ALL8, graph: ALL8, group: ALL8, top: ["e"] };
   var SIDE_HELP = { e: "Press the left or right arrow key to change the width.", w: "Press the left or right arrow key to change the width.", s: "Press the up or down arrow key to change the height.", n: "Press the up or down arrow key to change the height." };
   function sizable(n, key, label, both) {
     var have = n.getAttribute("data-hl-size") || "";
@@ -405,6 +419,7 @@
   var rowsBusy = 0;
   function rowFix() {
     rowsBusy = 0;
+    if (window.hlFreeFlow) window.hlFreeFlow(!!(rz && kindOf(rz.el) === "group"));
     var box = document.getElementById("layout-groups");
     if (!box) return;
     var all = Array.prototype.slice.call(box.children).filter(function (g) { return g.classList && g.classList.contains("services-group"); });
@@ -530,6 +545,7 @@
       ul.setAttribute("data-hl-flow", "1");
       return true;
     }
+    if (k === "group") return window.getComputedStyle(ul).display === "flex";
     if (k !== "card" && k !== "link") return false;
     if (!n.closest(k === "card" ? ".services-group" : ".bookmark-group")) return false;
     if (isFlow(ul)) return true;
@@ -549,7 +565,7 @@
   }
   // The first card in the visual row of a card, in the order of the list.
   function rowFirst(n) {
-    var top = n.getBoundingClientRect().top, k = kindOf(n), all = k === "link" ? bmarks(n.closest(".bookmark-group")) : k === "bgroup" ? bgroups().filter(function (g) { return g.parentNode === n.parentNode; }) : cardsOf(n.closest(".services-group"));
+    var top = n.getBoundingClientRect().top, k = kindOf(n), all = k === "link" ? bmarks(n.closest(".bookmark-group")) : k === "bgroup" ? bgroups().filter(function (g) { return g.parentNode === n.parentNode; }) : k === "group" ? groups().filter(function (g) { return g.parentNode === n.parentNode; }) : cardsOf(n.closest(".services-group"));
     for (var i = 0; i < all.length; i++) if (Math.abs(all[i].getBoundingClientRect().top - top) < 4) return all[i];
     return n;
   }
@@ -677,6 +693,7 @@
     if (!rz.on) {
       if (Math.abs(e.clientX - rz.x) + Math.abs(e.clientY - rz.y) < 4) return;
       rz.on = true;
+      if (kindOf(rz.el) === "group" && window.hlFreeFlow) window.hlFreeFlow(true);
       rz.ghost = el("div", "hl-ghost", "");
       document.body.appendChild(rz.ghost);
       document.documentElement.classList.add("hl-dragmode");

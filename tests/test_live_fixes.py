@@ -319,6 +319,7 @@ class SmallFixes(LiveFixes):
     def test_the_group_of_the_calendar_is_drawn_where_it_stands_in_the_order_and_not_always_last(self):
         for width in (1200, 1440):
             page = self.open(width)
+            page.wait_for_selector('.services-group[data-hl-group="Files & Photos"] ul', state="attached")
             page.evaluate("""() => { const g = document.querySelector('.services-group[data-hl-group="Files & Photos"]'), li = document.createElement('li');
                 li.id = 'cal-month'; li.className = 'service'; li.textContent = 'This Month'; g.querySelector('ul').appendChild(li); g.parentNode.insertBefore(g, g.parentNode.firstElementChild); }""")
             tops = page.evaluate("() => [...document.querySelectorAll('#layout-groups > .services-group')].filter(g => g.offsetHeight > 0).map(g => [g.getAttribute('data-hl-group'), Math.round(g.getBoundingClientRect().top)])")
@@ -402,6 +403,85 @@ class SmallFixes(LiveFixes):
             m.font = c.font; return [c.backgroundColor, t.backgroundColor, i.getBoundingClientRect().width, m.measureText('Columns').width + parseFloat(c.paddingLeft) + parseFloat(c.paddingRight)]; }""")
         self.assertEqual(info[0], info[1], "the box has the background of the other boxes")
         self.assertGreaterEqual(info[2], info[3], "the word Columns fits in the box")
+
+    def test_the_place_where_a_dragged_card_or_group_would_land_is_marked_with_an_outline(self):
+        page = self.open()
+        self.edit(page)
+        for src, dst in (("#tailscale-card > .hl-cgrip", "#adguard-card"), (".services-group[data-hl-group='Network & DNS'] > .hl-ggrip", ".services-group[data-hl-group='Files & Photos']")):
+            x, y = self.centre(page, src)
+            page.mouse.move(x, y)
+            page.mouse.down()
+            tx, ty = self.centre(page, dst.split(",")[0])
+            page.mouse.move(x + 8, y + 8, steps=3)
+            page.mouse.move(tx, ty, steps=10)
+            style = page.evaluate("() => { const d = document.querySelector('.hl-dragging'); const c = getComputedStyle(d); return [c.outlineStyle, c.outlineWidth]; }")
+            page.mouse.up()
+            self.assertEqual(style, ["dashed", "2px"], src)
+            self.assertEqual(page.locator(".hl-dragging").count(), 0, "the outline is gone after the drop")
+
+    def test_a_group_that_is_kept_where_it_is_has_no_grip_and_no_resize_handles_and_gets_them_back(self):
+        page = self.open()
+        self.edit(page)
+        g = ".services-group[data-hl-group='Network & DNS']"
+        mine = lambda: page.evaluate("s => { const g = document.querySelector(s); return [!!g.querySelector(':scope > .hl-ggrip'), g.querySelectorAll(':scope > .hl-rz').length, g.getAttribute('data-hl-move')]; }", g)
+        self.assertEqual(mine()[0], True)
+        self.assertGreater(mine()[1], 0)
+        for want in (True, False):
+            page.locator(g + " > .hl-gedit-c").click()
+            box = page.locator(".hl-dlg input[type=checkbox]").last
+            self.assertEqual(box.is_checked(), not want)
+            box.set_checked(want)
+            page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
+            page.wait_for_timeout(400)
+            grip, handles, move = mine()
+            self.assertEqual((grip, handles, move), (False, 0, "0") if want else (True, mine()[1], "1"), "kept=%s" % want)
+            if not want:
+                self.assertGreater(handles, 0)
+        self.assertFalse(page.locator("#hl-editbar").get_by_role("button", name="Save").is_enabled(), "keeping a group where it is is not a change of the dashboard")
+
+    def test_a_group_made_narrower_on_a_wide_page_is_saved_and_kept_after_the_reload_and_the_groups_flow_in_rows(self):
+        page = self.open(1600)
+        self.edit(page)
+        files = ".services-group[data-hl-group='Files & Photos']"
+        before = self.rect(page, files)
+        self.pull(page, files + " > .hl-rz-e", -240, 0)
+        self.assertTrue(page.evaluate("() => document.getElementById('layout-groups').classList.contains('hl-free')"), "the groups flow in rows that wrap while one has a width of its own")
+        after = self.rect(page, files)
+        self.assertLess(after["w"], before["w"] - 100)
+        media = self.rect(page, ".services-group:has(#navidrome-card)")
+        self.assertGreater(media["w"], 1200, "the player group is still as wide as the page")
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        saved = self.saved_sizes()["group:Files & Photos"]["w"]
+        fresh = self.open(1600)
+        fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
+        fresh.add_style_tag(content=self.saved_css())
+        fresh.evaluate("() => window.hlFreeFlow()")
+        fresh.wait_for_timeout(200)
+        self.assertEqual(self.rect(fresh, files)["w"], saved, "the saved width counts on a wide page")
+        fresh.close()
+
+    def test_the_group_of_the_player_gets_handles_and_can_be_made_taller_and_a_group_can_be_pulled_from_its_left_edge(self):
+        for width in (1200, 1600):
+            page = self.open(width)
+            self.edit(page)
+            media = ".services-group:has(#navidrome-card)"
+            self.assertEqual(page.locator(media + " > .hl-rz").count(), 8)
+            before = self.rect(page, media)
+            self.pull(page, media + " > .hl-rz-s", 0, 120)
+            self.assertGreater(self.rect(page, media)["h"], before["h"] + 80, "at %d px" % width)
+            page.close()
+        page = self.open(1200)
+        self.edit(page)
+        order = lambda: page.evaluate("() => [...document.querySelectorAll('#layout-groups > .services-group')].map(g => g.getAttribute('data-hl-group'))")
+        self.assertEqual(order()[:2], ["Network & DNS", "Files & Photos"])
+        files = ".services-group[data-hl-group='Files & Photos']"
+        x, y = self.centre(page, files + " > .hl-rz-w")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x - 300, y, steps=8)
+        self.assertEqual(order()[:2], ["Files & Photos", "Network & DNS"], "it takes the start of the row")
+        page.mouse.up()
 
     def test_a_script_scroll_made_right_after_a_frame_took_the_focus_stays(self):
         for kind in ("scrollTop", "scrollTo"):

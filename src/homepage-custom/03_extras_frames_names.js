@@ -385,9 +385,23 @@
   stayAtTop();
 
   var calWatch = null, calChrome = 70;
+  // Once a group of the Home tab has a width of its own, the groups flow in rows that wrap on a wide page too (the two-column layout of a wide page cannot place a group that has its own width), and the saved width counts there as well.
+  function freeFlow(force) {
+    var lg = document.getElementById("layout-groups");
+    if (!lg) return;
+    var sized = !!force || Array.prototype.some.call(lg.children, function (g) {
+      if (!g.classList || !g.classList.contains("services-group") || !g.offsetHeight) return false;
+      var cs = window.getComputedStyle(g);
+      return cs.flexGrow === "0" && cs.flexBasis === "auto";
+    });
+    if (lg.classList.contains("hl-free") !== sized) lg.classList.toggle("hl-free", sized);
+    return sized;
+  }
+  window.hlFreeFlow = freeFlow;
   function calendar() {
     var lg = document.getElementById("layout-groups");
     if (!lg) return;
+    var free = freeFlow();
     var cal = lg.querySelector(":scope > .services-group:has(li[id^='cal-'])"), media = lg.querySelector(":scope > .services-group:has(#navidrome-card)");
     var later = !!media && lg.querySelector(":scope > .services-group") !== media;
     lg.classList.toggle("hl-media-later", later);
@@ -398,7 +412,7 @@
       var at = rest.filter(function (g) { return media.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_PRECEDING; }), to = rest.filter(function (g) { return at.indexOf(g) < 0; });
       [at, to].forEach(function (part) { if (part.length % 2 === 1) part[part.length - 1].classList.add("hl-span"); });
     }
-    var off = !cal || !media || !window.matchMedia("(min-width: 1500px)").matches || document.documentElement.classList.contains("hl-jf-side") || lg.querySelector(":scope > .services-group") !== media;
+    var off = free || !cal || !media || !window.matchMedia("(min-width: 1500px)").matches || document.documentElement.classList.contains("hl-jf-side") || lg.querySelector(":scope > .services-group") !== media;
     if (off) {
       if (lg.classList.contains("hl-cal-a") || lg.classList.contains("hl-cal-b")) { lg.classList.remove("hl-cal-a", "hl-cal-b"); lg.style.removeProperty("--hl-cal-h"); lg.style.removeProperty("--hl-cal-cell"); }
       return;

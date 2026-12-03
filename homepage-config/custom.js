@@ -496,9 +496,23 @@
   stayAtTop();
 
   var calWatch = null, calChrome = 70;
+  // Once a group of the Home tab has a width of its own, the groups flow in rows that wrap on a wide page too (the two-column layout of a wide page cannot place a group that has its own width), and the saved width counts there as well.
+  function freeFlow(force) {
+    var lg = document.getElementById("layout-groups");
+    if (!lg) return;
+    var sized = !!force || Array.prototype.some.call(lg.children, function (g) {
+      if (!g.classList || !g.classList.contains("services-group") || !g.offsetHeight) return false;
+      var cs = window.getComputedStyle(g);
+      return cs.flexGrow === "0" && cs.flexBasis === "auto";
+    });
+    if (lg.classList.contains("hl-free") !== sized) lg.classList.toggle("hl-free", sized);
+    return sized;
+  }
+  window.hlFreeFlow = freeFlow;
   function calendar() {
     var lg = document.getElementById("layout-groups");
     if (!lg) return;
+    var free = freeFlow();
     var cal = lg.querySelector(":scope > .services-group:has(li[id^='cal-'])"), media = lg.querySelector(":scope > .services-group:has(#navidrome-card)");
     var later = !!media && lg.querySelector(":scope > .services-group") !== media;
     lg.classList.toggle("hl-media-later", later);
@@ -509,7 +523,7 @@
       var at = rest.filter(function (g) { return media.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_PRECEDING; }), to = rest.filter(function (g) { return at.indexOf(g) < 0; });
       [at, to].forEach(function (part) { if (part.length % 2 === 1) part[part.length - 1].classList.add("hl-span"); });
     }
-    var off = !cal || !media || !window.matchMedia("(min-width: 1500px)").matches || document.documentElement.classList.contains("hl-jf-side") || lg.querySelector(":scope > .services-group") !== media;
+    var off = free || !cal || !media || !window.matchMedia("(min-width: 1500px)").matches || document.documentElement.classList.contains("hl-jf-side") || lg.querySelector(":scope > .services-group") !== media;
     if (off) {
       if (lg.classList.contains("hl-cal-a") || lg.classList.contains("hl-cal-b")) { lg.classList.remove("hl-cal-a", "hl-cal-b"); lg.style.removeProperty("--hl-cal-h"); lg.style.removeProperty("--hl-cal-cell"); }
       return;
@@ -2219,6 +2233,21 @@
     var h = g.querySelector(".service-group-name");
     return h ? h.textContent.replace(/\s*·\s*\d+$/, "").trim() : "";
   }
+  // A group can be kept where it is: it then cannot be dragged or resized. The choice is kept in this browser.
+  function pinList() { try { return JSON.parse(window.localStorage.getItem("hl-pinned") || "[]"); } catch (e) { return []; } }
+  function isPinned(key) { return pinList().indexOf(key) >= 0; }
+  function setPinned(key, on) {
+    var list = pinList().filter(function (k) { return k !== key; });
+    if (on) list.push(key);
+    try { window.localStorage.setItem("hl-pinned", JSON.stringify(list)); } catch (e) {  }
+  }
+  function pinField(key) {
+    var cb = el("input"), row = el("label", "hl-chk");
+    cb.type = "checkbox";
+    cb.checked = isPinned(key);
+    kids(row, [cb, el("span", "", "Keep this group where it is, with no moving or resizing")]);
+    return { el: row, box: cb };
+  }
   function listOf(g) { return g.querySelector(".services-list"); }
   function cardsOf(g) {
     var ul = listOf(g), out = [];
@@ -2460,7 +2489,7 @@
     if (!mode) return;
     groups().forEach(function (g) {
       var n = gname(g), gi = groupInfo(n), open = !!gi && !gi.locked;
-      var moves = open;
+      var pin = isPinned("group:" + n), moves = open && !pin;
       g.setAttribute("data-hl-drop", open ? "1" : "0");
       g.setAttribute("data-hl-move", moves ? "1" : "0");
       groupButton(g, n, open, moves);
@@ -2474,8 +2503,7 @@
       }
       if (!moves && gg) gg.remove();
       if (gg) gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
-      // The group of the player is as wide as the page by design, so it moves but is not resized.
-      sizable(g, moves && !g.querySelector("#navidrome-card") ? "group:" + n : "", "Resize the group " + n, true);
+      sizable(g, moves ? "group:" + n : "", "Resize the group " + n, true);
       cardsOf(g).forEach(function (c) {
         var name = c.getAttribute("data-name"), can = open && !locked[name];
         c.setAttribute("data-hl-move", can ? "1" : "0");
@@ -2517,7 +2545,7 @@
   }
   // The places to take hold of an element for resizing. A card has all four edges and all four corners, a group its right edge, bottom edge and corner, and the top bar its right edge only.
   var ALL8 = ["n", "e", "s", "w", "ne", "nw", "se", "sw"];
-  var SIDES = { card: ALL8, link: ALL8, bgroup: ALL8, graph: ALL8, group: ["e", "s", "se"], top: ["e"] };
+  var SIDES = { card: ALL8, link: ALL8, bgroup: ALL8, graph: ALL8, group: ALL8, top: ["e"] };
   var SIDE_HELP = { e: "Press the left or right arrow key to change the width.", w: "Press the left or right arrow key to change the width.", s: "Press the up or down arrow key to change the height.", n: "Press the up or down arrow key to change the height." };
   function sizable(n, key, label, both) {
     var have = n.getAttribute("data-hl-size") || "";
@@ -2599,6 +2627,7 @@
   var rowsBusy = 0;
   function rowFix() {
     rowsBusy = 0;
+    if (window.hlFreeFlow) window.hlFreeFlow(!!(rz && kindOf(rz.el) === "group"));
     var box = document.getElementById("layout-groups");
     if (!box) return;
     var all = Array.prototype.slice.call(box.children).filter(function (g) { return g.classList && g.classList.contains("services-group"); });
@@ -2724,6 +2753,7 @@
       ul.setAttribute("data-hl-flow", "1");
       return true;
     }
+    if (k === "group") return window.getComputedStyle(ul).display === "flex";
     if (k !== "card" && k !== "link") return false;
     if (!n.closest(k === "card" ? ".services-group" : ".bookmark-group")) return false;
     if (isFlow(ul)) return true;
@@ -2743,7 +2773,7 @@
   }
   // The first card in the visual row of a card, in the order of the list.
   function rowFirst(n) {
-    var top = n.getBoundingClientRect().top, k = kindOf(n), all = k === "link" ? bmarks(n.closest(".bookmark-group")) : k === "bgroup" ? bgroups().filter(function (g) { return g.parentNode === n.parentNode; }) : cardsOf(n.closest(".services-group"));
+    var top = n.getBoundingClientRect().top, k = kindOf(n), all = k === "link" ? bmarks(n.closest(".bookmark-group")) : k === "bgroup" ? bgroups().filter(function (g) { return g.parentNode === n.parentNode; }) : k === "group" ? groups().filter(function (g) { return g.parentNode === n.parentNode; }) : cardsOf(n.closest(".services-group"));
     for (var i = 0; i < all.length; i++) if (Math.abs(all[i].getBoundingClientRect().top - top) < 4) return all[i];
     return n;
   }
@@ -2871,6 +2901,7 @@
     if (!rz.on) {
       if (Math.abs(e.clientX - rz.x) + Math.abs(e.clientY - rz.y) < 4) return;
       rz.on = true;
+      if (kindOf(rz.el) === "group" && window.hlFreeFlow) window.hlFreeFlow(true);
       rz.ghost = el("div", "hl-ghost", "");
       document.body.appendChild(rz.ghost);
       document.documentElement.classList.add("hl-dragmode");
@@ -3730,9 +3761,9 @@
     if (!mode || busy || unsaved()) return;
     var g = linkGroup(group);
     if (!g) return;
-    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err"), cl = colorField("bgroup:" + slug(group));
+    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err"), cl = colorField("bgroup:" + slug(group)), pf = pinField("bgroup:" + slug(group));
     err.setAttribute("role", "alert");
-    kids(d.box, [field("Group name", gn), cl.el, err]);
+    kids(d.box, [field("Group name", gn), cl.el, pf.el, err]);
     var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = button("Remove the group", "hl-bad");
     var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
     ask.hidden = true;
@@ -3740,7 +3771,9 @@
       var n = gn.value.trim();
       if (!n) { err.textContent = "Type a name for the group."; return; }
       var colors = cl.changes("bgroup:" + slug(n));
-      if (n === group && !colors) { d.close(); return; }
+      setPinned("bgroup:" + slug(group), false);
+      setPinned("bgroup:" + slug(n), pf.box.checked);
+      if (n === group && !colors) { d.close(); refresh(); return; }
       applyChange({ link: { op: "group-rename", group: group, to: n }, colors: colors, same: n === group }, "link", n === group ? "Color saved. Undo is in the control panel." : "Group renamed. Undo is in the control panel.", err, ctl);
     });
     var count = g.links.length;
@@ -3813,10 +3846,12 @@
         g.appendChild(gg);
       }
       gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
+      var pin = isPinned("bgroup:" + slug(n));
+      if (pin) gg.remove();
       g.setAttribute("data-hl-drop", "1");
-      g.setAttribute("data-hl-move", "1");
+      g.setAttribute("data-hl-move", pin ? "0" : "1");
       // A group of links only has a size of its own on a tab that holds nothing but links (see LINK_TAB); its links have one anywhere.
-      sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
+      sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) && !pin ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
       fit(g, a, e, gg);
       bmarks(g).forEach(function (li) {
         var name = bmName(li), can = !!linkByName(name), pen = li.querySelector(":scope > .hl-bedit");
@@ -4976,14 +5011,16 @@
     if (!gi || gi.locked) return;
     var lg = layoutGroup(group), d = dialog("Edit the group " + group), err = el("div", "hl-err"), fixed = !!gi.automatic;
     err.setAttribute("role", "alert");
-    var nm = textInput("text", group, 40, "Group name"), ic = iconField(lg ? lg.icon : ""), cl = colorField("group:" + group);
+    var nm = textInput("text", group, 40, "Group name"), ic = iconField(lg ? lg.icon : ""), cl = colorField("group:" + group), pf = pinField("group:" + group);
     var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = fixed ? null : button("Remove the group", "hl-bad");
     var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
     ask.hidden = true;
-    kids(d.box, [fixed ? el("p", "hl-note", "HomeLab fills in this group, so it keeps its name and its cards. Its icon and color can be changed.") : field("Group name", nm), ic.el, cl.el, err]);
+    kids(d.box, [fixed ? el("p", "hl-note", "HomeLab fills in this group, so it keeps its name and its cards. Its icon and color can be changed.") : field("Group name", nm), ic.el, cl.el, pf.el, err]);
     save.addEventListener("click", function () {
       var n = fixed ? group : nm.value.trim();
       if (!n) { err.textContent = "Type a name for the group."; nm.focus(); return; }
+      setPinned("group:" + group, false);
+      setPinned("group:" + n, pf.box.checked);
       var more = [], icon = ic.input.value.trim();
       if (lg && icon !== (lg.icon || "")) {
         var tabs = clone(tabsOf());
@@ -4992,7 +5029,7 @@
       }
       if (n !== group) more.push({ op: "group", data: { group: { op: "rename", group: group, to: n } } });
       var colors = cl.changes("group:" + n);
-      if (!more.length && !colors) { d.close(); return; }
+      if (!more.length && !colors) { d.close(); refresh(); return; }
       applyChange({ more: more, colors: colors, same: true }, "card", n !== group ? "Group renamed. Undo is in the control panel." : "Group saved. Undo is in the control panel.", err, ctl);
     });
     if (rm) {

@@ -172,14 +172,16 @@
     if (!gi || gi.locked) return;
     var lg = layoutGroup(group), d = dialog("Edit the group " + group), err = el("div", "hl-err"), fixed = !!gi.automatic;
     err.setAttribute("role", "alert");
-    var nm = textInput("text", group, 40, "Group name"), ic = iconField(lg ? lg.icon : ""), cl = colorField("group:" + group);
+    var nm = textInput("text", group, 40, "Group name"), ic = iconField(lg ? lg.icon : ""), cl = colorField("group:" + group), pf = pinField("group:" + group);
     var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = fixed ? null : button("Remove the group", "hl-bad");
     var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
     ask.hidden = true;
-    kids(d.box, [fixed ? el("p", "hl-note", "HomeLab fills in this group, so it keeps its name and its cards. Its icon and color can be changed.") : field("Group name", nm), ic.el, cl.el, err]);
+    kids(d.box, [fixed ? el("p", "hl-note", "HomeLab fills in this group, so it keeps its name and its cards. Its icon and color can be changed.") : field("Group name", nm), ic.el, cl.el, pf.el, err]);
     save.addEventListener("click", function () {
       var n = fixed ? group : nm.value.trim();
       if (!n) { err.textContent = "Type a name for the group."; nm.focus(); return; }
+      setPinned("group:" + group, false);
+      setPinned("group:" + n, pf.box.checked);
       var more = [], icon = ic.input.value.trim();
       if (lg && icon !== (lg.icon || "")) {
         var tabs = clone(tabsOf());
@@ -188,7 +190,7 @@
       }
       if (n !== group) more.push({ op: "group", data: { group: { op: "rename", group: group, to: n } } });
       var colors = cl.changes("group:" + n);
-      if (!more.length && !colors) { d.close(); return; }
+      if (!more.length && !colors) { d.close(); refresh(); return; }
       applyChange({ more: more, colors: colors, same: true }, "card", n !== group ? "Group renamed. Undo is in the control panel." : "Group saved. Undo is in the control panel.", err, ctl);
     });
     if (rm) {

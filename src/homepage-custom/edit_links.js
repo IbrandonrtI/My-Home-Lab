@@ -209,9 +209,9 @@
     if (!mode || busy || unsaved()) return;
     var g = linkGroup(group);
     if (!g) return;
-    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err"), cl = colorField("bgroup:" + slug(group));
+    var d = dialog("Edit the group " + group), gn = textInput("text", group, 40, "Group name"), err = el("div", "hl-err"), cl = colorField("bgroup:" + slug(group)), pf = pinField("bgroup:" + slug(group));
     err.setAttribute("role", "alert");
-    kids(d.box, [field("Group name", gn), cl.el, err]);
+    kids(d.box, [field("Group name", gn), cl.el, pf.el, err]);
     var save = button("Save", "hl-main"), cancel = button("Cancel", "", function () { d.close(); }), rm = button("Remove the group", "hl-bad");
     var ctl = [save, cancel, rm], actions = el("div", "hl-actions"), ask = el("div", "hl-confirm");
     ask.hidden = true;
@@ -219,7 +219,9 @@
       var n = gn.value.trim();
       if (!n) { err.textContent = "Type a name for the group."; return; }
       var colors = cl.changes("bgroup:" + slug(n));
-      if (n === group && !colors) { d.close(); return; }
+      setPinned("bgroup:" + slug(group), false);
+      setPinned("bgroup:" + slug(n), pf.box.checked);
+      if (n === group && !colors) { d.close(); refresh(); return; }
       applyChange({ link: { op: "group-rename", group: group, to: n }, colors: colors, same: n === group }, "link", n === group ? "Color saved. Undo is in the control panel." : "Group renamed. Undo is in the control panel.", err, ctl);
     });
     var count = g.links.length;
@@ -292,10 +294,12 @@
         g.appendChild(gg);
       }
       gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
+      var pin = isPinned("bgroup:" + slug(n));
+      if (pin) gg.remove();
       g.setAttribute("data-hl-drop", "1");
-      g.setAttribute("data-hl-move", "1");
+      g.setAttribute("data-hl-move", pin ? "0" : "1");
       // A group of links only has a size of its own on a tab that holds nothing but links (see LINK_TAB); its links have one anywhere.
-      sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
+      sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) && !pin ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
       fit(g, a, e, gg);
       bmarks(g).forEach(function (li) {
         var name = bmName(li), can = !!linkByName(name), pen = li.querySelector(":scope > .hl-bedit");

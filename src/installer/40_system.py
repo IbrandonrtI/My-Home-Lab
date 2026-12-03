@@ -482,6 +482,8 @@ class Folders(Step):
         return "done" if all(os.path.isdir(P(p)) for p, _, _ in folder_plan()) else "todo"
 
     def run(self):
+        if pool_away("/mnt/storage"):
+            raise Abort(pool_message("/mnt/storage"))
         unlock_storage_folders()
         for p, u, g in folder_plan():
             try:
@@ -494,14 +496,29 @@ class Folders(Step):
 IMMICH_FOLDERS = ("upload", "library", "thumbs", "encoded-video", "profile", "backups")
 
 
+def pool_expected(path):
+    """True when /etc/fstab holds a drive pool at this folder: it was set up, so while it is not mounted its folder stays empty and locked, and nothing is made in it."""
+    for line in read_file(P("/etc/fstab")).splitlines():
+        f = line.split()
+        if len(f) > 1 and not f[0].startswith("#") and f[1].rstrip("/") == path:
+            return True
+    return False
+
+
+def pool_away(path):
+    """A pool that is set up in /etc/fstab but not mounted right now (a drive that dropped off, or one not yet mounted after a start)."""
+    fake = os.environ.get("HLS_MOUNTED_BACKUP" if path == "/mnt/backup" else "HLS_MOUNTED") == "1"
+    return pool_expected(path) and not os.path.ismount(P(path)) and not fake
+
+
 def unlock_storage_folders():
     for root in ("/mnt/storage", "/mnt/backup"):
-        if locked_mountpoint(root):
+        if locked_mountpoint(root) and not pool_expected(root):
             act(["chattr", "-i", P(root)])
 
 
 def prepare_boot_storage():
-    if Opt.dry or os.path.ismount(P("/mnt/storage")):
+    if Opt.dry or os.path.ismount(P("/mnt/storage")) or pool_expected("/mnt/storage"):
         return
     for name in IMMICH_FOLDERS:
         d = P("/mnt/storage/immich/" + name)
@@ -529,13 +546,17 @@ def waits_for_folders(step, _seen=None):
     return False
 
 
+def pool_message(root):
+    return ("%s is not mounted right now, so the folders cannot be made in it (its folder is kept empty while the drive is away, so nothing is written onto the boot drive by mistake).\n"
+            "- If a drive is connected but not mounted:  sudo drives remount\n"
+            "- If this pool has no drive at all: open the control panel (Customize, then Drives) and drag a drive into it, or run  sudo drives\n"
+            "Then run this step again:  sudo homelab-setup refresh" % root)
+
+
 def folder_problem(path, err):
     for root in ("/mnt/storage", "/mnt/backup"):
-        if (path == root or path.startswith(root + "/")) and locked_mountpoint(root):
-            return ("%s is not mounted right now, so the folders cannot be made in it (its folder is locked on purpose while the drive is away, so nothing is written onto the boot drive by mistake).\n"
-                    "- If a drive is connected but not mounted:  sudo drives remount\n"
-                    "- If this pool has no drive at all: open the control panel (Customize, then Drives) and drag a drive into it, or run  sudo drives\n"
-                    "Then run this step again:  sudo homelab-setup refresh" % root)
+        if (path == root or path.startswith(root + "/")) and (locked_mountpoint(root) or pool_away(root)):
+            return pool_message(root)
     return ("the folder %s could not be made (%s). If it is on a drive, check that the drive is mounted and uses a file system that keeps owners (ext4). "
             "Look at the drives with:  sudo drives" % (path, err.strerror or err))
 

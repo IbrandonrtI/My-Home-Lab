@@ -321,3 +321,15 @@ Retest this. Take the screenshot after each step as before. Do not print any key
 ## X. Layout window (edit-mode-47)
 
 - **X1.** Open Layout in edit mode and take a screenshot of the first group rows. The "Columns" box has the same dark look as the other boxes and shows the whole word. Say its width.
+
+## Y. Free-size groups, lock, drop marker and drive check (edit-mode-48)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive.
+
+- **Y1.** Drop marker. Drag a card and a group in edit mode: the place where the item will land has a dashed accent outline. Screenshot while dragging.
+- **Y2.** Lock. Open the edit window of Network & DNS, tick the lock box, save: the group has no drag grip and cannot be dragged. Reload: it is still locked in the same browser. Untick it and save: the grip is back. Do the same for one link group.
+- **Y3.** Free size at 1600 px. Pull Network & DNS by its right edge to 400 px, Save, reload: the width is kept and the groups beside it flow in the same row (several groups per row). Say the width from `getBoundingClientRect` before and after the reload.
+- **Y4.** Handles. At 1440 px, every group shows handles on all four edges and corners, including Media & Entertainment and Calendar. Ask `document.elementFromPoint` at the centre of each handle of two touching groups: each returns its own handle.
+- **Y5.** Left and top handles. Pull the left handle of a group to the left: its right edge stays, its width grows. Pull the top handle down: the top moves and the bottom stays.
+- **Y6.** Main pool check. Open the bell: no item named `pool:main-missing` or `pool:main-drive-missing` while both drives are mounted. Run `homelab-alerts` check output once and say the lines for the pool. Do not unmount anything.
+- **Y7.** Undo everything and compare with the backup as before.
