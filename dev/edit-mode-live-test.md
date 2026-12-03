@@ -295,7 +295,7 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 
 Retest these. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive.
 
-- **U1.** Add from the list. Remove the Speedtest card, then *+ Add card*, *From HomeLab's list*, tick *Speedtest Tracker*, *Add the ticked cards*. The message says the card has no key yet. In `services.yaml` the lines `# >>> homelab stats >>>` and `# >>> homelab calendar >>>` have no word `customized` after them (compare before and after, do not print any key). Undo once: the card has its own key again.
+- **U1.** Add from the list. Remove the Speedtest card, then *+ Add card*, *From HomeLab's list*, tick *Speedtest Tracker*, *Add the ticked cards*. The message says the card has no key yet. In `services.yaml` the lines `# >>> homelab stats >>>` and `# >>> homelab calendar >>>` have no word `customized` after them (compare before and after, do not print any key). Undo twice (the add, then the remove): the card is back with its own key.
 - **U2.** Remove question. For Speedtest: the question says Undo brings it back as it was and the list brings it back without its key.
 - **U3.** Wide page, Media moved down. At 1500, 1700 and 2300 px: no group sits alone in half a row. Say the top, left and width of every group.
 - **U4.** Load with Media moved down, at 1440 and 1200 px. Sample `#inner_wrapper.scrollTop` every 50 ms for 4 s: it never goes above 0 for more than 300 ms. Then run `document.getElementById('inner_wrapper').scrollTop = 500` after 5 s: it stays at 500.

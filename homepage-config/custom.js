@@ -464,24 +464,27 @@
     root.style.setProperty("--hl-night", n.toFixed(2));
   }
 
-  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus when it loads scrolls the page to itself. Until the person scrolls, clicks or types, the page goes back to where it was as soon as a frame takes the focus; a scroll made later by a script is left alone.
+  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus while it loads scrolls the page to itself, sometimes a moment after it has loaded. Until the person scrolls, clicks or types, a scroll in the three seconds after a frame loaded or took the focus is undone and the frame gives the focus back. A scroll made by a script later stays.
   function stayAtTop() {
-    var touched = false, until = Date.now() + 15000, last = window.pageYOffset || 0, lastBox = 0, box = null;
+    var touched = false, until = Date.now() + 20000, stolen = 0, last = window.pageYOffset || 0, lastBox = 0, box = null;
     ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, function () { touched = true; }, { capture: true, passive: true }); });
+    function scroller() { if (!box) box = document.getElementById("inner_wrapper"); return box; }
     function frame() { var a = document.activeElement; return a && a.tagName === "IFRAME" && a.id !== "hl-edit-bridge" ? a : null; }
-    function undo() {
+    function live() { return !touched && Date.now() <= until; }
+    function restore() {
       var f = frame();
-      if (!f || touched || Date.now() > until) return;
-      try { f.blur(); } catch (e) {  }
-      window.scrollTo(0, last);
-      if (box) box.scrollTop = lastBox;
+      if (f) { try { f.blur(); } catch (e) {  } }
+      if ((window.pageYOffset || 0) !== last) window.scrollTo(0, last);
+      var b = scroller();
+      if (b && b.scrollTop !== lastBox) b.scrollTop = lastBox;
     }
-    window.addEventListener("blur", function () { window.setTimeout(undo, 0); window.setTimeout(undo, 250); });
+    function took() { if (live()) { stolen = Date.now(); restore(); } }
+    document.addEventListener("load", function (ev) { if (ev.target && ev.target.tagName === "IFRAME" && ev.target.id !== "hl-edit-bridge") stolen = Date.now(); }, true);
+    window.addEventListener("blur", function () { window.setTimeout(function () { if (frame()) took(); }, 0); });
     document.addEventListener("scroll", function (ev) {
-      if (!box) box = document.getElementById("inner_wrapper");
       var t = ev.target === document ? window : ev.target;
-      if (frame() && !touched && Date.now() <= until) { undo(); return; }
-      if (t === window) last = window.pageYOffset || 0; else if (t === box) lastBox = box.scrollTop;
+      if (live() && (frame() || Date.now() - stolen < 3000)) { if (frame()) stolen = Date.now(); restore(); return; }
+      if (t === window) last = window.pageYOffset || 0; else if (t === scroller()) lastBox = box.scrollTop;
     }, true);
   }
   stayAtTop();

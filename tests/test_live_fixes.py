@@ -321,6 +321,7 @@ class SmallFixes(LiveFixes):
         page.wait_for_timeout(1500)
         self.assertEqual(page.evaluate("() => Math.round(window.pageYOffset)"), 0)
         self.assertEqual(page.evaluate("() => document.activeElement && document.activeElement.tagName"), "BODY")
+        page.wait_for_timeout(2500)
         page.evaluate("() => window.scrollTo(0, 300)")
         page.wait_for_timeout(600)
         self.assertEqual(page.evaluate("() => Math.round(window.pageYOffset)"), 300, "a scroll made later by a script stays")
@@ -331,6 +332,23 @@ class SmallFixes(LiveFixes):
         self.pencil(page, "Tailscale").click()
         page.locator(".hl-dlg").get_by_role("button", name="Remove", exact=True).click()
         self.assertIn("HomeLab's list", page.locator(".hl-confirm").inner_text())
+
+    def test_a_frame_that_takes_the_focus_late_does_not_scroll_the_inner_scroller_of_the_page(self):
+        for delay in (0, 700, 1300):
+            page = self.open()
+            page.add_style_tag(content="#inner_wrapper { height: 500px !important; overflow-y: auto !important; }")
+            page.evaluate("""(delay) => { const w = document.getElementById('inner_wrapper'), f = document.createElement('iframe'); f.id = 'hl-player'; f.style.cssText = 'display:block;width:300px;height:80px;margin-top:1500px';
+                f.srcdoc = '<input id="i"><script>setTimeout(function () { document.getElementById("i").focus(); }, ' + delay + ');</script>'; w.appendChild(f); }""", delay)
+            samples = []
+            for _ in range(30):
+                page.wait_for_timeout(100)
+                samples.append(page.evaluate("() => Math.round(document.getElementById('inner_wrapper').scrollTop)"))
+            self.assertEqual(max(samples[3:]), 0, "with a focus after %d ms: %s" % (delay, samples))
+            page.wait_for_timeout(3500)
+            page.evaluate("() => { document.getElementById('inner_wrapper').scrollTop = 400; }")
+            page.wait_for_timeout(600)
+            self.assertEqual(page.evaluate("() => Math.round(document.getElementById('inner_wrapper').scrollTop)"), 400, "a later scroll by a script stays")
+            page.close()
 
     def test_a_light_color_gets_a_lighter_tint_and_the_text_keeps_the_theme_color(self):
         p = base.helpers.panel()
