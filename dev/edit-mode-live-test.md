@@ -290,3 +290,13 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **T4.** The player at the bottom. With Media & Entertainment moved down, reload Home: it opens at the top, not at the login of the player. Scroll down by hand: the page scrolls normally.
 - **T5.** Remove the Speedtest card: the question says it comes back from HomeLab's list. Put it back with Add card and say where it lands in the group.
 - **T6.** Put everything back with Undo and compare with the backup as before.
+
+## U. Fixes after the third live run (edit-mode-42)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive.
+
+- **U1.** Add from the list. Remove the Speedtest card, then *+ Add card*, *From HomeLab's list*, tick *Speedtest Tracker*, *Add the ticked cards*. The message says the card has no key yet. In `services.yaml` the lines `# >>> homelab stats >>>` and `# >>> homelab calendar >>>` have no word `customized` after them (compare before and after, do not print any key). Undo once: the card has its own key again.
+- **U2.** Remove question. For Speedtest: the question says Undo brings it back as it was and the list brings it back without its key.
+- **U3.** Wide page, Media moved down. At 1500, 1700 and 2300 px: no group sits alone in half a row. Say the top, left and width of every group.
+- **U4.** Load with Media moved down, at 1440 and 1200 px. Sample `#inner_wrapper.scrollTop` every 50 ms for 4 s: it never goes above 0 for more than 300 ms. Then run `document.getElementById('inner_wrapper').scrollTop = 500` after 5 s: it stays at 500.
+- **U5.** Undo everything and compare with the backup as before.

@@ -126,7 +126,7 @@ def hl_state():
             i = card_fields(lines, c).get("id", "")
             if i:
                 where[i] = g["name"]
-    return [{"id": c["id"], "name": c["name"], "group": c["group"], "icon": c["icon"], "description": c["description"], "extra": c["extra"],
+    return [{"id": c["id"], "name": c["name"], "group": c["group"], "icon": c["icon"], "description": c["description"], "extra": c["extra"], "plain": c["plain"],
              "in": where.get(c["id"], "")} for c in hl_catalog()]
 
 
@@ -284,7 +284,9 @@ def api_card(body):
             raise Fail("Choose at least one card from the list.")
         cat = {c["id"]: c for c in hl_catalog()}
         here = {card_fields(lines, c).get("id") for g in services_parse(lines) for c in g["cards"]}
-        hl_adopt(lines)
+        # Only the blocks HomeLab fills in are marked as changed, and only when one of its own cards (not an app's card) is added.
+        if any(i in cat and not cat[i]["plain"] for i in want):
+            hl_adopt(lines)
         for i in want:
             card = cat.get(i)
             if card is None:

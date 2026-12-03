@@ -1496,6 +1496,7 @@ html.hl-jf-side #hl-jf-slot { display: block; flex: 1 1 auto; min-height: 340px;
   html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group { grid-column: auto; grid-row: auto; }
   html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group:has(#navidrome-card) { grid-column: 1 / -1; grid-row: auto; }
   html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group:has(li[id^="cal-"]) { grid-column: 1 / -1; grid-row: auto; align-self: start; }
+  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group.hl-span { grid-column: 1 / -1; }
 }
 
 /* One slim strip on a wide screen: the name on the left, the gauges and graph in the middle, the clock over the weather on the right. Below 1480 pixels the header keeps its two rows. */

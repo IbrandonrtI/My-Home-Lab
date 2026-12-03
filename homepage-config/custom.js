@@ -464,17 +464,24 @@
     root.style.setProperty("--hl-night", n.toFixed(2));
   }
 
-  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus when it loads scrolls the page to itself. Until the person scrolls, clicks or types, a scroll caused by a frame is undone.
+  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus when it loads scrolls the page to itself. Until the person scrolls, clicks or types, the page goes back to where it was as soon as a frame takes the focus; a scroll made later by a script is left alone.
   function stayAtTop() {
-    var touched = false, until = Date.now() + 15000, last = window.pageYOffset || 0, box = null;
+    var touched = false, until = Date.now() + 15000, last = window.pageYOffset || 0, lastBox = 0, box = null;
     ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, function () { touched = true; }, { capture: true, passive: true }); });
     function frame() { var a = document.activeElement; return a && a.tagName === "IFRAME" && a.id !== "hl-edit-bridge" ? a : null; }
-    document.addEventListener("scroll", function (ev) {
-      var t = ev.target === document ? window : ev.target, f = frame();
-      if (!box) box = document.getElementById("inner_wrapper");
-      if (touched || Date.now() > until || !f) { if (t === window) last = window.pageYOffset || 0; return; }
+    function undo() {
+      var f = frame();
+      if (!f || touched || Date.now() > until) return;
       try { f.blur(); } catch (e) {  }
-      if (t === window) window.scrollTo(0, last); else if (t === box) box.scrollTop = 0;
+      window.scrollTo(0, last);
+      if (box) box.scrollTop = lastBox;
+    }
+    window.addEventListener("blur", function () { window.setTimeout(undo, 0); window.setTimeout(undo, 250); });
+    document.addEventListener("scroll", function (ev) {
+      if (!box) box = document.getElementById("inner_wrapper");
+      var t = ev.target === document ? window : ev.target;
+      if (frame() && !touched && Date.now() <= until) { undo(); return; }
+      if (t === window) last = window.pageYOffset || 0; else if (t === box) lastBox = box.scrollTop;
     }, true);
   }
   stayAtTop();
@@ -484,7 +491,15 @@
     var lg = document.getElementById("layout-groups");
     if (!lg) return;
     var cal = lg.querySelector(":scope > .services-group:has(li[id^='cal-'])"), media = lg.querySelector(":scope > .services-group:has(#navidrome-card)");
-    lg.classList.toggle("hl-media-later", !!media && lg.querySelector(":scope > .services-group") !== media);
+    var later = !!media && lg.querySelector(":scope > .services-group") !== media;
+    lg.classList.toggle("hl-media-later", later);
+    // On a wide page the groups before and after the player group sit two to a row; a group that would be alone in its row takes the whole row.
+    all(":scope > .services-group", lg).forEach(function (g) { g.classList.remove("hl-span"); });
+    if (later) {
+      var rest = all(":scope > .services-group", lg).filter(function (g) { return g !== cal && g !== media && g.offsetHeight > 0; });
+      var at = rest.filter(function (g) { return media.compareDocumentPosition(g) & Node.DOCUMENT_POSITION_PRECEDING; }), to = rest.filter(function (g) { return at.indexOf(g) < 0; });
+      [at, to].forEach(function (part) { if (part.length % 2 === 1) part[part.length - 1].classList.add("hl-span"); });
+    }
     var off = !cal || !media || !window.matchMedia("(min-width: 1500px)").matches || document.documentElement.classList.contains("hl-jf-side") || lg.querySelector(":scope > .services-group") !== media;
     if (off) {
       if (lg.classList.contains("hl-cal-a") || lg.classList.contains("hl-cal-b")) { lg.classList.remove("hl-cal-a", "hl-cal-b"); lg.style.removeProperty("--hl-cal-h"); lg.style.removeProperty("--hl-cal-cell"); }
@@ -3359,9 +3374,11 @@
     // Removing asks once more. Cards that HomeLab fills in can be brought back from its list. The Navidrome card has no Remove.
     if (rm) {
       var last = (groupInfo(group) || { cards: [] }).cards.length === 1;
-      var why = c.hl || c.managed
+      var why = c.hl
         ? "It is removed from the dashboard. Restore it any time with Add card, from HomeLab's list, or with Undo in the control panel."
-        : "It is removed from the dashboard. Undo in the control panel restores it.";
+        : c.managed
+          ? "It is removed from the dashboard. Undo in the control panel brings it back as it was. Add card, from HomeLab's list, brings it back without its key."
+          : "It is removed from the dashboard. Undo in the control panel restores it.";
       var yes = button("Remove it", "hl-bad", function () {
         applyCard({ op: "remove", group: group, name: c.name }, "Card removed. Undo is in the control panel.", err, ctl.concat([yes, no]));
       }), no = button("Keep it", "", function () { ask.hidden = true; actions.hidden = false; save.focus(); });
@@ -3423,7 +3440,8 @@
     add2.addEventListener("click", function () {
       var ids = Object.keys(picks);
       if (!ids.length) { err.textContent = "Tick at least one card."; return; }
-      applyCard({ op: "add-list", ids: ids, group: gsel.value || undefined, tab: activeTab() }, "Cards added. Undo is in the control panel.", err, ctl);
+      var keyless = cat.some(function (x) { return x.plain && picks[x.id]; });
+      applyCard({ op: "add-list", ids: ids, group: gsel.value || undefined, tab: activeTab() }, keyless ? "Cards added. A card of an app has no key yet: open its pencil to enter it. Undo is in the control panel." : "Cards added. Undo is in the control panel.", err, ctl);
     });
     function show(which) {
       mine.hidden = which !== "new";

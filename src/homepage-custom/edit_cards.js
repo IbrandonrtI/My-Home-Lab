@@ -288,9 +288,11 @@
     // Removing asks once more. Cards that HomeLab fills in can be brought back from its list. The Navidrome card has no Remove.
     if (rm) {
       var last = (groupInfo(group) || { cards: [] }).cards.length === 1;
-      var why = c.hl || c.managed
+      var why = c.hl
         ? "It is removed from the dashboard. Restore it any time with Add card, from HomeLab's list, or with Undo in the control panel."
-        : "It is removed from the dashboard. Undo in the control panel restores it.";
+        : c.managed
+          ? "It is removed from the dashboard. Undo in the control panel brings it back as it was. Add card, from HomeLab's list, brings it back without its key."
+          : "It is removed from the dashboard. Undo in the control panel restores it.";
       var yes = button("Remove it", "hl-bad", function () {
         applyCard({ op: "remove", group: group, name: c.name }, "Card removed. Undo is in the control panel.", err, ctl.concat([yes, no]));
       }), no = button("Keep it", "", function () { ask.hidden = true; actions.hidden = false; save.focus(); });
@@ -352,7 +354,8 @@
     add2.addEventListener("click", function () {
       var ids = Object.keys(picks);
       if (!ids.length) { err.textContent = "Tick at least one card."; return; }
-      applyCard({ op: "add-list", ids: ids, group: gsel.value || undefined, tab: activeTab() }, "Cards added. Undo is in the control panel.", err, ctl);
+      var keyless = cat.some(function (x) { return x.plain && picks[x.id]; });
+      applyCard({ op: "add-list", ids: ids, group: gsel.value || undefined, tab: activeTab() }, keyless ? "Cards added. A card of an app has no key yet: open its pencil to enter it. Undo is in the control panel." : "Cards added. Undo is in the control panel.", err, ctl);
     });
     function show(which) {
       mine.hidden = which !== "new";

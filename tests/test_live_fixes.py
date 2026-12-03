@@ -172,6 +172,23 @@ class PlainCardsComeBack(LiveFixes):
         self.assertEqual(self.errors, [])
 
 
+    def test_an_app_card_added_from_the_list_does_not_mark_the_homelab_blocks_as_changed_and_says_it_has_no_key(self):
+        self.put_shipped()
+        text = self.hp_file("services.yaml") + "\n# >>> homelab stats >>>\n# <<< homelab stats <<<\n# >>> homelab calendar >>>\n# <<< homelab calendar <<<\n"
+        with open(os.path.join(os.path.dirname(self.services), "services.yaml"), "w", encoding="utf-8") as f:
+            f.write(text)
+        page = self.open()
+        self.edit(page)
+        page.locator('.services-group:has(#immich-card) > .hl-gadd').click()
+        page.locator(".hl-dlg").get_by_role("button", name="From HomeLab's list", exact=True).click()
+        page.locator('.hl-dlg input[aria-label="Speedtest Tracker"]').check()
+        page.locator(".hl-dlg").get_by_role("button", name="Add the ticked cards", exact=True).click()
+        self.wait_again(page, "Cards added. A card of an app has no key yet")
+        after = self.hp_file("services.yaml")
+        self.assertNotIn("customized", after)
+        self.assertIn("Speedtest Tracker", self.file_cards()["Network & DNS"])
+
+
 class SmallFixes(LiveFixes):
     def test_the_icon_chosen_in_the_layout_window_is_saved(self):
         page = self.open()
@@ -253,6 +270,11 @@ class SmallFixes(LiveFixes):
             self.assertEqual([g[0] for g in got][-1], "Media & Entertainment", "at %d px" % width)
             media = got[-1]
             self.assertTrue(all(g[1] <= media[1] for g in got), "at %d px Media & Entertainment is not above the groups before it: %s" % (width, got))
+            if width >= 1500:
+                page.evaluate("() => document.querySelector('.services-group[data-hl-group=\"Files & Photos\"]').remove()")
+                page.wait_for_function("() => document.querySelector('.services-group[data-hl-group=\"Network & DNS\"]').classList.contains('hl-span')", timeout=5000)
+                widths = page.evaluate("() => [...document.querySelectorAll('#layout-groups > .services-group')].map(g => Math.round(g.getBoundingClientRect().width))")
+                self.assertEqual(widths[0], widths[1], "a group alone in its row takes the whole row at %d px" % width)
             page.close()
 
     def test_no_resize_handle_or_group_button_is_covered_when_groups_and_cards_touch(self):
@@ -299,6 +321,9 @@ class SmallFixes(LiveFixes):
         page.wait_for_timeout(1500)
         self.assertEqual(page.evaluate("() => Math.round(window.pageYOffset)"), 0)
         self.assertEqual(page.evaluate("() => document.activeElement && document.activeElement.tagName"), "BODY")
+        page.evaluate("() => window.scrollTo(0, 300)")
+        page.wait_for_timeout(600)
+        self.assertEqual(page.evaluate("() => Math.round(window.pageYOffset)"), 300, "a scroll made later by a script stays")
 
     def test_removing_a_card_of_an_installer_app_says_it_comes_back_from_the_list_of_homelab(self):
         page = self.open()

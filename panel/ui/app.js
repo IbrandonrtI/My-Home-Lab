@@ -2168,7 +2168,7 @@ const EDIT_OPS = {
           keys: (c.keys || []).map(k => ({ field: String(k.field || ""), label: String(k.label || ""), set: !!k.set })) })) })),
       layout: ((S.layout && S.layout.tabs) || []).map(t => ({ name: t.name, rowsOk: !!t.rowsOk, perRow: t.perRow === undefined || t.perRow === null ? "" : String(t.perRow),
         groups: t.groups.map(g => ({ name: g.name, icon: g.icon || "", style: g.style || "", columns: g.columns === undefined || g.columns === null ? "" : String(g.columns), automatic: !!g.automatic, locked: !!g.locked, kind: g.kind || "" })) })),
-      hlcards: (S.hlcards || []).map(c => ({ id: c.id, name: c.name, group: c.group, icon: c.icon || "", description: c.description || "", extra: !!c.extra, in: c.in || "" })),
+      hlcards: (S.hlcards || []).map(c => ({ id: c.id, name: c.name, group: c.group, icon: c.icon || "", description: c.description || "", extra: !!c.extra, plain: !!c.plain, in: c.in || "" })),
       links: (S.links || []).map(g => ({ group: g.group, links: g.links.map(l => ({ name: l.name, href: l.href || "", icon: l.icon || "", abbr: l.abbr || "", description: l.description || "" })) })),
       linksVersion: S.linksVersion || "",
       colors: S.colors || {},
