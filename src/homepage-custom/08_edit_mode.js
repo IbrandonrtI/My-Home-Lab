@@ -435,16 +435,19 @@
     window.requestAnimationFrame(function () { queued = false; decorate(); if (bar) draw(); });
   }
 
-  // `tie` is for a pointer exactly on the middle of a card: the card being dragged takes the place of the card it is dropped on.
+  // `tie` is for a pointer on the middle of a card (within a pixel): the card being dragged takes the place of the card it is dropped on.
   function isBefore(r, x, y, grid, tie) {
-    if (!grid) return y < r.top + r.height / 2 || (tie && y === r.top + r.height / 2);
-    return y < r.top || (y <= r.bottom && (x < r.left + r.width / 2 || (tie && x === r.left + r.width / 2)));
+    if (!grid) return y < r.top + r.height / 2 || (tie && Math.abs(y - (r.top + r.height / 2)) <= 1);
+    return y < r.top || (y <= r.bottom && (x < r.left + r.width / 2 || (tie && Math.abs(x - (r.left + r.width / 2)) <= 1)));
   }
-  // A list whose items sit side by side (a grid with columns, or a row that wraps) is read left to right, row by row.
-  function sideBySide(ul) {
-    var cs = window.getComputedStyle(ul);
-    if (cs.display === "grid") return cs.gridTemplateColumns.split(" ").length > 1;
-    return /flex/.test(cs.display) && /^row/.test(cs.flexDirection) && cs.flexWrap !== "nowrap";
+  // A list whose items sit side by side (a grid with columns, or a row that wraps) is read left to right, row by row. A list that wraps but holds one item per row (a narrow group) is a column, so `items` (their boxes) tells which it is.
+  function sideBySide(ul, items) {
+    var cs = window.getComputedStyle(ul), side;
+    if (cs.display === "grid") side = cs.gridTemplateColumns.split(" ").length > 1;
+    else side = /flex/.test(cs.display) && /^row/.test(cs.flexDirection) && cs.flexWrap !== "nowrap";
+    if (!side || !items) return side;
+    var boxes = items.map(function (n) { return n.getBoundingClientRect(); });
+    return boxes.some(function (a, i) { return boxes.some(function (b, j) { return j > i && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4; }); });
   }
   function placeCard(d, x, y) {
     var under = document.elementsFromPoint(x, y), g = null;
@@ -454,7 +457,7 @@
     }
     if (!g) return;
     var ul = listOf(g), all = cardsOf(g), others = all.filter(function (c) { return c !== d.el; });
-    var grid = sideBySide(ul), ref = null;
+    var grid = sideBySide(ul, all), ref = null;
     for (var j = 0; j < others.length; j++) {
       if (isBefore(others[j].getBoundingClientRect(), x, y, grid, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
     }

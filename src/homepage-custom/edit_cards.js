@@ -288,7 +288,7 @@
     // Removing asks once more. Cards that HomeLab fills in can be brought back from its list. The Navidrome card has no Remove.
     if (rm) {
       var last = (groupInfo(group) || { cards: [] }).cards.length === 1;
-      var why = c.hl
+      var why = c.hl || c.managed
         ? "It is removed from the dashboard. Restore it any time with Add card, from HomeLab's list, or with Undo in the control panel."
         : "It is removed from the dashboard. Undo in the control panel restores it.";
       var yes = button("Remove it", "hl-bad", function () {

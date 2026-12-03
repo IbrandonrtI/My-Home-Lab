@@ -279,3 +279,14 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **S8.** Drops (34, 65). Drop a card exactly on the middle of another in Media & Entertainment and in a one-column group, in both directions: it takes that card's place. Drag a link into another group and below its last link (also just below the group's bottom edge): it goes last.
 - **S9.** The bar (61, 99). On Home, Stats and Links the text in the bar is one line, and on Links it says *links*.
 - **S10.** Light theme (128). Give a card and a link yellow, in the light theme: say the text color and the box color of the card (computed values) and whether the text is readable.
+
+## T. Fixes after the second live run (edit-mode-41)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password.
+
+- **T1.** Wide pages (S6). Move *Media & Entertainment* down in the Layout window and Save. At 1200, 1440, 1500, 1700 and 2300 px wide the Home tab shows the groups in the order of the window, with Media & Entertainment as wide as the page in its own place. Say the top of each group at each width. Move it back up: it is first, beside the other groups, at every width. Check the calendar is not cut off.
+- **T2.** One-column drops (S8). In Network & DNS drag the last card onto the middle of the first one: it takes the first place. Repeat upward and downward in Media & Entertainment and with the Downloaders row. If it still fails, write down for the first card: its box, `getComputedStyle` of the list (display, flex-flow, grid-template-columns) and the pointer position.
+- **T3.** Handles and buttons (S2). As S2 on Home, Stats and Links, now at 1200, 1440, 1500 and 1700 px: every resize handle, Edit group and Add card returns itself at its middle. Say any that do not, and the gap in pixels between the two groups concerned.
+- **T4.** The player at the bottom. With Media & Entertainment moved down, reload Home: it opens at the top, not at the login of the player. Scroll down by hand: the page scrolls normally.
+- **T5.** Remove the Speedtest card: the question says it comes back from HomeLab's list. Put it back with Add card and say where it lands in the group.
+- **T6.** Put everything back with Undo and compare with the backup as before.

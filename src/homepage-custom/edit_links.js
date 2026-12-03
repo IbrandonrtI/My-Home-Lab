@@ -62,7 +62,7 @@
       });
     }
     if (!g) return;
-    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null, side = sideBySide(ul);
+    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null, side = sideBySide(ul, all.map(function (n) { return n.querySelector(":scope > a") || n; }));
     for (var j = 0; j < others.length; j++) {
       if (isBefore((others[j].querySelector(":scope > a") || others[j]).getBoundingClientRect(), x, y, side, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
     }

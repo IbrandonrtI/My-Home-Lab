@@ -464,12 +464,28 @@
     root.style.setProperty("--hl-night", n.toFixed(2));
   }
 
+  // A page that is opened with the player group low on the page must not jump down to the login of the player: a frame that takes the focus when it loads scrolls the page to itself. Until the person scrolls, clicks or types, a scroll caused by a frame is undone.
+  function stayAtTop() {
+    var touched = false, until = Date.now() + 15000, last = window.pageYOffset || 0, box = null;
+    ["wheel", "touchstart", "pointerdown", "keydown"].forEach(function (n) { window.addEventListener(n, function () { touched = true; }, { capture: true, passive: true }); });
+    function frame() { var a = document.activeElement; return a && a.tagName === "IFRAME" && a.id !== "hl-edit-bridge" ? a : null; }
+    document.addEventListener("scroll", function (ev) {
+      var t = ev.target === document ? window : ev.target, f = frame();
+      if (!box) box = document.getElementById("inner_wrapper");
+      if (touched || Date.now() > until || !f) { if (t === window) last = window.pageYOffset || 0; return; }
+      try { f.blur(); } catch (e) {  }
+      if (t === window) window.scrollTo(0, last); else if (t === box) box.scrollTop = 0;
+    }, true);
+  }
+  stayAtTop();
+
   var calWatch = null, calChrome = 70;
   function calendar() {
     var lg = document.getElementById("layout-groups");
     if (!lg) return;
     var cal = lg.querySelector(":scope > .services-group:has(li[id^='cal-'])"), media = lg.querySelector(":scope > .services-group:has(#navidrome-card)");
-    var off = !cal || !media || !window.matchMedia("(min-width: 1500px)").matches || document.documentElement.classList.contains("hl-jf-side");
+    lg.classList.toggle("hl-media-later", !!media && lg.querySelector(":scope > .services-group") !== media);
+    var off = !cal || !media || !window.matchMedia("(min-width: 1500px)").matches || document.documentElement.classList.contains("hl-jf-side") || lg.querySelector(":scope > .services-group") !== media;
     if (off) {
       if (lg.classList.contains("hl-cal-a") || lg.classList.contains("hl-cal-b")) { lg.classList.remove("hl-cal-a", "hl-cal-b"); lg.style.removeProperty("--hl-cal-h"); lg.style.removeProperty("--hl-cal-cell"); }
       return;
@@ -2589,16 +2605,19 @@
     window.requestAnimationFrame(function () { queued = false; decorate(); if (bar) draw(); });
   }
 
-  // `tie` is for a pointer exactly on the middle of a card: the card being dragged takes the place of the card it is dropped on.
+  // `tie` is for a pointer on the middle of a card (within a pixel): the card being dragged takes the place of the card it is dropped on.
   function isBefore(r, x, y, grid, tie) {
-    if (!grid) return y < r.top + r.height / 2 || (tie && y === r.top + r.height / 2);
-    return y < r.top || (y <= r.bottom && (x < r.left + r.width / 2 || (tie && x === r.left + r.width / 2)));
+    if (!grid) return y < r.top + r.height / 2 || (tie && Math.abs(y - (r.top + r.height / 2)) <= 1);
+    return y < r.top || (y <= r.bottom && (x < r.left + r.width / 2 || (tie && Math.abs(x - (r.left + r.width / 2)) <= 1)));
   }
-  // A list whose items sit side by side (a grid with columns, or a row that wraps) is read left to right, row by row.
-  function sideBySide(ul) {
-    var cs = window.getComputedStyle(ul);
-    if (cs.display === "grid") return cs.gridTemplateColumns.split(" ").length > 1;
-    return /flex/.test(cs.display) && /^row/.test(cs.flexDirection) && cs.flexWrap !== "nowrap";
+  // A list whose items sit side by side (a grid with columns, or a row that wraps) is read left to right, row by row. A list that wraps but holds one item per row (a narrow group) is a column, so `items` (their boxes) tells which it is.
+  function sideBySide(ul, items) {
+    var cs = window.getComputedStyle(ul), side;
+    if (cs.display === "grid") side = cs.gridTemplateColumns.split(" ").length > 1;
+    else side = /flex/.test(cs.display) && /^row/.test(cs.flexDirection) && cs.flexWrap !== "nowrap";
+    if (!side || !items) return side;
+    var boxes = items.map(function (n) { return n.getBoundingClientRect(); });
+    return boxes.some(function (a, i) { return boxes.some(function (b, j) { return j > i && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4; }); });
   }
   function placeCard(d, x, y) {
     var under = document.elementsFromPoint(x, y), g = null;
@@ -2608,7 +2627,7 @@
     }
     if (!g) return;
     var ul = listOf(g), all = cardsOf(g), others = all.filter(function (c) { return c !== d.el; });
-    var grid = sideBySide(ul), ref = null;
+    var grid = sideBySide(ul, all), ref = null;
     for (var j = 0; j < others.length; j++) {
       if (isBefore(others[j].getBoundingClientRect(), x, y, grid, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
     }
@@ -3340,7 +3359,7 @@
     // Removing asks once more. Cards that HomeLab fills in can be brought back from its list. The Navidrome card has no Remove.
     if (rm) {
       var last = (groupInfo(group) || { cards: [] }).cards.length === 1;
-      var why = c.hl
+      var why = c.hl || c.managed
         ? "It is removed from the dashboard. Restore it any time with Add card, from HomeLab's list, or with Undo in the control panel."
         : "It is removed from the dashboard. Undo in the control panel restores it.";
       var yes = button("Remove it", "hl-bad", function () {
@@ -3535,7 +3554,7 @@
       });
     }
     if (!g) return;
-    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null, side = sideBySide(ul);
+    var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null, side = sideBySide(ul, all.map(function (n) { return n.querySelector(":scope > a") || n; }));
     for (var j = 0; j < others.length; j++) {
       if (isBefore((others[j].querySelector(":scope > a") || others[j]).getBoundingClientRect(), x, y, side, !!(others[j].compareDocumentPosition(d.el) & Node.DOCUMENT_POSITION_FOLLOWING))) { ref = others[j]; break; }
     }

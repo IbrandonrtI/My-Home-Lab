@@ -1490,6 +1490,14 @@ html.hl-jf-side #hl-jf-slot { display: block; flex: 1 1 auto; min-height: 340px;
   html.hl-jf-side #inner_wrapper #layout-groups:has(#navidrome-card) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
+/* With the Media & Entertainment group anywhere but first (the script sets hl-media-later), a wide page keeps the order of the layout: two equal columns, the player group as wide as the page in its own place. */
+@media (min-width: 1500px) {
+  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group { grid-column: auto; grid-row: auto; }
+  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group:has(#navidrome-card) { grid-column: 1 / -1; grid-row: auto; }
+  html #inner_wrapper #layout-groups.hl-media-later:has(#navidrome-card) > .services-group:has(li[id^="cal-"]) { grid-column: 1 / -1; grid-row: auto; align-self: start; }
+}
+
 /* One slim strip on a wide screen: the name on the left, the gauges and graph in the middle, the clock over the weather on the right. Below 1480 pixels the header keeps its two rows. */
 @media (min-width: 1480px) {
   #inner_wrapper #widgets-wrap.hl-stats-on { display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 0; padding: 8px 10px !important; }
@@ -1630,8 +1638,8 @@ html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { conten
 @media (max-width: 700px) { #hl-editbar { display: none !important; } }
 
 html.hl-editing #inner_wrapper { padding-bottom: 90px; }
-/* The Add card and Edit group buttons of a group sit just above it, so the first group of the page leaves room for them under the tabs. */
-html.hl-editing #inner_wrapper #layout-groups:has(> .services-group) { padding-top: 26px; }
+/* The Add card and Edit group buttons of a group sit just above it, so every group leaves room for them: under the tabs, and between it and the group above, where they would cover the bottom handles of its cards. */
+html.hl-editing #inner_wrapper #layout-groups > .services-group { margin-top: 30px; }
 html.hl-editing iframe:not(#hl-edit-bridge) { pointer-events: none; }
 html.hl-editing li.service, html.hl-editing li.service a, html.hl-editing li.service img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 html.hl-editing li.service[data-hl-move="1"] { position: relative; cursor: grab; }
@@ -1810,7 +1818,11 @@ html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz-n::after { left: 50%; top: 3px; height: 3px; width: min(40px, 60%); transform: translateX(-50%); }
 .hl-rz:hover::after, .hl-rz:focus-visible::after { background: rgba(var(--lk-accent, 138, 180, 255), 0.95); }
 .services-group[data-hl-size] > .hl-rz { z-index: 6; }
-.services-group[data-hl-size] > .hl-rz-e { right: -11px; }
+.services-group[data-hl-size] > .hl-rz-e { right: -7px; width: 6px; }
+.services-group[data-hl-size] > .hl-rz-w { left: -7px; width: 6px; }
+/* The side handles of a card sit inside it, and those of a group just outside it, so two groups that touch do not put a card handle over a group handle. */
+li.service[data-hl-size] > .hl-rz-e { right: 1px; width: 7px; }
+li.service[data-hl-size] > .hl-rz-w { left: 1px; width: 7px; }
 .services-group[data-hl-size] > .hl-rz-s { bottom: -11px; }
 .services-group[data-hl-size] > .hl-rz-se { right: -11px; bottom: -11px; }
 [data-hl-size^="top:"] > .hl-rz-e { top: 6px; bottom: 6px; right: 0; }

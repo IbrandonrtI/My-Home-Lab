@@ -1,4 +1,5 @@
 """Fixes found by the live test of edit-mode-39 (edit-mode-40)."""
+import math
 import os
 import sys
 import unittest
@@ -244,12 +245,90 @@ class SmallFixes(LiveFixes):
         css = open(os.path.join(base.helpers.ROOT, "homepage-config", "custom.css"), encoding="utf-8").read()
         self.assertNotIn(".services-group:has(#navidrome-card) { order: -1;", css)
 
+    def test_a_wide_page_keeps_the_order_of_the_groups_when_media_and_entertainment_is_not_first(self):
+        for width in (1200, 1440, 1500, 1700, 2300):
+            page = self.open(width)
+            page.wait_for_selector(".services-group[data-hl-group]", state="attached")
+            got = page.evaluate("""() => [...document.querySelectorAll('#layout-groups > .services-group')].filter(g => g.offsetHeight > 0).map(g => [g.getAttribute('data-hl-group'), Math.round(g.getBoundingClientRect().top), Math.round(g.getBoundingClientRect().left)])""")
+            self.assertEqual([g[0] for g in got][-1], "Media & Entertainment", "at %d px" % width)
+            media = got[-1]
+            self.assertTrue(all(g[1] <= media[1] for g in got), "at %d px Media & Entertainment is not above the groups before it: %s" % (width, got))
+            page.close()
+
+    def test_no_resize_handle_or_group_button_is_covered_when_groups_and_cards_touch(self):
+        for width, col_gap, row_gap in ((1440, 0, 0), (1440, 4, 6), (1200, 18, 8)):
+            page = self.open(width)
+            page.add_style_tag(content=".services-group li.service { margin-bottom: 0 !important; } #layout-groups { column-gap: %dpx !important; row-gap: %dpx !important; }" % (col_gap, row_gap))
+            self.edit(page)
+            bad = page.evaluate("""() => {
+                const out = [];
+                for (const z of document.querySelectorAll('.hl-rz, .hl-gadd, .hl-gedit-c')) {
+                    const r = z.getBoundingClientRect();
+                    if (!r.width || !r.height) continue;
+                    const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                    if (hit && hit.closest('#hl-editbar')) continue;
+                    if (hit !== z && !z.contains(hit)) out.push(z.className + ' of ' + (z.parentNode.id || z.parentNode.getAttribute('data-hl-group')) + ' is covered by ' + (hit && hit.className));
+                }
+                return out;
+            }""")
+            self.assertEqual(bad, [], "at %d px with gaps %d and %d" % (width, col_gap, row_gap))
+            page.close()
+
+    def test_a_card_dropped_on_the_card_above_in_a_list_that_wraps_with_one_card_per_row_takes_its_place(self):
+        page = self.open()
+        page.evaluate("""() => { const t = document.getElementById('tailscale-card'), c = t.cloneNode(true); c.id = 'speedtest-card'; c.setAttribute('data-name', 'Speedtest'); t.parentNode.appendChild(c);
+            const u = t.parentNode; u.style.setProperty('display', 'flex', 'important'); u.style.setProperty('flex-flow', 'row wrap', 'important'); u.style.setProperty('margin-left', '-0.9px');
+            u.querySelectorAll(':scope > li').forEach(l => { l.style.setProperty('flex', '1 1 230px', 'important'); l.style.setProperty('margin-bottom', '0', 'important'); }); }""")
+        self.edit(page)
+        names = lambda: page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.id)")
+        self.assertEqual(names(), ["tailscale-card", "adguard-card", "speedtest-card"])
+        x, y = self.centre(page, "#speedtest-card")
+        tx, ty = self.centre(page, "#tailscale-card")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 8, y + 8, steps=3)
+        page.mouse.move(math.ceil(tx), math.ceil(ty) - 1, steps=25)
+        page.wait_for_timeout(400)
+        page.mouse.up()
+        self.assertEqual(names(), ["speedtest-card", "tailscale-card", "adguard-card"])
+
+    def test_a_frame_that_takes_the_focus_while_the_page_loads_does_not_scroll_the_page_to_itself(self):
+        page = self.open()
+        page.evaluate("""() => { const f = document.createElement('iframe'); f.id = 'login-frame'; f.style.cssText = 'display:block;width:300px;height:80px;margin-top:900px';
+            f.srcdoc = '<input autofocus>'; document.body.appendChild(f); }""")
+        page.wait_for_timeout(1500)
+        self.assertEqual(page.evaluate("() => Math.round(window.pageYOffset)"), 0)
+        self.assertEqual(page.evaluate("() => document.activeElement && document.activeElement.tagName"), "BODY")
+
+    def test_removing_a_card_of_an_installer_app_says_it_comes_back_from_the_list_of_homelab(self):
+        page = self.open()
+        self.edit(page)
+        self.pencil(page, "Tailscale").click()
+        page.locator(".hl-dlg").get_by_role("button", name="Remove", exact=True).click()
+        self.assertIn("HomeLab's list", page.locator(".hl-confirm").inner_text())
+
     def test_a_light_color_gets_a_lighter_tint_and_the_text_keeps_the_theme_color(self):
         p = base.helpers.panel()
         rule = p.color_rule("card:tailscale-card", "#facc15")
         self.assertIn("rgb(250, 204, 21) 14%", rule)
         self.assertIn("var(--lk-text)", rule)
         self.assertIn("rgb(58, 123, 213) 26%", p.color_rule("card:tailscale-card", "#3a7bd5"))
+
+    def test_the_last_card_of_a_column_of_three_dropped_on_the_middle_of_the_first_takes_its_place(self):
+        page = self.open()
+        page.evaluate("""() => { const t = document.getElementById('tailscale-card'), c = t.cloneNode(true); c.id = 'speedtest-card'; c.setAttribute('data-name', 'Speedtest'); c.querySelector('.service-name') && (c.querySelector('.service-name').textContent = 'Speedtest'); t.parentNode.appendChild(c); }""")
+        self.edit(page)
+        names = lambda: page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.id)")
+        self.assertEqual(names(), ["tailscale-card", "adguard-card", "speedtest-card"])
+        x, y = self.centre(page, "#speedtest-card")
+        tx, ty = self.centre(page, "#tailscale-card")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(x + 8, y + 8, steps=3)
+        page.mouse.move(tx, ty, steps=25)
+        page.wait_for_timeout(400)
+        page.mouse.up()
+        self.assertEqual(names(), ["speedtest-card", "tailscale-card", "adguard-card"])
 
 
 if __name__ == "__main__":
