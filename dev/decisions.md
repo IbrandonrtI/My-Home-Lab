@@ -182,3 +182,9 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Decision.** The scroll guard keeps every scroll that a script asks for (`scrollTo`, `scroll`, `scrollBy`, `scrollTop`), whenever it is made, and undoes only the jump that a frame causes by taking the focus. The earlier rule undid any scroll made within three seconds after a frame took the focus, so on a slow first load, where the player frame takes the focus about when a script scrolls, a script scroll was put back to the top.
 
 **Consequence.** A widened group in a row of groups takes room from the groups beside it (they share the rest of the row, down to 300 px each, and then drop to the next row); this is how a row of groups is laid out, not a fault of the handle.
+
+## Fix after the sixth live run of edit mode (edit-mode-47)
+
+**Decision.** The number box in the Layout window ("Columns") is styled like the other boxes of the window and is wide enough for its word. It had no style of its own, so it showed white and cut the word to "Colum".
+
+**Consequence.** After a cold load with the player group low on the page, a polling probe in a headless browser can still read the page at the player for a tenth of a second or so before the guard puts it back; a frame cannot be stopped from taking the focus from the page (`inert` on the frame does not stop it), so the guard undoes the jump when the browser reports it. A scroll that a script asks for is never undone.

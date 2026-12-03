@@ -317,3 +317,7 @@ Retest this. Take the screenshot after each step as before. Do not print any key
 
 - **W1.** Cold load (V1) again, 6 loads in new browsers at 1440 and 1200 px with Media & Entertainment moved down. Before the script scroll, `#inner_wrapper.scrollTop` stays 0. Then run `document.getElementById('inner_wrapper').scrollTo(0, 700)` at 3 s, 6 s and 9 s in different loads: it stays at 700 at 50, 500, 1000 and 2000 ms, also in the first load after a pause. Say the highest scrollTop before the script scroll.
 - **W2.** Undo everything and compare with the backup as before.
+
+## X. Layout window (edit-mode-47)
+
+- **X1.** Open Layout in edit mode and take a screenshot of the first group rows. The "Columns" box has the same dark look as the other boxes and shows the whole word. Say its width.

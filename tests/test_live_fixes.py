@@ -394,6 +394,15 @@ class SmallFixes(LiveFixes):
             self.assertEqual(page.evaluate("() => Math.round(document.getElementById('inner_wrapper').scrollTop)"), 400, "a later scroll by a script stays")
             page.close()
 
+    def test_the_columns_box_of_the_layout_window_is_styled_like_the_other_boxes_and_wide_enough_for_its_word(self):
+        page = self.open()
+        self.edit(page)
+        self.open_layout(page)
+        info = page.evaluate("""() => { const i = document.querySelector('.hl-dlg .hl-lrow input[type="number"]'), c = getComputedStyle(i), t = getComputedStyle(document.querySelector('.hl-dlg select')), m = document.createElement('canvas').getContext('2d');
+            m.font = c.font; return [c.backgroundColor, t.backgroundColor, i.getBoundingClientRect().width, m.measureText('Columns').width + parseFloat(c.paddingLeft) + parseFloat(c.paddingRight)]; }""")
+        self.assertEqual(info[0], info[1], "the box has the background of the other boxes")
+        self.assertGreaterEqual(info[2], info[3], "the word Columns fits in the box")
+
     def test_a_script_scroll_made_right_after_a_frame_took_the_focus_stays(self):
         for kind in ("scrollTop", "scrollTo"):
             page = self.open()
