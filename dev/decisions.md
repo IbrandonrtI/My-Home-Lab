@@ -261,7 +261,8 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 
 - The "Downloaders" and "Watching" title items of a row of cards keep the full width of the row when the row becomes a flowing row (live and saved), so the title is never squeezed between cards.
 - When a height is given to one item in a row where the tallest item stretched the others, the others are first given the height they were showing (`pinRow`), so they do not fall to their smallest size. These heights are part of the same change and are saved with it.
+- A height is read back from the page after it is set. When the item shows more than was asked (a margin or padding of its card adds to it), the height that is set and saved is lowered by that much, so the item has exactly the height asked for, live and after Save. This also holds for the neighbours that are pinned. The least height of an item is measured with the item not stretched, whatever the row does.
 
-**Why.** Run 17 found the Downloaders title was squeezed next to a card, and that giving one Preview tile a height made the tiles beside it collapse.
+**Why.** Run 17 found the Downloaders title was squeezed next to a card, and that giving one Preview tile a height made the tiles beside it collapse. Run 18 found the pinned tiles 8 px taller than they were, and the pulled tile stopping 16 px above its first height.
 
 **Not changed.** The three open design choices stay with the user: group width with the keyboard, clock and weather alignment, and a slim Navidrome bar beside the tall Jellyfin card.

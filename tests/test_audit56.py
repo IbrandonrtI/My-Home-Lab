@@ -103,6 +103,30 @@ class Audit56(base.EditMode):
         self.assertGreater(self.box(page, NET)["h"], 120)
         self.assertLess(abs(self.box(page, FILES)["h"] - a), 1.5)
 
+    def test_tiles_with_a_margin_below_their_box_keep_exactly_their_height_beside_a_tile_that_is_given_one(self):
+        page = self.open(1400)
+        page.add_style_tag(content=".service-card { height: auto !important; margin-bottom: 8px; }")
+        page.evaluate("""() => {
+          const ul = document.querySelector('.services-group ul.services-list');
+          ul.className = 'services-list grid grid-cols-1 md:grid-cols-4';
+          ul.setAttribute('style', 'display:grid;grid-template-columns:repeat(4,minmax(0,1fr));column-gap:8px');
+          const mk = (id, t, tall) => '<li id="' + id + '" class="service" data-name="' + t + '"><div class="service-card"><div class="service-block"><div class="service-block-value">1</div><div class="service-block-label">' + t + '</div></div>' + (tall ? '<div style="height:120px"></div>' : '') + '</div></li>';
+          ul.innerHTML = mk('stat-lastbackup', 'Last', 0) + mk('stat-containers', 'Cont', 0) + mk('stat-updates', 'Upd', 0) + mk('stat-folders', 'Fold', 1);
+        }""")
+        self.edit(page)
+        ids = ["stat-lastbackup", "stat-containers", "stat-updates", "stat-folders"]
+        heights = lambda: page.evaluate("(ids) => ids.map(i => document.getElementById(i).getBoundingClientRect().height)", ids)
+        h0 = heights()
+        page.evaluate("() => document.getElementById('stat-lastbackup').scrollIntoView({block: 'center'})")
+        self.pull(page, "#stat-lastbackup > .hl-rz-s", 0, 60)
+        h1 = heights()
+        self.assertLess(abs(h1[0] - (h0[0] + 60)), 2, "the pulled tile follows the pointer")
+        for i in (1, 2, 3):
+            self.assertLess(abs(h1[i] - h0[i]), 1.5, "the tiles beside it keep exactly the height they showed")
+        self.pull(page, "#stat-lastbackup > .hl-rz-s", 0, -60)
+        h2 = heights()
+        self.assertLess(abs(h2[0] - h0[0]), 2, "and it can be made as small as it was")
+
     def test_the_size_follows_the_pointer_to_the_pixel(self):
         page = self.open(1440)
         self.edit(page)

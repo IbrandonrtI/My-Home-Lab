@@ -2767,6 +2767,16 @@
       rowTops();
     }
   }
+  // Gives an item a height and reads back what the page really gives it. When the item and its box show more than was asked (a margin or padding of the card is added to the height), the height is lowered by that much, so the item has exactly the height asked for, live and after Save. Returns the height that was set.
+  function fitHeight(n, h) {
+    showSize(n, 0, h);
+    var a = n.getBoundingClientRect().height;
+    if (a > h + 0.5 && a < h + 40) {
+      h = Math.max(0, Math.floor(h - (a - h)));
+      showSize(n, 0, h);
+    }
+    return h;
+  }
   // The box that lays an item out in a row: the nearest ancestor that is not display: contents (the charts sit in such elements).
   function rowBox(n) {
     var p = n.parentNode;
@@ -2783,7 +2793,7 @@
       var shown = s.getBoundingClientRect().height, natural = naturalHeight(s);
       if (shown > 0 && shown - natural > 1.5 && /^(0px|auto)$/.test(window.getComputedStyle(s).minHeight)) pins.push([s, Math.ceil(shown)]);
     });
-    pins.forEach(function (p) { showSize(p[0], 0, p[1]); noteSize(p[0], undefined, p[1], 0, -1000, 0); });
+    pins.forEach(function (p) { var m = fitHeight(p[0], p[1]); noteSize(p[0], undefined, m, 0, -1000, 0); });
   }
   // A row where an item has a height of its own does not stretch the others to the tallest item, so every card, group or chart keeps its own height. The attribute is the one the saved rules of the control panel do with :has.
   function rowTops() {
@@ -2806,9 +2816,12 @@
     // Measured with the row not stretching, so an item that the tallest item of its row stretches can be made smaller than that.
     var row = rowBox(n), marked = !!row && row.hasAttribute("data-hl-top");
     if (row && !marked) row.setAttribute("data-hl-top", "1");
+    var keepSelf = n.style.getPropertyValue("align-self");
+    n.style.setProperty("align-self", "flex-start", "important");
     n.style.setProperty("min-height", "0", "important");
     if (f) f.style.setProperty("min-height", "0", "important");
     var h = n.getBoundingClientRect().height;
+    if (keepSelf) n.style.setProperty("align-self", keepSelf); else n.style.removeProperty("align-self");
     if (keep) n.style.setProperty("min-height", keep, "important"); else n.style.removeProperty("min-height");
     if (f) { if (keepKid) f.style.setProperty("min-height", keepKid, "important"); else f.style.removeProperty("min-height"); }
     if (row && !marked) row.removeAttribute("data-hl-top");
@@ -3015,7 +3028,7 @@
       document.documentElement.classList.add("hl-dragmode");
     }
     var k = kindOf(rz.el);
-    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, whole(rz.sh + rz.sy * (e.clientY - rz.y)))); showSize(rz.el, 0, rz.nh); }
+    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, whole(rz.sh + rz.sy * (e.clientY - rz.y)))); rz.nh = fitHeight(rz.el, rz.nh); }
     if (rz.w) {
       rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, whole(rz.sw + rz.sx * (e.clientX - rz.x)))), rz.grp);
       rz.nw = rz.put.w;
@@ -3172,7 +3185,7 @@
     // An arrow key that should make the item smaller, when it already is as small as its content allows, says so and changes nothing.
     if ((useH && dy < 0 && h > Math.ceil(r.height) + 1) || (useW && dx < 0 && w > Math.ceil(r.width) + 1)) { say("It is already as small as it can be and still show everything."); return; }
     var put = null;
-    if (h) { pinRow(n); showSize(n, 0, h); }
+    if (h) { pinRow(n); h = fitHeight(n, h); }
     if (w) {
       put = putWidth(n, w, grp);
       rowFix();
