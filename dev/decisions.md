@@ -214,3 +214,11 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** The audit found top and left handles that moved other items, changed the order, or did nothing, and a page that jumped on the first pull at wide windows. A handle that cannot do what it shows is worse than no handle. The keyboard focus is taken from the hidden sign-in frame when Edit mode opens, so that Escape reaches the page.
 
 **Consequence.** Stage 2 (edit-mode-52) saves widths as a share of the row, and fixes the lock in the Layout window, the chart height while held, the Stats tiles order, the Look slider at 0 and the keyboard cases.
+
+## Widths of groups as a share of the row (edit-mode-53)
+
+**Decision.** The width of a group, and of a group of links, is saved as a whole number of per cent of its row (5 to 100), written as `width: calc(100% * N / 100)` (for groups of links, `calc((100% - 18px) * N / 100)`, because of the gap between them). The dashboard works the share out when Save is pressed and, after a pull, gives the group exactly that width, so what is seen is what a reload shows. Cards, links, charts and the clock and weather stay in pixels, in steps of 20. A width in pixels that an older version saved for a group is changed to a share, for a row of 1300 pixels (a window of 1440), the next time the panel writes sizes. The mark at the end of each rule shows it as `N%`.
+
+**Why.** Run 11 found a group saved at 540 px that showed 486 px at 1920 and left a gap at 820. A share keeps the same look at every width, and it is the base for the next fixes.
+
+**Consequence.** The other groups of a row still share the room that is left. The panel refuses a share for anything but a group or a group of links, and outside 5 to 100.

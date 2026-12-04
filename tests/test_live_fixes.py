@@ -458,7 +458,8 @@ class SmallFixes(LiveFixes):
         fresh.add_style_tag(content=self.saved_css())
         fresh.evaluate("() => window.hlFreeFlow()")
         fresh.wait_for_timeout(200)
-        self.assertEqual(self.rect(fresh, files)["w"], saved, "the saved width counts on a wide page")
+        self.assertEqual(self.saved_sizes()["group:Files & Photos"].get("u"), "%")
+        self.assertLess(abs(self.rect(fresh, files)["w"] - saved * self.row_room(fresh, files) / 100), 1.5, "the saved width counts on a wide page")
         fresh.close()
 
     def place(self, page, selector):

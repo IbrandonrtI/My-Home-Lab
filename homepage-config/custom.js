@@ -2901,6 +2901,32 @@
   }
   // The height shown is that of the outer box, the one the handles sit on, so the number matches what is seen even where the item has padding of its own.
   function visibleH(n) { return Math.round(n.getBoundingClientRect().height); }
+  // A group, or a group of links, is saved as a share of its row, so it looks the same at every width of the window. The groups of links have a gap of 18 px between them that is not part of the share.
+  var SHARE_GAP = 18, SHARE_MIN = 5;
+  function rowRoom(n) {
+    var p = n.parentNode, cs = window.getComputedStyle(p), room = p.getBoundingClientRect().width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    return Math.max(100, room - (kindOf(n) === "bgroup" ? SHARE_GAP : 0));
+  }
+  function shareOf(n, w) { return Math.min(100, Math.max(SHARE_MIN, Math.round(w * 100 / rowRoom(n)))); }
+  function shareKind(n) { var k = kindOf(n); return k === "group" || k === "bgroup"; }
+  // After a pull, the group takes exactly the width that will be saved, so what is seen is what a reload shows.
+  function shareFix(n) {
+    var cur = sized[n.getAttribute("data-hl-size")];
+    if (!shareKind(n) || !cur || typeof cur.w !== "number") return;
+    showSize(n, Math.round(shareOf(n, cur.w) * rowRoom(n) / 100), 0);
+  }
+  function sizesOut() {
+    var out = {};
+    Object.keys(sized).forEach(function (key) {
+      var v = sized[key], el = null;
+      if (v && typeof v === "object" && typeof v.w === "number" && (key.indexOf("group:") === 0 || key.indexOf("bgroup:") === 0)) {
+        Array.prototype.some.call(document.querySelectorAll("[data-hl-size]"), function (n) { if (n.getAttribute("data-hl-size") === key) { el = n; return true; } return false; });
+        if (el) { v = { w: shareOf(el, v.w), u: "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
+      }
+      out[key] = v;
+    });
+    return out;
+  }
   function noteSize(n, w, h, startW, startH, shownW) {
     var key = n.getAttribute("data-hl-size"), cur = sized[key];
     if (cur === null || (cur && cur.reset)) cur = { w: null, h: null };
@@ -2967,8 +2993,10 @@
     d.ghost.remove();
     document.documentElement.classList.remove("hl-dragmode");
     noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh, d.put ? d.put.shown : 0);
+    if (d.w) shareFix(d.el);
     noteFlow(d.el);
     noteGroup(d.grp, d.put);
+    if (d.grp) shareFix(d.grp.el);
     if (kindOf(d.el) === "group") forgetGroup(d.el);
     discard = 0;
     rowFix();
@@ -2978,8 +3006,14 @@
   function resetSize(z) {
     var n = z.parentNode, key = n.getAttribute("data-hl-size");
     clearSize(n);
+    // A size that was only pulled on this page, and not saved before, has nothing to take away: the item is back to what is saved and Save has nothing to write for it.
+    var was = n.getBoundingClientRect();
     n.setAttribute("data-hl-reset", "1");
-    sized[key] = null;
+    var now = n.getBoundingClientRect();
+    if (Math.abs(now.width - was.width) < 0.5 && Math.abs(now.height - was.height) < 0.5) {
+      n.removeAttribute("data-hl-reset");
+      delete sized[key];
+    } else sized[key] = null;
     // A list that was turned into a row that wraps for this size goes back to its columns when no card in it has a width of its own any more.
     var list = n.parentNode;
     if (list && list.hasAttribute && list.hasAttribute("data-hl-flow") && !Array.prototype.some.call(list.children, function (c) { return c !== n && c.style && c.style.getPropertyValue("width"); })) {
@@ -3104,8 +3138,10 @@
       rowFix();
     }
     noteSize(n, put ? put.w : undefined, h, -1000, -1000, put ? put.shown : 0);
+    if (put) shareFix(n);
     noteFlow(n);
     noteGroup(grp, put);
+    if (grp) shareFix(grp.el);
     if (k === "group") forgetGroup(n);
     discard = 0;
     refresh();
@@ -3161,7 +3197,7 @@
     draw();
     joinStart();
     var sent = read(), data = { tab: activeTab(), groups: sent };
-    if (Object.keys(sized).length) data.sizes = sized;
+    if (Object.keys(sized).length) data.sizes = sizesOut();
     // Cards and links are separate files with their own panel changes. Only one of them can change on one tab, because the Links tab has no cards that move.
     // A link that was moved and resized is looked up by its new group, so the links go first.
     (linksChanged() ? saveLinks() : Promise.resolve()).then(function () {

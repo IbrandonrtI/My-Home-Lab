@@ -347,7 +347,7 @@ class PageScripts(unittest.TestCase):
             self.assertIn("." + handle, css)
         self.assertIn("[data-hl-size]", css)
         self.assertIn("sizes: d.sizes", ui)
-        self.assertIn("data.sizes = sized", js)
+        self.assertIn("data.sizes = sizesOut()", js)
         self.assertIn("homelab sizes", panel)
         step = re.search(r"STEP=(\d+)", js.replace(" ", ""))
         self.assertIsNotNone(step)

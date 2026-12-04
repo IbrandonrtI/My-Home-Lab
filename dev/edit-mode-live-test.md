@@ -365,3 +365,13 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **AC1.** At 1440 px, on Home and Stats, left handles (w, sw) are shown only on the last group of a full row and on Navidrome and Jellyfin. Downtify, Coming Up and the Stats tiles have none.
 - **AC2.** Hold Files & Photos by its grip, take it over Network & DNS (the order changes), then move it out to the tab bar: while it is outside, the page shows it at its old place; let go there and the order is the old one and Save is off.
 - **AC3.** Do the same with a card (Speedtest) held outside all groups, and with a link on the Links tab.
+
+## AD. Widths as a share of the row (edit-mode-53)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive. Save only where the step says so, and Undo it at the end of the step.
+
+- **AD1.** At 1440 px pull Network & DNS by its right edge 120 px wider and Save. In `custom.css` the rule ends with `/* group:Network & DNS|N% */` and its width is `calc(100% * N / 100)`. Say N.
+- **AD2.** After the reload, at 1200, 1440, 1600 and 1920 px, the width of Network & DNS divided by the width of its row is N per cent (within 1 per cent). Say the four numbers.
+- **AD3.** At 820 px the group fills its row or sits in the row as the rule says, with no empty gap larger than 20 px beside it.
+- **AD4.** Link groups: on the Links tab pull the first link group wider, Save, and say the same for 1200, 1440 and 1920 px.
+- **AD5.** Undo each Save and compare with the backup as before.

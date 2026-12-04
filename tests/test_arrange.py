@@ -279,8 +279,8 @@ class Sizes(unittest.TestCase):
         self.assertEqual((self.p.read(self.p.CSS), self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS)), before)
 
     def test_a_card_a_group_and_a_top_bar_widget_are_saved_and_read_back(self):
-        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:datetime": {"w": 180}})
-        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600, "h": None}, "top:datetime": {"w": 180, "h": None}})
+        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 46, "u": "%"}, "top:datetime": {"w": 180}})
+        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 46, "h": None, "u": "%"}, "top:datetime": {"w": 180, "h": None}})
 
     def test_the_rules_only_apply_to_a_window_wider_than_a_phone(self):
         self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:datetime": {"w": 180}})
@@ -291,8 +291,29 @@ class Sizes(unittest.TestCase):
             if "datetime" in line:
                 self.assertTrue(line.startswith("@media (min-width: 1181px) and (max-width: 1479px)"), "the clock and the weather only change size where they have their own row")
         self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; flex: 0 0 auto !important; min-height: 120px !important; }", css)
-        self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: 600px !important;', css)
+        self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: calc((100%) * 46 / 100) !important;', css)
         self.assertIn('[class*="information-widget-datetime"]:not([data-hl-reset]) { width: 180px !important;', css)
+
+    def test_a_group_is_saved_as_a_share_of_its_row_and_a_width_in_pixels_from_before_becomes_a_share(self):
+        self.size({"group:Files & Photos": {"w": 40, "u": "%"}, "group:Network & DNS": {"w": 520}})
+        self.assertEqual(self.saved(), {"group:Files & Photos": {"w": 40, "h": None, "u": "%"}, "group:Network & DNS": {"w": 40, "h": None, "u": "%"}})
+        self.assertIn("/* group:Files & Photos|40%|| */", self.p.read(self.p.CSS))
+        self.size({"group:Network & DNS": {"w": None}})
+        self.assertEqual(list(self.saved()), ["group:Files & Photos"])
+
+    def test_an_older_width_in_pixels_that_is_not_touched_becomes_a_share_with_the_next_save(self):
+        css = self.p.read(self.p.CSS)
+        self.p.write_atomic(self.p.CSS, self.p.sizes_put(css, {"group:Network & DNS": {"w": 560, "h": None}, "card:tailscale-card": {"w": 440, "h": None}}))
+        self.size({"top:datetime": {"w": 180}})
+        saved = self.saved()
+        self.assertEqual(saved["group:Network & DNS"], {"w": 43, "h": None, "u": "%"})
+        self.assertEqual(saved["card:tailscale-card"], {"w": 440, "h": None}, "a card stays in pixels")
+
+    def test_a_share_is_refused_for_a_card_and_outside_five_to_a_hundred_per_cent(self):
+        self.refused_size({"card:tailscale-card": {"w": 40, "u": "%"}})
+        self.refused_size({"group:Files & Photos": {"w": 4, "u": "%"}})
+        self.refused_size({"group:Files & Photos": {"w": 101, "u": "%"}})
+        self.refused_size({"group:Files & Photos": {"w": 40.5, "u": "%"}})
 
     def test_the_widest_size_of_a_card_takes_the_whole_row_of_a_list_in_columns(self):
         self.size({"card:navidrome-card": {"w": 2400}, "card:tailscale-card": {"w": 440}, "group:Files & Photos": {"w": 2400}})
@@ -455,7 +476,7 @@ class Styles(unittest.TestCase):
         self.style({"link:online-shopping/amazon": {"w": 160}, "bgroup:entertainment": {"w": 420, "h": 200}, "lflow:online-shopping": {"w": 1}})
         css = self.css()
         self.assertIn('.bookmark-group[data-group="online-shopping"] li.bookmark:has(> a[data-bm="amazon"]):not([data-hl-reset]) { width: 160px !important; max-width: 100% !important; flex: 0 0 auto !important; }', css)
-        self.assertIn('> .bookmark-group[data-group="entertainment"][data-group="entertainment"]:not([data-hl-reset]) { width: 420px !important;', css)
+        self.assertIn('> .bookmark-group[data-group="entertainment"][data-group="entertainment"]:not([data-hl-reset]) { width: calc((100% - 18px) * 33 / 100) !important; max-width: 100% !important; flex: 0 0 auto !important;', css)
         self.assertIn("min-height: 200px !important;", css)
         self.assertIn('.bookmark-group[data-group="online-shopping"] ul { --hl-flow: 1;', css)
         self.assertIn("/* bflow */", css)

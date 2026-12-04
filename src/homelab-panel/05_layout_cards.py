@@ -98,7 +98,11 @@ SIZES_B1 = "/* >>> homelab sizes >>> written by the control panel; change it wit
 SIZES_B2 = "/* <<< homelab sizes <<< */"
 SIZE_STEP = 20
 SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size takes the whole row of a list in columns; must match MAXW in the page script
-SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*)\|(\d*)(?:\|(\d*))? \*/")
+SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*%?)\|(\d*)(?:\|(\d*))? \*/")
+SHARE_LIMITS = (5, 100)  # a group or a group of links can be given a share of its row instead of pixels, in per cent
+SHARE_KINDS = ("group", "bgroup")
+SHARE_GAP = 18  # the gap between the groups of links in a row, in pixels; the groups of cards have none
+SHARE_REF = 1300  # the width of a row of groups in a window of 1440 pixels, used once to turn an older size in pixels into a share
 SIZE_LIVE = ":not([data-hl-reset])"  # the dashboard sets this while a size is being reset in Edit mode, so the page can show the unsized look before Save
 TOP_RANGE = "(min-width: 1181px) and (max-width: 1479px)"  # must match topCells() in the page script
 TOP_WIDGETS = {"datetime": '[class*="information-widget-datetime"]', "weather": '[class*="information-widget-openmeteo"]'}
@@ -137,7 +141,7 @@ def key_target(key):
     return pre + TOP_WIDGETS[name], "", TOP_RANGE
 
 
-def size_rule(key, w, h, o=None):
+def size_rule(key, w, h, o=None, u=None):
     """One line of the sizes block for a card, a group, a link, a link group, a chart or a widget of the top bar. Only a window wider than a phone gets it, because a phone stacks everything. The clock and the weather only get it between 1181 and 1479 px, where they sit in their own row; from 1480 px they share one row with the numbers of the bar."""
     kind, _, name = key.partition(":")
     if kind == "flow":
@@ -150,7 +154,11 @@ def size_rule(key, w, h, o=None):
     if kids.startswith(raw):
         kids = sel + kids[len(raw):]  # the box inside steps aside too while the size is being reset
     decl = ""
-    if w:
+    if w and u == "%":
+        # A share of the row: the same look at every width of the window.
+        gap = " - %dpx" % SHARE_GAP if kind == "bgroup" else ""
+        decl += "width: calc((100%%%s) * %d / 100) !important; max-width: 100%% !important; flex: 0 0 auto !important; " % (gap, w)
+    elif w:
         decl += "width: %dpx !important; max-width: 100%% !important; " % w
         if kind in ("card", "link", "top", "group", "bgroup", "graph"):
             decl += "flex: 0 0 auto !important; "  # in a list or a row that wraps, the item keeps its width
@@ -163,7 +171,7 @@ def size_rule(key, w, h, o=None):
     rule = "@media %s { %s { %s}" % (floor if kind == "top" else "(min-width: %dpx)" % floor, sel, decl)
     if kids and h:
         rule += " %s { box-sizing: border-box !important; min-height: %dpx !important; }" % (kids, h)
-    return "%s } /* %s|%s|%s|%s */" % (rule, key, w or "", h or "", o or "")
+    return "%s } /* %s|%s|%s|%s */" % (rule, key, ("%d%%" % w) if w and u == "%" else (w or ""), h or "", o or "")
 
 
 def bflow_rule(names):
@@ -182,7 +190,9 @@ def sizes_get(css):
         return {}
     out = {}
     for m in SIZE_MARK.finditer(css[a:z]):
-        out[m.group(1)] = {"w": int(m.group(2)) if m.group(2) else None, "h": int(m.group(3)) if m.group(3) else None}
+        out[m.group(1)] = {"w": int(m.group(2).rstrip("%")) if m.group(2) else None, "h": int(m.group(3)) if m.group(3) else None}
+        if m.group(2).endswith("%"):
+            out[m.group(1)]["u"] = "%"
         if m.group(4):
             out[m.group(1)]["o"] = int(m.group(4))
     return out
@@ -200,7 +210,7 @@ def sizes_put(css, sizes):
     sizes = {k: v for k, v in sizes.items() if v.get("w") or v.get("h") or v.get("o")}
     if not sizes:
         return css
-    lines = [SIZES_B1] + [size_rule(k, sizes[k].get("w"), sizes[k].get("h"), sizes[k].get("o")) for k in sorted(sizes)]
+    lines = [SIZES_B1] + [size_rule(k, sizes[k].get("w"), sizes[k].get("h"), sizes[k].get("o"), sizes[k].get("u")) for k in sorted(sizes)]
     wide = sorted(k[7:] for k in sizes if k.startswith("bgroup:") and sizes[k].get("w"))
     if wide:
         lines.append(bflow_rule(wide))
@@ -250,6 +260,18 @@ def flow_clean(sizes, lines):
     return {k: v for k, v in sizes.items() if not (k.startswith("flow:") and k[5:] not in wide) and not (k.startswith("lflow:") and k[6:] not in lwide)}
 
 
+def shares_from_pixels(sizes):
+    """A width in pixels that an older version saved for a group or a group of links becomes a share of the row, the first time sizes are written. It is worked out for a window of 1440 pixels, where such a width was set."""
+    out = {}
+    for k, v in sizes.items():
+        v = dict(v)
+        if k.partition(":")[0] in SHARE_KINDS and v.get("w") and v.get("u") != "%":
+            row = SHARE_REF - (SHARE_GAP if k.startswith("bgroup:") else 0)
+            v["w"], v["u"] = min(SHARE_LIMITS[1], max(SHARE_LIMITS[0], round(v["w"] * 100 / row))), "%"
+        out[k] = v
+    return out
+
+
 def sizes_apply(tx, changes, lines):
     """Merge the sizes sent from the dashboard into the sizes block: {key: {"w": px, "h": px, "o": place}} sets the dimensions that are given, and None takes the size of that key away. "o" is the place of a chart among the charts."""
     if not isinstance(changes, dict) or len(changes) > 300:
@@ -279,16 +301,26 @@ def sizes_apply(tx, changes, lines):
             cur["o"] = o
             if o is None:
                 del cur["o"]
+        if val.get("u") == "%":
+            v = val.get("w")
+            if key.partition(":")[0] not in SHARE_KINDS or isinstance(v, bool) or not isinstance(v, int) or not SHARE_LIMITS[0] <= v <= SHARE_LIMITS[1]:
+                raise Fail("A share of the row must be a whole number from %d to %d per cent." % SHARE_LIMITS)
+            cur["w"], cur["u"] = v, "%"
         for dim, (lo, hi) in SIZE_LIMITS.items():
-            if dim not in val:
+            if dim not in val or (dim == "w" and val.get("u") == "%"):
                 continue
             v = val[dim]
             if v is None:
                 cur[dim] = None
+                if dim == "w":
+                    cur.pop("u", None)
             elif isinstance(v, bool) or not isinstance(v, int) or v % SIZE_STEP or not lo <= v <= hi:
                 raise Fail("A size must be a multiple of %d from %d to %d pixels." % (SIZE_STEP, lo, hi))
             else:
                 cur[dim] = v
+                if dim == "w":
+                    cur.pop("u", None)
+    new = shares_from_pixels(new)
     new = flow_clean(new, lines)
     keep = lambda d: {k: v for k, v in d.items() if v.get("w") or v.get("h") or v.get("o")}
     if keep(new) != keep(now):

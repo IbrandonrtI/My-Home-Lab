@@ -505,13 +505,19 @@ class EditMode(unittest.TestCase):
             return f.read()
 
     def saved_sizes(self):
-        """The sizes block of custom.css as {key: {"w": px or None, "h": px or None}}, read from the marks at the end of each rule."""
+        """The sizes block of custom.css as {key: {"w": px (per cent for a group, with "u": "%") or None, "h": px or None}}, read from the marks at the end of each rule."""
         out = {}
-        for key, w, h, o in re.findall(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*)\|(\d*)(?:\|(\d*))? \*/", self.saved_css()):
-            out[key] = {"w": int(w) if w else None, "h": int(h) if h else None}
+        for key, w, h, o in re.findall(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*%?)\|(\d*)(?:\|(\d*))? \*/", self.saved_css()):
+            out[key] = {"w": int(w.rstrip("%")) if w else None, "h": int(h) if h else None}
+            if w.endswith("%"):
+                out[key]["u"] = "%"
             if o:
                 out[key]["o"] = int(o)
         return out
+
+    def row_room(self, page, selector, gap=0):
+        """The room of the row a group sits in, as the page works it out, less the gap between groups of links."""
+        return page.locator(selector).first.evaluate("e => { const p = e.parentNode, c = getComputedStyle(p); return p.getBoundingClientRect().width - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight); }") - gap
 
     def saved_colors(self):
         return dict(re.findall(r"/\* color:((?:card|group|link|bgroup|graph):[^|*]+)\|(#[0-9a-f]{6}) \*/", self.saved_css()))
@@ -572,7 +578,6 @@ class EditMode(unittest.TestCase):
         self.pull(page, "#tailscale-card > .hl-rz-e", 200, 0)
         group = self.rect(page, ".services-group[data-hl-group='Network & DNS']")
         self.assertGreater(group["w"], group0["w"])
-        self.assertEqual(group["w"] % 20, 0)
         self.assertEqual(self.rect(page, "#tailscale-card")["w"], self.rect(page, "#adguard-card")["w"], "no ragged edge: the cards of the group end level")
         self.assertGreater(self.rect(page, "#tailscale-card")["w"], group0["w"] - 20)
         self.assertEqual(page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), True)
@@ -582,7 +587,7 @@ class EditMode(unittest.TestCase):
         fresh = self.open()
         fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
         fresh.add_style_tag(content=self.saved_css())
-        self.assertEqual(self.rect(fresh, ".services-group[data-hl-group='Network & DNS']")["w"], group["w"])
+        self.assertLess(abs(self.rect(fresh, ".services-group[data-hl-group='Network & DNS']")["w"] - group["w"]), 1.5)
         self.assertEqual(self.rect(fresh, "#tailscale-card")["w"], self.rect(fresh, "#adguard-card")["w"])
 
     def test_a_card_that_was_made_narrower_still_fills_the_group_when_it_is_then_pulled_past_the_group(self):
@@ -609,7 +614,9 @@ class EditMode(unittest.TestCase):
         self.assertLess(again["w"], grown["w"], "it grew only as far as the card now needs")
         self.btn(page, "Save").click()
         page.wait_for_event("load", timeout=20000)
-        self.assertEqual(self.saved_sizes()["group:Network & DNS"]["w"], again["w"])
+        share = self.saved_sizes()["group:Network & DNS"]
+        self.assertEqual(share.get("u"), "%", "a group is saved as a share of its row")
+        self.assertLess(abs(share["w"] - again["w"] * 100 / self.row_room(page, name)), 1.01)
 
     def test_the_arrow_keys_on_a_card_that_needs_more_room_move_the_group_by_steps_and_back(self):
         page = self.open()
@@ -1063,12 +1070,14 @@ class EditMode(unittest.TestCase):
         saved = self.saved_sizes()
         self.assertEqual(sorted(saved), ["group:Network & DNS", "top:datetime"])
         self.assertEqual(saved["top:datetime"]["h"], None, "the top bar is resized in width only")
-        self.assertLess(saved["group:Network & DNS"]["w"], group["w"])
+        self.assertEqual(saved["group:Network & DNS"].get("u"), "%")
+        self.assertLess(saved["group:Network & DNS"]["w"], group["w"] * 100 / self.row_room(page, ".services-group[data-hl-group='Network & DNS']") + 1)
         fresh = self.open()
         fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
         fresh.add_style_tag(content=self.saved_css())
         self.assertEqual(self.rect(fresh, ".information-widget-datetime")["w"], saved["top:datetime"]["w"])
-        self.assertEqual(self.rect(fresh, ".services-group[data-hl-group='Network & DNS']")["w"], saved["group:Network & DNS"]["w"])
+        name = ".services-group[data-hl-group='Network & DNS']"
+        self.assertLess(abs(self.rect(fresh, name)["w"] - saved["group:Network & DNS"]["w"] * self.row_room(fresh, name) / 100), 1.5)
 
     def test_a_move_and_a_resize_are_saved_together_and_one_undo_takes_both_back(self):
         page = self.open()
@@ -3122,7 +3131,8 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator("#layout-groups").evaluate("e => e.hasAttribute('data-hl-flow')"), True)
         self.save_and_reload(page)
         saved = self.saved_sizes()
-        self.assertGreater(saved["bgroup:entertainment"]["w"], 600)
+        self.assertEqual(saved["bgroup:entertainment"].get("u"), "%")
+        self.assertGreater(saved["bgroup:entertainment"]["w"], 50)
         self.assertIn("/* bflow */", self.saved_css())
         fresh = self.open(1200, "linktab.html")
         fresh.add_style_tag(content=self.saved_css())
