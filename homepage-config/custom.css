@@ -1905,6 +1905,7 @@ li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { lef
   html body #inner_wrapper#inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] { display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; }
   html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex: 0 0 100% !important; min-width: 0 !important; }
 }
+@media (min-width: 701px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li#watching-card, html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li#downloaders-card { flex: 0 0 100% !important; } }
 @media (min-width: 768px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-m, 1) - 1) * 0.5rem) / var(--hl-m, 1)) !important; } }
 @media (min-width: 1024px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-n, 1) - 1) * 0.5rem) / var(--hl-n, 1)) !important; } }
 /* An item with a height of its own does not stretch the other items of its row, and they do not stretch it. The page marks the row while a height is pulled; the control panel writes the same rule (with :has) for a height that is saved. */

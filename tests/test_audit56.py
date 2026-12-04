@@ -54,6 +54,31 @@ class Audit56(base.EditMode):
         self.pull(page, GRAPH % "temp" + " > .hl-rz-s", 0, -200)
         self.assertLess(abs(self.box(page, GRAPH % "temp")["h"] - before["temp"]), 1.5, "it can be pulled back to its own size")
 
+    def test_the_header_row_of_the_downloaders_keeps_the_whole_row_when_a_card_below_it_gets_a_width(self):
+        page = self.open(1440)
+        page.evaluate("""() => document.querySelector('#navidrome-card').parentNode.insertAdjacentHTML('afterbegin', '<li id="downloaders-card" class="service" data-name="Downloaders"><div class="service-card"><a href="#">Downloaders</a></div></li><li id="metube-card" class="service" data-name="Metube"><div class="service-card"><a href="#">Metube</a></div></li>')""")
+        self.edit(page)
+        self.pull(page, NAV + " > .hl-rz-e", -240, 0)
+        head, n, j = self.box(page, "#downloaders-card"), self.box(page, NAV), self.box(page, JF)
+        row = page.locator(NAV).evaluate("e => e.parentNode.getBoundingClientRect().width")
+        self.assertGreater(head["w"], row - 4, "the header still has the whole row")
+        self.assertLess(page.locator("#downloaders-card").evaluate("e => e.getBoundingClientRect().top"), page.locator(NAV).evaluate("e => e.getBoundingClientRect().top"))
+        self.assertLess(abs(j["l"] - n["r"]), 20, "the two cards below it are side by side")
+
+    def test_the_items_a_taller_item_stretched_keep_their_height_when_one_item_of_the_row_is_given_a_height(self):
+        page = self.open(1400)
+        self.three_columns(page)
+        page.evaluate("() => { const c = document.querySelector('#tailscale-card .service-card'); c.style.minHeight = '160px'; }")
+        self.edit(page)
+        a0, t0 = self.box(page, "#adguard-card")["h"], self.box(page, "#tailscale-card")["h"]
+        self.assertGreater(a0, 120, "the card beside the tall one is stretched")
+        self.pull(page, "#tailscale-card > .hl-rz-s", 0, 60)
+        self.assertGreater(self.box(page, "#tailscale-card")["h"], t0 + 50)
+        self.assertLess(abs(self.box(page, "#adguard-card")["h"] - a0), 2, "the card that was stretched keeps the height it had")
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        self.assertGreater(self.saved_sizes()["card:adguard-card"]["h"], 120, "and its height is saved with the other")
+
     def test_a_saved_height_also_leaves_the_chart_beside_it_alone(self):
         page = self.open(1440, "stats.html")
         page.wait_for_function("() => document.querySelectorAll('#hl-graphs [data-hl-graph]').length === 4", timeout=15000)

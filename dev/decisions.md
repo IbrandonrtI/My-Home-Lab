@@ -254,3 +254,14 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** The user showed that a narrowed card could not be filled, that giving one card a height made all cards of the row (and the charts) the same height with empty space and made it impossible to shrink them again, and that a group jumped when it was pulled slightly.
 
 **Not done.** A chart beside a narrowed chart still grows to fill the row, as before (the charts share the row equally).
+
+## Title stays full width, neighbours keep their height (edit-mode-57)
+
+**Decision.**
+
+- The "Downloaders" and "Watching" title items of a row of cards keep the full width of the row when the row becomes a flowing row (live and saved), so the title is never squeezed between cards.
+- When a height is given to one item in a row where the tallest item stretched the others, the others are first given the height they were showing (`pinRow`), so they do not fall to their smallest size. These heights are part of the same change and are saved with it.
+
+**Why.** Run 17 found the Downloaders title was squeezed next to a card, and that giving one Preview tile a height made the tiles beside it collapse.
+
+**Not changed.** The three open design choices stay with the user: group width with the keyboard, clock and weather alignment, and a slim Navidrome bar beside the tall Jellyfin card.

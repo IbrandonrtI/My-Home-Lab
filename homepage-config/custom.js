@@ -2773,6 +2773,18 @@
     while (p && p.nodeType === 1 && window.getComputedStyle(p).display === "contents") p = p.parentNode;
     return p && p.nodeType === 1 ? p : null;
   }
+  // The items of the same row that the tallest item of the row stretched keep the height they have when one item of the row is given a height, so only that item changes. Each gets that height as its own size, so it is saved with the rest and the page looks the same after a reload. An item that is not stretched, or that has a height of its own already, is left as it is.
+  function pinRow(n) {
+    var row = rowBox(n), key = n.getAttribute("data-hl-size"), pins = [];
+    if (!row) return;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hl-size]"), function (s) {
+      var k = s.getAttribute("data-hl-size");
+      if (s === n || rowBox(s) !== row || kindOf(s) === "top" || s.hasAttribute("data-hl-reset") || s.style.getPropertyValue("min-height") || (sized[k] && sized[k].h)) return;
+      var shown = s.getBoundingClientRect().height, natural = naturalHeight(s);
+      if (shown > 0 && shown - natural > 1.5 && /^(0px|auto)$/.test(window.getComputedStyle(s).minHeight)) pins.push([s, Math.ceil(shown)]);
+    });
+    pins.forEach(function (p) { showSize(p[0], 0, p[1]); noteSize(p[0], undefined, p[1], 0, -1000, 0); });
+  }
   // A row where an item has a height of its own does not stretch the others to the tallest item, so every card, group or chart keeps its own height. The attribute is the one the saved rules of the control panel do with :has.
   function rowTops() {
     var on = [];
@@ -2996,6 +3008,7 @@
       // The size is counted from the point where the pull really starts, so the item does not jump by the few pixels of the first move.
       rz.x = e.clientX;
       rz.y = e.clientY;
+      if (rz.h) pinRow(rz.el);
       if (kindOf(rz.el) === "group" && window.hlFreeFlow) window.hlFreeFlow(true);
       rz.ghost = el("div", "hl-ghost", "");
       document.body.appendChild(rz.ghost);
@@ -3159,7 +3172,7 @@
     // An arrow key that should make the item smaller, when it already is as small as its content allows, says so and changes nothing.
     if ((useH && dy < 0 && h > Math.ceil(r.height) + 1) || (useW && dx < 0 && w > Math.ceil(r.width) + 1)) { say("It is already as small as it can be and still show everything."); return; }
     var put = null;
-    if (h) showSize(n, 0, h);
+    if (h) { pinRow(n); showSize(n, 0, h); }
     if (w) {
       put = putWidth(n, w, grp);
       rowFix();

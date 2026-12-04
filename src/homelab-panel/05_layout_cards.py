@@ -112,14 +112,15 @@ PLAIN_NAME = re.compile(r'[^|"\\*/<>{};\n]+')
 
 
 def flow_rule(base, key, cols, box=None):
-    """The rule that turns a list of cards or links, which is a grid of equal columns, into a row that wraps: every item keeps its own width, an item that does not fit drops to the next row, and an item without a size keeps the width of a column (`cols` columns from 1024 px, two from 768 px if there were more than one, one below). The dashboard shows the same thing while an item is being resized (the `data-hl-flow` rules in custom.css), so the two must stay alike."""
+    """The rule that turns a list of cards or links, which is a grid of equal columns, into a row that wraps: every item keeps its own width, an item that does not fit drops to the next row, and an item without a size keeps the width of a column (the header of the Downloaders row and the Continue watching row keep the whole row; `cols` columns from 1024 px, two from 768 px if there were more than one, one below). The dashboard shows the same thing while an item is being resized (the `data-hl-flow` rules in custom.css), so the two must stay alike."""
     def column(c):
         return "100%" if c <= 1 else "calc((100%% - %d * 0.5rem) / %d)" % (c - 1, c)
     return ("@media (min-width: 701px) { %s { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; } "
-            "%s > li { flex: 0 0 100%% !important; min-width: 0 !important; } } "
+            "%s > li { flex: 0 0 100%% !important; min-width: 0 !important; } "
+            "%s > li#watching-card, %s > li#downloaders-card { flex: 0 0 100%% !important; } } "
             "@media (min-width: 768px) { %s > li { flex-basis: %s !important; } } "
             "@media (min-width: 1024px) { %s > li { flex-basis: %s !important; } } /* %s|%d|| */"
-            % (box or base, base, base, column(1 if cols <= 1 else 2), base, column(cols), key, cols))
+            % (box or base, base, base, base, base, column(1 if cols <= 1 else 2), base, column(cols), key, cols))
 
 
 def key_target(key):
