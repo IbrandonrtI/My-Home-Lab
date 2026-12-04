@@ -242,3 +242,15 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** Run 15 found that at 0 the handles of the three groups at the right edge reached x = 1447 in a window of 1440 px, which made the page wrapper scroll 7 px sideways, and the Look drawer can only be opened in Edit mode. The test of edit-mode-54 looked at the page outside Edit mode, so it did not see it.
 
 **Not changed.** An iframe of a player starts 3 px left of the window at 0 (it was seen in run 15; it cannot be scrolled to). It comes from the page of the player, not from the handles.
+
+## Free widths, independent heights and exact pulls (edit-mode-56)
+
+**Decision.**
+
+- A card, group, link or chart is sized on its own. The lists of cards in columns (the media group, the calendar, the Downloaders row, the tiles of the Stats tab) turn into a row that wraps as soon as a card in them gets a width, also after Save. Before, the grid rules of the media group and the calendar won over the row, so a narrower card left an empty column that the other card could not use. The rule of the row now repeats the group id and attribute so that it wins.
+- A row where one item has a height does not stretch the other items (`align-items: flex-start`). The page marks the row with `data-hl-top` while a height is pulled; the panel writes the same with `:has` next to every saved height. The least height of an item is measured with the row not stretching, so an item that the tallest of its row stretched can be made smaller again.
+- Sizes follow the pointer to the pixel (the 20 px steps are only for the arrow keys), counted from the point where the pull starts (after the first 4 px), so the item does not jump. The panel accepts any whole number of pixels in the old ranges. A group is still saved as a whole per cent of its row, so on release it can move by up to half of one per cent.
+
+**Why.** The user showed that a narrowed card could not be filled, that giving one card a height made all cards of the row (and the charts) the same height with empty space and made it impossible to shrink them again, and that a group jumped when it was pulled slightly.
+
+**Not done.** A chart beside a narrowed chart still grows to fill the row, as before (the charts share the row equally).

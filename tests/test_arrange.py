@@ -272,6 +272,19 @@ class Sizes(unittest.TestCase):
     def saved(self):
         return self.p.sizes_get(self.p.read(self.p.CSS))
 
+    def test_a_size_in_any_whole_number_of_pixels_is_kept_and_a_height_also_writes_the_row_rule(self):
+        self.size({"card:tailscale-card": {"w": 447, "h": 133}, "graph:temp": {"h": 301}})
+        got = self.saved()
+        self.assertEqual((got["card:tailscale-card"]["w"], got["card:tailscale-card"]["h"], got["graph:temp"]["h"]), (447, 133, 301))
+        css = self.p.read(self.p.CSS)
+        line = [l for l in css.split("\n") if "card:tailscale-card|447|133|" in l][0]
+        self.assertIn("html body #inner_wrapper#inner_wrapper *:has(> #tailscale-card:not([data-hl-reset])) { align-items: flex-start !important; }", line)
+        gl = [l for l in css.split("\n") if "graph:temp||301|" in l][0]
+        self.assertIn('#hl-graphs:has([data-hl-graph="temp"]:not([data-hl-reset])) { align-items: flex-start !important; }', gl)
+        self.size({"card:adguard-card": {"w": 447}})
+        wl = [l for l in self.p.read(self.p.CSS).split("\n") if "card:adguard-card|447|" in l][0]
+        self.assertNotIn("align-items", wl, "a width alone does not change how the row lines its items up")
+
     def refused_size(self, sizes):
         before = (self.p.read(self.p.CSS), self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS))
         with self.assertRaises(self.p.Fail):
@@ -327,7 +340,8 @@ class Sizes(unittest.TestCase):
         self.assertEqual(self.saved()["flow:Network & DNS"], {"w": 3, "h": None})
         line = [l for l in self.p.read(self.p.CSS).split("\n") if "flow:Network & DNS|3|" in l][0]
         base = 'html body #inner_wrapper [data-hl-group="Network & DNS"] .services-list'
-        self.assertTrue(line.startswith("@media (min-width: 701px) { " + base + " { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important;"), line)
+        box = 'html body #inner_wrapper#inner_wrapper [data-hl-group="Network & DNS"][data-hl-group="Network & DNS"][data-hl-group="Network & DNS"] .services-list'
+        self.assertTrue(line.startswith("@media (min-width: 701px) { " + box + " { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important;"), line)
         self.assertIn("@media (min-width: 768px) { " + base + " > li { flex-basis: calc((100% - 1 * 0.5rem) / 2) !important; } }", line)
         self.assertIn("@media (min-width: 1024px) { " + base + " > li { flex-basis: calc((100% - 2 * 0.5rem) / 3) !important; } }", line)
         self.size({"flow:Files & Photos": {"w": 1}, "card:immich-card": {"w": 300}})
@@ -395,8 +409,8 @@ class Sizes(unittest.TestCase):
         self.assertEqual(self.p.undo(), "Dashboard arranged")
         self.assertEqual((self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS), self.p.read(self.p.CSS)), before)
 
-    def test_sizes_that_are_not_on_the_grid_or_out_of_range_are_refused(self):
-        for bad in ({"w": 450}, {"w": 60}, {"w": 2500}, {"h": 20}, {"h": 2020}, {"w": 440.0}, {"w": "440"}, {"w": True}, {"w": -20}):
+    def test_sizes_that_are_out_of_range_or_not_whole_numbers_are_refused(self):
+        for bad in ({"w": 60}, {"w": 2500}, {"h": 20}, {"h": 2020}, {"w": 440.0}, {"w": "440"}, {"w": True}, {"w": -20}):
             self.refused_size({"card:tailscale-card": bad})
 
     def test_unknown_keys_and_keys_that_could_break_the_css_are_refused(self):

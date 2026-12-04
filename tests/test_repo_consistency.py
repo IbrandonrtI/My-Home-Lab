@@ -351,7 +351,7 @@ class PageScripts(unittest.TestCase):
         self.assertIn("homelab sizes", panel)
         step = re.search(r"STEP=(\d+)", js.replace(" ", ""))
         self.assertIsNotNone(step)
-        self.assertIn("SIZE_STEP = %s" % step.group(1), panel, "the page and the panel snap to the same step")
+        self.assertIn("SIZE_STEP = %s" % step.group(1), panel, "the arrow keys of the page and the panel name the same step")
         rng = "(min-width: 1181px) and (max-width: 1479px)"
         self.assertIn(rng, js, "the page script gives the clock and the weather handles in this range")
         self.assertIn(rng, panel, "the panel writes their rule for this range")

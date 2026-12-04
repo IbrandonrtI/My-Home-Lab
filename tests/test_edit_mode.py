@@ -494,10 +494,13 @@ class EditMode(unittest.TestCase):
         if grip.endswith((".hl-rz-n", ".hl-rz-s")):
             box = page.locator(grip).first.bounding_box()
             x = box["x"] + box["width"] / 4
+        # The size is counted from the point where the pull starts (after a few pixels), so the pointer first moves 5 px along the pull and then dx, dy more.
+        ax, ay = (5 if dx > 0 else -5 if dx < 0 else 0), (5 if dy > 0 else -5 if dy < 0 else 0)
         page.mouse.move(x, y)
         page.mouse.down()
-        page.mouse.move(x + dx / 2, y + dy / 2, steps=4)
-        page.mouse.move(x + dx, y + dy, steps=4)
+        page.mouse.move(x + ax, y + ay)
+        page.mouse.move(x + ax + dx / 2, y + ay + dy / 2, steps=4)
+        page.mouse.move(x + ax + dx, y + ay + dy, steps=4)
         page.mouse.up()
 
     def saved_css(self):
@@ -993,7 +996,7 @@ class EditMode(unittest.TestCase):
         page.wait_for_event("load", timeout=20000)
         self.assertEqual(list(self.saved_sizes()), ["card:tailscale-card"])
 
-    def test_a_card_that_cannot_grow_shows_the_size_it_really_has_and_nothing_is_saved_for_it(self):
+    def test_a_card_shows_the_size_it_really_has_while_it_is_pulled(self):
         page = self.open()
         self.edit(page)
         x, y = self.centre(page, "#navidrome-card > .hl-rz-e")
@@ -1003,23 +1006,22 @@ class EditMode(unittest.TestCase):
         box = page.locator("#navidrome-card").bounding_box()
         self.assertIn("%d × " % round(box["width"]), page.locator(".hl-ghost").inner_text())
         page.mouse.up()
-        self.assertTrue(self.btn(page, "Save").is_disabled(), "the card already fills its group, so there is nothing to save")
+        self.assertTrue(self.btn(page, "Save").is_enabled(), "a card in a list of columns can have any width up to the row")
 
     def test_every_group_carries_its_name_so_a_saved_size_can_find_it(self):
         page = self.open()
         page.wait_for_selector(".services-group[data-hl-group]", state="attached")
         self.assertEqual(page.locator(".services-group").evaluate_all("els => els.map(e => e.getAttribute('data-hl-group'))"), ["Network & DNS", "Files & Photos", "Media & Entertainment"])
 
-    def test_pulling_a_corner_snaps_to_the_grid_and_marks_the_page_as_changed(self):
+    def test_pulling_a_corner_follows_the_pointer_to_the_pixel_and_marks_the_page_as_changed(self):
         page = self.open()
         self.edit(page)
         before = self.rect(page, "#tailscale-card")
         self.assertTrue(self.btn(page, "Save").is_disabled())
         self.pull(page, "#tailscale-card > .hl-rz-se", -97, 43)
         after = self.rect(page, "#tailscale-card")
-        self.assertEqual(after["w"] % 20, 0)
-        self.assertAlmostEqual(after["w"], round((before["w"] - 97) / 20) * 20, delta=0.6)
-        self.assertEqual(after["h"], round((before["h"] + 43) / 20) * 20)
+        self.assertAlmostEqual(after["w"], before["w"] - 97, delta=1.5)
+        self.assertAlmostEqual(after["h"], before["h"] + 43, delta=1.5)
         self.assertTrue(self.btn(page, "Save").is_enabled())
         self.assertEqual(self.saved_sizes(), {}, "nothing is saved before Save")
 
@@ -1064,7 +1066,7 @@ class EditMode(unittest.TestCase):
         clock = self.rect(page, ".information-widget-datetime")
         self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-se", -80, 60)
         self.pull(page, ".information-widget-datetime > .hl-rz-e", 100, 0)
-        self.assertEqual(self.rect(page, ".information-widget-datetime")["w"], round((clock["w"] + 100) / 20) * 20)
+        self.assertAlmostEqual(self.rect(page, ".information-widget-datetime")["w"], clock["w"] + 100, delta=1.5)
         self.btn(page, "Save").click()
         page.wait_for_event("load", timeout=20000)
         saved = self.saved_sizes()
@@ -1110,9 +1112,9 @@ class EditMode(unittest.TestCase):
         page.keyboard.press("ArrowDown")
         page.keyboard.press("ArrowDown")
         after = self.rect(page, "#tailscale-card")
-        self.assertEqual(after["h"], round(before["h"] / 20) * 20 + 40)
+        self.assertAlmostEqual(after["h"], before["h"] + 40, delta=1.5)
         page.keyboard.press("ArrowLeft")
-        self.assertEqual(self.rect(page, "#tailscale-card")["w"] % 20, 0)
+        self.assertAlmostEqual(self.rect(page, "#tailscale-card")["w"], before["w"] - 20, delta=1.5)
         self.assertTrue(self.btn(page, "Save").is_enabled())
         page.locator(".information-widget-datetime > .hl-rz-e").focus()
         page.keyboard.press("ArrowDown")

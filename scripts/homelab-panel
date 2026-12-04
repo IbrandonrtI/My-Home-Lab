@@ -1555,7 +1555,7 @@ def rows_put(css, rows):
 
 SIZES_B1 = "/* >>> homelab sizes >>> written by the control panel; change it with Edit on the dashboard */"
 SIZES_B2 = "/* <<< homelab sizes <<< */"
-SIZE_STEP = 20
+SIZE_STEP = 20  # the step of the arrow keys on the dashboard; a size pulled with the mouse can be any whole number of pixels
 SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size takes the whole row of a list in columns; must match MAXW in the page script
 SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*%?)\|(\d*)(?:\|(\d*))? \*/")
 SHARE_LIMITS = (5, 100)  # a group or a group of links can be given a share of its row instead of pixels, in per cent
@@ -1570,7 +1570,7 @@ LINK_TAB = '#layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card))
 PLAIN_NAME = re.compile(r'[^|"\\*/<>{};\n]+')
 
 
-def flow_rule(base, key, cols):
+def flow_rule(base, key, cols, box=None):
     """The rule that turns a list of cards or links, which is a grid of equal columns, into a row that wraps: every item keeps its own width, an item that does not fit drops to the next row, and an item without a size keeps the width of a column (`cols` columns from 1024 px, two from 768 px if there were more than one, one below). The dashboard shows the same thing while an item is being resized (the `data-hl-flow` rules in custom.css), so the two must stay alike."""
     def column(c):
         return "100%" if c <= 1 else "calc((100%% - %d * 0.5rem) / %d)" % (c - 1, c)
@@ -1578,7 +1578,7 @@ def flow_rule(base, key, cols):
             "%s > li { flex: 0 0 100%% !important; min-width: 0 !important; } } "
             "@media (min-width: 768px) { %s > li { flex-basis: %s !important; } } "
             "@media (min-width: 1024px) { %s > li { flex-basis: %s !important; } } /* %s|%d|| */"
-            % (base, base, base, column(1 if cols <= 1 else 2), base, column(cols), key, cols))
+            % (box or base, base, base, column(1 if cols <= 1 else 2), base, column(cols), key, cols))
 
 
 def key_target(key):
@@ -1600,11 +1600,30 @@ def key_target(key):
     return pre + TOP_WIDGETS[name], "", TOP_RANGE
 
 
+def row_rule(kind, name):
+    """An item with a height of its own does not stretch the other items of its row, and they do not stretch it: the row (the list of cards, the row of groups, the row of charts) lines its items up at the top. The row is found with :has, so a rule for the item that is being reset (the dashboard marks it) steps aside."""
+    pre = "html body #inner_wrapper#inner_wrapper "
+    live = SIZE_LIVE
+    if kind == "card":
+        row = pre + "*:has(> #%s%s)" % (name, live)
+    elif kind == "group":
+        row = pre + '*:has(> [data-hl-group="%s"]%s)' % (name, live)
+    elif kind == "bgroup":
+        row = pre + '*:has(> .bookmark-group[data-group="%s"]%s)' % (name, live)
+    elif kind == "graph":
+        row = pre + '#hl-graphs:has([data-hl-graph="%s"]%s)' % (name, live)
+    else:
+        gs, _, bs = name.partition("/")
+        row = pre + '.bookmark-group[data-group="%s"] *:has(> li.bookmark:has(> a[data-bm="%s"])%s)' % (gs, bs, live)
+    return "%s { align-items: flex-start !important; }" % row
+
+
 def size_rule(key, w, h, o=None, u=None):
     """One line of the sizes block for a card, a group, a link, a link group, a chart or a widget of the top bar. Only a window wider than a phone gets it, because a phone stacks everything. The clock and the weather only get it between 1181 and 1479 px, where they sit in their own row; from 1480 px they share one row with the numbers of the bar."""
     kind, _, name = key.partition(":")
     if kind == "flow":
-        return flow_rule('html body #inner_wrapper [data-hl-group="%s"] .services-list' % name, key, w)
+        # The rule for the list repeats the id and the attribute, so it wins over the grid rules of the media group and the calendar; the rules for the cards stay lighter than the rule of a card that has a width.
+        return flow_rule('html body #inner_wrapper [data-hl-group="%s"] .services-list' % name, key, w, 'html body #inner_wrapper#inner_wrapper [data-hl-group="%s"][data-hl-group="%s"][data-hl-group="%s"] .services-list' % (name, name, name))
     if kind == "lflow":
         return flow_rule('html body #inner_wrapper .bookmark-group[data-group="%s"] ul' % name, key, w)
     sel, kids, floor = key_target(key)
@@ -1630,6 +1649,8 @@ def size_rule(key, w, h, o=None, u=None):
     rule = "@media %s { %s { %s}" % (floor if kind == "top" else "(min-width: %dpx)" % floor, sel, decl)
     if kids and h:
         rule += " %s { box-sizing: border-box !important; min-height: %dpx !important; }" % (kids, h)
+    if h and kind != "top":
+        rule += " " + row_rule(kind, name)
     return "%s } /* %s|%s|%s|%s */" % (rule, key, ("%d%%" % w) if w and u == "%" else (w or ""), h or "", o or "")
 
 
@@ -1773,8 +1794,8 @@ def sizes_apply(tx, changes, lines):
                 cur[dim] = None
                 if dim == "w":
                     cur.pop("u", None)
-            elif isinstance(v, bool) or not isinstance(v, int) or v % SIZE_STEP or not lo <= v <= hi:
-                raise Fail("A size must be a multiple of %d from %d to %d pixels." % (SIZE_STEP, lo, hi))
+            elif isinstance(v, bool) or not isinstance(v, int) or not lo <= v <= hi:
+                raise Fail("A size must be a whole number of pixels from %d to %d." % (lo, hi))
             else:
                 cur[dim] = v
                 if dim == "w":

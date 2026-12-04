@@ -540,7 +540,8 @@
     // Past the last group that can move means right after it, so a group that stays at the top by itself keeps its place in the list.
     box.insertBefore(d.el, ref || (others.length ? others[others.length - 1].nextSibling : null));
   }
-  function snap(v) { return Math.round(v / STEP) * STEP; }
+  // A size follows the pointer to the pixel; only the arrow keys move in steps of STEP.
+  function whole(v) { return Math.round(v); }
   function kindOf(n) { return (n.getAttribute("data-hl-size") || "").split(":")[0]; }
   function firstBox(n) { var k = kindOf(n); return k === "card" || k === "link" ? n.firstElementChild : null; }
   // Sets a size on the page the same way the saved rules do (see the sizes block the control panel writes into custom.css).
@@ -555,28 +556,49 @@
     if (h) {
       s.setProperty("min-height", h + "px", "important");
       if (f) { f.style.setProperty("box-sizing", "border-box", "important"); f.style.setProperty("min-height", h + "px", "important"); }
+      rowTops();
     }
+  }
+  // The box that lays an item out in a row: the nearest ancestor that is not display: contents (the charts sit in such elements).
+  function rowBox(n) {
+    var p = n.parentNode;
+    while (p && p.nodeType === 1 && window.getComputedStyle(p).display === "contents") p = p.parentNode;
+    return p && p.nodeType === 1 ? p : null;
+  }
+  // A row where an item has a height of its own does not stretch the others to the tallest item, so every card, group or chart keeps its own height. The attribute is the one the saved rules of the control panel do with :has.
+  function rowTops() {
+    var on = [];
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hl-size]"), function (n) {
+      var b = n.style.getPropertyValue("min-height") && !n.hasAttribute("data-hl-reset") ? rowBox(n) : null;
+      if (b && on.indexOf(b) < 0) { on.push(b); b.setAttribute("data-hl-top", "1"); }
+    });
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hl-top]"), function (b) { if (on.indexOf(b) < 0) b.removeAttribute("data-hl-top"); });
   }
   function clearSize(n) {
     var f = firstBox(n);
     ["width", "max-width", "flex", "min-height", "grid-column"].forEach(function (p) { n.style.removeProperty(p); });
     if (f) { f.style.removeProperty("min-height"); f.style.removeProperty("box-sizing"); }
+    rowTops();
   }
   // The shortest height the content allows, so a card or group is never made smaller than what it holds.
   function naturalHeight(n) {
     var f = firstBox(n), keep = n.style.getPropertyValue("min-height"), keepKid = f ? f.style.getPropertyValue("min-height") : "";
+    // Measured with the row not stretching, so an item that the tallest item of its row stretches can be made smaller than that.
+    var row = rowBox(n), marked = !!row && row.hasAttribute("data-hl-top");
+    if (row && !marked) row.setAttribute("data-hl-top", "1");
     n.style.setProperty("min-height", "0", "important");
     if (f) f.style.setProperty("min-height", "0", "important");
     var h = n.getBoundingClientRect().height;
     if (keep) n.style.setProperty("min-height", keep, "important"); else n.style.removeProperty("min-height");
     if (f) { if (keepKid) f.style.setProperty("min-height", keepKid, "important"); else f.style.removeProperty("min-height"); }
+    if (row && !marked) row.removeAttribute("data-hl-top");
     return h;
   }
   // Puts a width on an element and reads back what the page really gives it. A width below what the content needs is raised to it, and a width the page cannot give (the window or the group is the limit) is replaced by what is shown (a card then keeps no width of its own, as it fills its group), so a size is never saved that cannot be seen.
   function settleWidth(n, w) {
     showSize(n, w, 0);
     var a = n.getBoundingClientRect().width;
-    if (a > w + 1) { w = Math.ceil(a / STEP - 0.01) * STEP; showSize(n, w, 0); a = n.getBoundingClientRect().width; }
+    if (a > w + 1) { w = Math.ceil(a - 0.01); showSize(n, w, 0); a = n.getBoundingClientRect().width; }
     return { w: w, full: a < w - 1, shown: a };
   }
   // A list of cards laid out in several columns is a grid of equal columns, so the cards of a row cannot have widths of their own. The first time a card is given a width, its list becomes a row that wraps: every card keeps the width it has, cards that no longer fit drop to the next row, and cards without a size keep the width of a column. `--hl-n` is the number of columns the list had, `--hl-m` the number it has in a medium window. The saved rule of the control panel (`flow:` in the sizes block) does the same after a reload, and marks the list with `--hl-flow`.
@@ -653,8 +675,8 @@
       var b = grp.base, ckey = n.getAttribute("data-hl-size"), needs = gneed[grp.key] || (gneed[grp.key] = {}), top = want;
       Object.keys(needs).forEach(function (k) { if (k !== ckey && needs[k] > top) top = needs[k]; });
       if (top > b.avail + 1) {
-        var gs = settleWidth(grp.el, Math.ceil((b.over + top) / STEP - 0.01) * STEP);
-        out.g = gs.full ? Math.floor(gs.shown / STEP) * STEP : gs.w;
+        var gs = settleWidth(grp.el, Math.ceil(b.over + top - 0.01));
+        out.g = gs.full ? Math.floor(gs.shown) : gs.w;
         out.gshown = gs.shown;
         if (want > b.avail + 1) {
           // The card asked for more room than its group had: it fills the group, so it ends level with the other cards.
@@ -669,7 +691,7 @@
       delete needs[ckey];
     }
     var s = settleWidth(n, want);
-    out.w = s.full ? (kindOf(n) === "card" || kindOf(n) === "link" ? null : Math.floor(s.shown / STEP) * STEP) : s.w;
+    out.w = s.full ? (kindOf(n) === "card" || kindOf(n) === "link" ? null : Math.floor(s.shown)) : s.w;
     out.shown = s.shown;
     return out;
   }
@@ -723,8 +745,8 @@
     var key = n.getAttribute("data-hl-size"), cur = sized[key];
     if (cur === null || (cur && cur.reset)) cur = { w: null, h: null };
     cur = cur || {};
-    if (w !== undefined) { if (Math.abs((w === null ? shownW : w) - startW) < STEP / 2 && cur.w === undefined) { /* no real change */ } else cur.w = w; }
-    if (h !== undefined) { if (Math.abs(h - startH) < STEP / 2 && cur.h === undefined) { /* no real change */ } else cur.h = h; }
+    if (w !== undefined) { if (Math.abs((w === null ? shownW : w) - startW) < 1 && cur.w === undefined) { /* no real change */ } else cur.w = w; }
+    if (h !== undefined) { if (Math.abs(h - startH) < 1 && cur.h === undefined) { /* no real change */ } else cur.h = h; }
     if (cur.w === undefined && cur.h === undefined) delete sized[key]; else sized[key] = cur;
   }
   // A card with a width of its own in a list that wraps also needs the list saved as a row that wraps.
@@ -750,7 +772,7 @@
     // +1 grows with the pointer going right or down, -1 with it going left or up.
     var sx = side.indexOf("e") >= 0 ? 1 : side.indexOf("w") >= 0 ? -1 : 0, sy = side.indexOf("s") >= 0 ? 1 : side.indexOf("n") >= 0 ? -1 : 0;
     var flowed = sx !== 0 && flowOn(n);
-    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
+    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n))), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
       flowed: flowed };
     e.preventDefault();
   }
@@ -763,15 +785,18 @@
     if (!rz.on) {
       if (Math.abs(e.clientX - rz.x) + Math.abs(e.clientY - rz.y) < 4) return;
       rz.on = true;
+      // The size is counted from the point where the pull really starts, so the item does not jump by the few pixels of the first move.
+      rz.x = e.clientX;
+      rz.y = e.clientY;
       if (kindOf(rz.el) === "group" && window.hlFreeFlow) window.hlFreeFlow(true);
       rz.ghost = el("div", "hl-ghost", "");
       document.body.appendChild(rz.ghost);
       document.documentElement.classList.add("hl-dragmode");
     }
     var k = kindOf(rz.el);
-    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, snap(rz.sh + rz.sy * (e.clientY - rz.y)))); showSize(rz.el, 0, rz.nh); }
+    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, whole(rz.sh + rz.sy * (e.clientY - rz.y)))); showSize(rz.el, 0, rz.nh); }
     if (rz.w) {
-      rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + rz.sx * (e.clientX - rz.x)))), rz.grp);
+      rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, whole(rz.sw + rz.sx * (e.clientX - rz.x)))), rz.grp);
       rz.nw = rz.put.w;
       rowFix();
     }
@@ -921,8 +946,8 @@
     if (north) dy = -dy;
     var flowed = useW && flowOn(n);
     var grp = useW && !flowed ? groupOf(n) : null, known = grp && gneed[grp.key] && gneed[grp.key][n.getAttribute("data-hl-size")];
-    var w = useW ? Math.min(MAXW, Math.max(fl[0], (known || snap(r.width)) + dx)) : undefined;
-    var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), snap(r.height) + dy)) : undefined;
+    var w = useW ? Math.min(MAXW, Math.max(fl[0], (known || whole(r.width)) + dx)) : undefined;
+    var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n))), whole(r.height) + dy)) : undefined;
     // An arrow key that should make the item smaller, when it already is as small as its content allows, says so and changes nothing.
     if ((useH && dy < 0 && h > Math.ceil(r.height) + 1) || (useW && dx < 0 && w > Math.ceil(r.width) + 1)) { say("It is already as small as it can be and still show everything."); return; }
     var put = null;
