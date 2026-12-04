@@ -367,6 +367,8 @@
   function westOk(n) {
     var k = kindOf(n), p = n.parentNode;
     if (!p || p.nodeType !== 1 || WEST.length === 0 || SIDES[k].indexOf("w") < 0) return false;
+    // Of the cards, only the two players have a left handle; a card in a list keeps its right, bottom and corner handles.
+    if (k === "card" && n.id !== "navidrome-card" && n.id !== "jellyfin-card") return false;
     var r = n.getBoundingClientRect();
     if (!r.width || !r.height) return false;
     var cs = window.getComputedStyle(p), pr = p.getBoundingClientRect(), edge = pr.right - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderRightWidth) || 0);
@@ -497,6 +499,11 @@
     var boxes = items.map(function (n) { return n.getBoundingClientRect(); });
     return boxes.some(function (a, i) { return boxes.some(function (b, j) { return j > i && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 4; }); });
   }
+  // While the pointer is outside the places where the item can land, the page shows the item where it came from, as it will be after the drop.
+  function putHome(d) {
+    var h = d.home, nx = h.n && h.n.parentNode === h.p ? h.n : null;
+    if (h.p && (d.el.parentNode !== h.p || d.el.nextSibling !== nx)) h.p.insertBefore(d.el, nx);
+  }
   function placeCard(d, x, y) {
     var under = document.elementsFromPoint(x, y), g = null;
     for (var i = 0; i < under.length && !g; i++) {
@@ -504,7 +511,7 @@
       if (c && c.getAttribute("data-hl-drop") === "1" && listOf(c)) g = c;
     }
     d.over = !!g;
-    if (!g) return;
+    if (!g) { putHome(d); return; }
     var ul = listOf(g), all = cardsOf(g), others = all.filter(function (c) { return c !== d.el; });
     var grid = sideBySide(ul, all), ref = null;
     for (var j = 0; j < others.length; j++) {
@@ -522,7 +529,7 @@
   function placeGroup(d, x, y) {
     var box = d.el.parentNode;
     d.over = inside(box, x, y);
-    if (!d.over) return;
+    if (!d.over) { putHome(d); return; }
     var mv = groups().filter(function (g) { return g.parentNode === box && g.getAttribute("data-hl-move") === "1"; });
     var others = mv.filter(function (g) { return g !== d.el; }), ref = null;
     for (var i = 0; i < others.length; i++) {

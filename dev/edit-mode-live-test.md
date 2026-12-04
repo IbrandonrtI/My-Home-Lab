@@ -354,8 +354,14 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 
 - **AB1.** At 1440 px, open Edit on the Dashboard, Links and Stats tabs: no item has a handle on its top edge (n, ne, nw). Say the count of handles per kind.
 - **AB2.** Left handles. Only the last group of a full row (and the player cards) has left handles; pull one 60 px to the left: the width grows, the order is kept and the right edge does not move. Items that are not last in a row show no left handle.
-- **AB3.** At 1600 px open Edit: the groups are in rows that wrap and the hint says so. Pull Network & DNS by its right edge: nothing else in its row moves.
+- **AB3.** At 1600 px open Edit: the groups are in rows that wrap and the hint says so. Pull Network & DNS by its right edge: the other groups of its row share the room that is left (they change width), the row stays full and the order is kept. Pull its bottom edge: nothing else moves.
 - **AB4.** Drag a card and press Escape before letting go: the card is back in its group and Save stays off. Drag a group and let go outside the groups: it is back in its place.
 - **AB5.** Make a card wider than its group so the group grows, then double-click the handle: the card and the group have their old size.
 - **AB6.** While pulling a handle, the size shown equals the real box size (compare with `getBoundingClientRect`).
 - **AB7.** Undo everything and compare with the backup as before.
+
+## AC. Left handles on players only and drop preview (edit-mode-52)
+
+- **AC1.** At 1440 px, on Home and Stats, left handles (w, sw) are shown only on the last group of a full row and on Navidrome and Jellyfin. Downtify, Coming Up and the Stats tiles have none.
+- **AC2.** Hold Files & Photos by its grip, take it over Network & DNS (the order changes), then move it out to the tab bar: while it is outside, the page shows it at its old place; let go there and the order is the old one and Save is off.
+- **AC3.** Do the same with a card (Speedtest) held outside all groups, and with a link on the Links tab.

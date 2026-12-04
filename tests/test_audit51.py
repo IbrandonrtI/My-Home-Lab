@@ -35,6 +35,15 @@ class Audit51(base.EditMode):
         self.assertFalse(shown("Media & Entertainment"), "a group alone in its row")
         page.close()
 
+    def test_a_card_in_a_list_has_no_left_handle_only_the_two_players_can_have_one(self):
+        for name in ("index.html", "stats.html"):
+            page = self.open(1440, name)
+            self.edit(page)
+            ids = page.evaluate("() => [...document.querySelectorAll('[data-hl-size^=\"card:\"] > .hl-rz-w:not(.hl-rz-off)')].map(z => z.parentNode.id)")
+            for i in ids:
+                self.assertIn(i, ("navidrome-card", "jellyfin-card"), "%s shows a left handle on %s" % (name, i))
+            page.close()
+
     def test_pulling_the_left_handle_keeps_the_right_edge(self):
         page = self.open(1200)
         self.edit(page)
@@ -46,7 +55,7 @@ class Audit51(base.EditMode):
         self.assertLess(abs((now["x"] + now["w"]) - (was["x"] + was["w"])), 3)
         page.close()
 
-    def test_on_a_wide_page_the_groups_flow_as_soon_as_edit_mode_opens_and_a_pull_moves_nothing_else(self):
+    def test_on_a_wide_page_the_groups_flow_as_soon_as_edit_mode_opens_and_a_pull_of_the_bottom_edge_moves_nothing_else(self):
         page = self.open(1600)
         self.assertFalse(page.evaluate("() => document.getElementById('layout-groups').classList.contains('hl-free')"))
         self.edit(page)
@@ -95,6 +104,22 @@ class Audit51(base.EditMode):
         page.mouse.up()
         self.assertEqual(self.order(page), was)
         self.assertTrue(self.btn(page, "Save").is_disabled())
+        page.close()
+
+    def test_while_a_group_is_held_outside_the_groups_the_page_shows_it_at_its_old_place(self):
+        page = self.open(1200)
+        self.edit(page)
+        was = self.order(page)
+        grip = ".services-group[data-hl-group='Files & Photos'] > .hl-ggrip"
+        x, y = self.centre(page, grip)
+        tx, ty = self.centre(page, ".services-group[data-hl-group='Network & DNS']")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        page.mouse.move(tx - 100, ty, steps=8)
+        self.assertNotEqual(self.order(page), was)
+        page.mouse.move(tx, 8, steps=8)
+        self.assertEqual(self.order(page), was, "shown at its old place while outside")
+        page.mouse.up()
         page.close()
 
     def test_the_reset_of_a_card_gives_back_the_width_of_its_group(self):
