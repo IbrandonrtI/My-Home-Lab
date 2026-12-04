@@ -222,3 +222,15 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** Run 11 found a group saved at 540 px that showed 486 px at 1920 and left a gap at 820. A share keeps the same look at every width, and it is the base for the next fixes.
 
 **Consequence.** The other groups of a row still share the room that is left. The panel refuses a share for anything but a group or a group of links, and outside 5 to 100.
+
+## Smaller fixes from the eleventh audit (edit-mode-54)
+
+**Decision.**
+
+- The lock of a group now also switches off Up, Down and the tab choice of that group in the Layout window, which shows a "locked" label. The text of the lock says that only the group is kept in place and its cards can still be arranged.
+- The Layout window says that the page changes when the layout is saved, and a number of columns outside 1 to 8 is set to the nearest one with a message.
+- The Look slider "Space at the Left and Right" at 0 no longer cuts 4 px off the groups or scrolls the page sideways (the margin of the groups is never below 0).
+- A chart that is drawn again while it is pulled (new readings arrive) takes over the height that is held, so the page shows the size the label names.
+- An arrow key that should shrink an item that is already as small as its content allows says so and changes nothing (it made a group 2 px taller before). A group, card, link or chart that is already first or last says so when it is moved with the keyboard.
+
+**Not done.** Moving a group up with the keyboard still puts it before the group above it, and a group that comes first in the page takes the width of the first place. The clock and weather stay centred, so their width grows on both sides. The slim Navidrome bar still leaves room beside the tall Jellyfin card. These need a decision about the page layout and are left to Brandon.

@@ -37,7 +37,7 @@
     var cb = el("input"), row = el("label", "hl-chk");
     cb.type = "checkbox";
     cb.checked = isPinned(key);
-    kids(row, [cb, el("span", "", "Keep this group where it is, with no moving or resizing")]);
+    kids(row, [cb, el("span", "", "Keep this group where it is and at its size. Its cards can still be arranged.")]);
     return { el: row, box: cb };
   }
   function listOf(g) { return g.querySelector(".services-list"); }
@@ -923,6 +923,8 @@
     var grp = useW && !flowed ? groupOf(n) : null, known = grp && gneed[grp.key] && gneed[grp.key][n.getAttribute("data-hl-size")];
     var w = useW ? Math.min(MAXW, Math.max(fl[0], (known || snap(r.width)) + dx)) : undefined;
     var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), snap(r.height) + dy)) : undefined;
+    // An arrow key that should make the item smaller, when it already is as small as its content allows, says so and changes nothing.
+    if ((useH && dy < 0 && h > Math.ceil(r.height) + 1) || (useW && dx < 0 && w > Math.ceil(r.width) + 1)) { say("It is already as small as it can be and still show everything."); return; }
     var put = null;
     if (h) showSize(n, 0, h);
     if (w) {
@@ -957,7 +959,7 @@
       ? groups().filter(function (g) { return g.parentNode === item.parentNode && g.getAttribute("data-hl-move") === "1"; })
       : cardsOf(item.closest(".services-group")).filter(function (c) { return c.getAttribute("data-hl-move") === "1"; });
     var to = sibs[sibs.indexOf(item) + (up ? -1 : 1)];
-    if (!to) return;
+    if (!to) { say(up ? "It is already the first one." : "It is already the last one."); return; }
     item.parentNode.insertBefore(item, up ? to : to.nextSibling);
     gp.focus();
     discard = 0;

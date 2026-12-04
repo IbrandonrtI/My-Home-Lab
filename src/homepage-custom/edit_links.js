@@ -91,7 +91,7 @@
       if (!up && !down) return true;
       e.preventDefault();
       var item = gp.parentNode, sibs = bgroups().filter(function (g) { return g.parentNode === item.parentNode && g.getAttribute("data-hl-move") === "1"; }), to = sibs[sibs.indexOf(item) + (up ? -1 : 1)];
-      if (!to) return true;
+      if (!to) { say(up ? "It is already the first one." : "It is already the last one."); return true; }
       item.parentNode.insertBefore(item, up ? to : to.nextSibling);
       gp.focus();
       discard = 0;

@@ -484,7 +484,7 @@ html.hl-sharp #background { filter: saturate(0.85); }
 }
 #inner_wrapper button[id$="-tab"]:focus-visible { outline: 2px solid rgba(var(--lk-accent), 0.8); outline-offset: 2px; }
 
-#inner_wrapper #layout-groups { margin: 10px calc(var(--lk-side) - 4px) 0 !important; row-gap: 6px; }
+#inner_wrapper #layout-groups { margin: 10px max(0px, calc(var(--lk-side) - 4px)) 0 !important; row-gap: 6px; }
 #inner_wrapper .service-group-name, #inner_wrapper .bookmark-group-name {
   color: var(--lk-text) !important;
   font-size: 0.98rem !important;
@@ -853,7 +853,7 @@ html #inner_wrapper::-webkit-scrollbar-thumb:hover { background-color: rgba(var(
   #inner_wrapper #tabs { margin: 16px var(--lk-side) 4px !important; }
   #inner_wrapper #myTab { width: 100%; }
   #inner_wrapper button[id$="-tab"] { padding: 9px 6px !important; font-size: 13px !important; letter-spacing: 0.04em; }
-  #inner_wrapper #layout-groups { margin: 8px calc(var(--lk-side) - 4px) 0 !important; }
+  #inner_wrapper #layout-groups { margin: 8px max(0px, calc(var(--lk-side) - 4px)) 0 !important; }
   #inner_wrapper .services-group:has(#navidrome-card) .services-list > li { flex-basis: 100%; }
   #inner_wrapper #layout-groups:has(#navidrome-card) > .services-group:not(:has(#navidrome-card)):not(:has(li[id^="cal-"])) { flex: 1 1 100%; }
 }

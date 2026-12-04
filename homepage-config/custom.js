@@ -2245,7 +2245,7 @@
     var cb = el("input"), row = el("label", "hl-chk");
     cb.type = "checkbox";
     cb.checked = isPinned(key);
-    kids(row, [cb, el("span", "", "Keep this group where it is, with no moving or resizing")]);
+    kids(row, [cb, el("span", "", "Keep this group where it is and at its size. Its cards can still be arranged.")]);
     return { el: row, box: cb };
   }
   function listOf(g) { return g.querySelector(".services-list"); }
@@ -3131,6 +3131,8 @@
     var grp = useW && !flowed ? groupOf(n) : null, known = grp && gneed[grp.key] && gneed[grp.key][n.getAttribute("data-hl-size")];
     var w = useW ? Math.min(MAXW, Math.max(fl[0], (known || snap(r.width)) + dx)) : undefined;
     var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), snap(r.height) + dy)) : undefined;
+    // An arrow key that should make the item smaller, when it already is as small as its content allows, says so and changes nothing.
+    if ((useH && dy < 0 && h > Math.ceil(r.height) + 1) || (useW && dx < 0 && w > Math.ceil(r.width) + 1)) { say("It is already as small as it can be and still show everything."); return; }
     var put = null;
     if (h) showSize(n, 0, h);
     if (w) {
@@ -3165,7 +3167,7 @@
       ? groups().filter(function (g) { return g.parentNode === item.parentNode && g.getAttribute("data-hl-move") === "1"; })
       : cardsOf(item.closest(".services-group")).filter(function (c) { return c.getAttribute("data-hl-move") === "1"; });
     var to = sibs[sibs.indexOf(item) + (up ? -1 : 1)];
-    if (!to) return;
+    if (!to) { say(up ? "It is already the first one." : "It is already the last one."); return; }
     item.parentNode.insertBefore(item, up ? to : to.nextSibling);
     gp.focus();
     discard = 0;
@@ -3744,7 +3746,7 @@
       if (!up && !down) return true;
       e.preventDefault();
       var item = gp.parentNode, sibs = bgroups().filter(function (g) { return g.parentNode === item.parentNode && g.getAttribute("data-hl-move") === "1"; }), to = sibs[sibs.indexOf(item) + (up ? -1 : 1)];
-      if (!to) return true;
+      if (!to) { say(up ? "It is already the first one." : "It is already the last one."); return true; }
       item.parentNode.insertBefore(item, up ? to : to.nextSibling);
       gp.focus();
       discard = 0;
@@ -4878,7 +4880,7 @@
     if (!up && !down) return true;
     e.preventDefault();
     var id = gid(gp.parentNode), seq = gseq.filter(function (x) { return gcard(x); }), at = seq.indexOf(id), to = seq[at + (up ? -1 : 1)];
-    if (!to) return true;
+    if (!to) { say(up ? "It is already the first one." : "It is already the last one."); return true; }
     var next = gseq.slice();
     next.splice(next.indexOf(id), 1);
     next.splice(next.indexOf(to) + (up ? 0 : 1), 0, id);
@@ -4933,6 +4935,12 @@
       pen.title = "Edit " + title;
       pen.setAttribute("aria-label", "Edit " + title);
       sizable(c, key, "Resize " + title, true);
+      // The charts are drawn again when new readings arrive. A card that is being pulled at that moment is a new element, and it takes over the size that is held.
+      if (rz && rz.on && rz.el !== c && !rz.el.isConnected && rz.el.getAttribute("data-hl-size") === key) {
+        rz.el = c;
+        if (rz.h && rz.nh) showSize(c, 0, rz.nh);
+        if (rz.w && rz.nw) showSize(c, rz.nw, 0);
+      }
       if (cur === null || (cur && cur.reset)) { if (!c.hasAttribute("data-hl-reset")) { clearSize(c); c.setAttribute("data-hl-reset", "1"); } }
       else if (cur) {
         if (cur.w && !c.style.getPropertyValue("width")) showSize(c, cur.w, 0);
@@ -5012,13 +5020,16 @@
       var row = el("div", "hl-lrow"), up = button("Up", "hl-sm"), down = button("Down", "hl-sm"), sel = el("select"), style = el("select"), cols = textInput("number", g.columns, 0, "Columns of " + g.name);
       up.setAttribute("aria-label", "Move " + g.name + " up");
       down.setAttribute("aria-label", "Move " + g.name + " down");
-      up.disabled = gi === 0;
-      down.disabled = gi === t.groups.length - 1;
+      var locked = isPinned("group:" + g.name);
+      up.disabled = locked || gi === 0;
+      down.disabled = locked || gi === t.groups.length - 1;
+      if (locked) { up.title = down.title = "This group is locked in place. Unlock it in its settings on the page."; }
       up.addEventListener("click", function () { var a = t.groups; a.splice(gi - 1, 0, a.splice(gi, 1)[0]); draw(); });
       down.addEventListener("click", function () { var a = t.groups; a.splice(gi + 1, 0, a.splice(gi, 1)[0]); draw(); });
       sel.setAttribute("aria-label", "Move " + g.name + " to a tab");
       names().forEach(function (n) { sel.appendChild(new Option("Tab: " + n, n)); });
       sel.value = t.name;
+      sel.disabled = locked;
       sel.addEventListener("change", function () { if (sel.value !== t.name) moveGroup(ti, gi, sel.value); });
       style.setAttribute("aria-label", "Shape of " + g.name);
       style.appendChild(new Option("Cards in a list", ""));
@@ -5029,10 +5040,19 @@
       cols.max = 8;
       cols.placeholder = "Columns";
       cols.title = "How many columns (empty = automatic)";
-      cols.addEventListener("input", function () { g.columns = cols.value.trim(); });
+      cols.addEventListener("input", function () {
+        var v = cols.value.trim(), n = parseInt(v, 10);
+        if (v !== "" && (isNaN(n) || n > 8 || n < 1)) {
+          n = isNaN(n) || n < 1 ? 1 : 8;
+          cols.value = String(n);
+          v = String(n);
+          err.textContent = "A group has from 1 to 8 columns. " + g.name + " is set to " + n + ".";
+        } else err.textContent = "";
+        g.columns = v;
+      });
       var ic = miniIcon(g.icon, "Icon of " + g.name);
       ic.input.addEventListener("input", function () { g.icon = ic.input.value.trim(); });
-      kids(row, [el("span", "hl-lname", g.name), g.automatic ? el("span", "hl-badge", "automatic") : null, up, down, sel, style, cols, ic.el]);
+      kids(row, [el("span", "hl-lname", g.name), locked ? el("span", "hl-badge", "locked") : null, g.automatic ? el("span", "hl-badge", "automatic") : null, up, down, sel, style, cols, ic.el]);
       return row;
     }
     function tabBox(t, ti) {
@@ -5089,7 +5109,7 @@
       });
       applyChange({ more: [{ op: "layout", data: { tabs: tabs } }], same: true }, "card", "Layout saved. Undo is in the control panel.", err, [save, cancel, back, addTab]);
     });
-    kids(d.box, [el("p", "hl-note", "Each box is a tab of the dashboard. Move a group to another tab, change the order with Up and Down, and choose how its cards are laid out. Drag cards and groups on the page itself to place them more precisely."),
+    kids(d.box, [el("p", "hl-note", "Each box is a tab of the dashboard. Move a group to another tab, change the order with Up and Down, and choose how its cards are laid out. Drag cards and groups on the page itself to place them more precisely. The page changes when you save the layout."),
       kids(el("div", "hl-lnew"), [newTab, addTab]), body, err,
       kids(el("div", "hl-actions"), [back, el("span", "hl-grow"), cancel, save])]);
     draw();

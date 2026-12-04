@@ -69,13 +69,16 @@
       var row = el("div", "hl-lrow"), up = button("Up", "hl-sm"), down = button("Down", "hl-sm"), sel = el("select"), style = el("select"), cols = textInput("number", g.columns, 0, "Columns of " + g.name);
       up.setAttribute("aria-label", "Move " + g.name + " up");
       down.setAttribute("aria-label", "Move " + g.name + " down");
-      up.disabled = gi === 0;
-      down.disabled = gi === t.groups.length - 1;
+      var locked = isPinned("group:" + g.name);
+      up.disabled = locked || gi === 0;
+      down.disabled = locked || gi === t.groups.length - 1;
+      if (locked) { up.title = down.title = "This group is locked in place. Unlock it in its settings on the page."; }
       up.addEventListener("click", function () { var a = t.groups; a.splice(gi - 1, 0, a.splice(gi, 1)[0]); draw(); });
       down.addEventListener("click", function () { var a = t.groups; a.splice(gi + 1, 0, a.splice(gi, 1)[0]); draw(); });
       sel.setAttribute("aria-label", "Move " + g.name + " to a tab");
       names().forEach(function (n) { sel.appendChild(new Option("Tab: " + n, n)); });
       sel.value = t.name;
+      sel.disabled = locked;
       sel.addEventListener("change", function () { if (sel.value !== t.name) moveGroup(ti, gi, sel.value); });
       style.setAttribute("aria-label", "Shape of " + g.name);
       style.appendChild(new Option("Cards in a list", ""));
@@ -86,10 +89,19 @@
       cols.max = 8;
       cols.placeholder = "Columns";
       cols.title = "How many columns (empty = automatic)";
-      cols.addEventListener("input", function () { g.columns = cols.value.trim(); });
+      cols.addEventListener("input", function () {
+        var v = cols.value.trim(), n = parseInt(v, 10);
+        if (v !== "" && (isNaN(n) || n > 8 || n < 1)) {
+          n = isNaN(n) || n < 1 ? 1 : 8;
+          cols.value = String(n);
+          v = String(n);
+          err.textContent = "A group has from 1 to 8 columns. " + g.name + " is set to " + n + ".";
+        } else err.textContent = "";
+        g.columns = v;
+      });
       var ic = miniIcon(g.icon, "Icon of " + g.name);
       ic.input.addEventListener("input", function () { g.icon = ic.input.value.trim(); });
-      kids(row, [el("span", "hl-lname", g.name), g.automatic ? el("span", "hl-badge", "automatic") : null, up, down, sel, style, cols, ic.el]);
+      kids(row, [el("span", "hl-lname", g.name), locked ? el("span", "hl-badge", "locked") : null, g.automatic ? el("span", "hl-badge", "automatic") : null, up, down, sel, style, cols, ic.el]);
       return row;
     }
     function tabBox(t, ti) {
@@ -146,7 +158,7 @@
       });
       applyChange({ more: [{ op: "layout", data: { tabs: tabs } }], same: true }, "card", "Layout saved. Undo is in the control panel.", err, [save, cancel, back, addTab]);
     });
-    kids(d.box, [el("p", "hl-note", "Each box is a tab of the dashboard. Move a group to another tab, change the order with Up and Down, and choose how its cards are laid out. Drag cards and groups on the page itself to place them more precisely."),
+    kids(d.box, [el("p", "hl-note", "Each box is a tab of the dashboard. Move a group to another tab, change the order with Up and Down, and choose how its cards are laid out. Drag cards and groups on the page itself to place them more precisely. The page changes when you save the layout."),
       kids(el("div", "hl-lnew"), [newTab, addTab]), body, err,
       kids(el("div", "hl-actions"), [back, el("span", "hl-grow"), cancel, save])]);
     draw();

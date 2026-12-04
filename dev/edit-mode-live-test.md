@@ -375,3 +375,13 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **AD3.** At 820 px the group fills its row or sits in the row as the rule says, with no empty gap larger than 20 px beside it.
 - **AD4.** Link groups: on the Links tab pull the first link group wider, Save, and say the same for 1200, 1440 and 1920 px.
 - **AD5.** Undo each Save and compare with the backup as before.
+
+## AE. Smaller fixes (edit-mode-54)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive. Save nothing.
+
+- **AE1.** Lock Network & DNS (its Edit group window), open Layout: its Up, Down and tab choice are off and it shows "locked". Another group is not. Unlock it again at the end.
+- **AE2.** In Layout type 9 in a Columns box: it becomes 8 and a message names the limit. The window says "The page changes when you save the layout".
+- **AE3.** Look, Space at the Left and Right at 0: the first group starts at x = 0 or more and the page has no sideways scroll. Cancel.
+- **AE4.** On the Stats tab pull the bottom edge of a chart 60 px down and hold: the chart is taller while held, at the size the label names, also when new readings arrive. Cancel.
+- **AE5.** With the keyboard on the bottom handle of a group, press the arrow up 12 times: the group never gets taller. On the grip of the first group press the arrow up: the bar says it is already the first one.

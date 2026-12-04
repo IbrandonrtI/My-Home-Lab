@@ -131,7 +131,7 @@
     if (!up && !down) return true;
     e.preventDefault();
     var id = gid(gp.parentNode), seq = gseq.filter(function (x) { return gcard(x); }), at = seq.indexOf(id), to = seq[at + (up ? -1 : 1)];
-    if (!to) return true;
+    if (!to) { say(up ? "It is already the first one." : "It is already the last one."); return true; }
     var next = gseq.slice();
     next.splice(next.indexOf(id), 1);
     next.splice(next.indexOf(to) + (up ? 0 : 1), 0, id);
@@ -186,6 +186,12 @@
       pen.title = "Edit " + title;
       pen.setAttribute("aria-label", "Edit " + title);
       sizable(c, key, "Resize " + title, true);
+      // The charts are drawn again when new readings arrive. A card that is being pulled at that moment is a new element, and it takes over the size that is held.
+      if (rz && rz.on && rz.el !== c && !rz.el.isConnected && rz.el.getAttribute("data-hl-size") === key) {
+        rz.el = c;
+        if (rz.h && rz.nh) showSize(c, 0, rz.nh);
+        if (rz.w && rz.nw) showSize(c, rz.nw, 0);
+      }
       if (cur === null || (cur && cur.reset)) { if (!c.hasAttribute("data-hl-reset")) { clearSize(c); c.setAttribute("data-hl-reset", "1"); } }
       else if (cur) {
         if (cur.w && !c.style.getPropertyValue("width")) showSize(c, cur.w, 0);
