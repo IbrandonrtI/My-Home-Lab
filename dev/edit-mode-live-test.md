@@ -385,3 +385,10 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 - **AE3.** Look, Space at the Left and Right at 0: the first group starts at x = 0 or more and the page has no sideways scroll. Cancel.
 - **AE4.** On the Stats tab pull the bottom edge of a chart 60 px down and hold: the chart is taller while held, at the size the label names, also when new readings arrive. Cancel.
 - **AE5.** With the keyboard on the bottom handle of a group, press the arrow up 12 times: the group never gets taller. On the grip of the first group press the arrow up: the bar says it is already the first one.
+
+## AF. Handles at the edge (edit-mode-55)
+
+Retest this. Take the screenshot as before. Do not print any key or password. Do not unmount or touch any drive. Save nothing.
+
+- **AF1.** Edit, then Look, Shape: set Space at the Left and Right to 0 px. Say the width of the page wrapper (`#inner_wrapper` scrollWidth) and of the window: they must be equal, a sideways wheel must not move the page, and no handle (`hl-rz`) may end beyond x = window width. Take the screenshot of the right edge. Then pull the right handle of a group at the right edge 20 px and check that it still takes (Cancel after).
+- **AF2.** With the slider at 70 px again, a handle of Network & DNS is 7 px outside its group as before. Cancel.

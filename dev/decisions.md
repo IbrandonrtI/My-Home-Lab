@@ -234,3 +234,11 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 - An arrow key that should shrink an item that is already as small as its content allows says so and changes nothing (it made a group 2 px taller before). A group, card, link or chart that is already first or last says so when it is moved with the keyboard.
 
 **Not done.** Moving a group up with the keyboard still puts it before the group above it, and a group that comes first in the page takes the width of the first place. The clock and weather stay centred, so their width grows on both sides. The slim Navidrome bar still leaves room beside the tall Jellyfin card. These need a decision about the page layout and are left to Brandon.
+
+## Handles at the edge of the page (edit-mode-55)
+
+**Decision.** The side and corner handles of a group and of a group of links sit 7 px (links: 9 px) outside it. They now move in by what is missing when the room beside the groups is smaller (CSS variable `--hl-out`, the margin of the groups, never below 0), so that at Space at the Left and Right = 0 nothing sticks out of the window.
+
+**Why.** Run 15 found that at 0 the handles of the three groups at the right edge reached x = 1447 in a window of 1440 px, which made the page wrapper scroll 7 px sideways, and the Look drawer can only be opened in Edit mode. The test of edit-mode-54 looked at the page outside Edit mode, so it did not see it.
+
+**Not changed.** An iframe of a player starts 3 px left of the window at 0 (it was seen in run 15; it cannot be scrolled to). It comes from the page of the player, not from the handles.

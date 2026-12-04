@@ -485,6 +485,8 @@ html.hl-sharp #background { filter: saturate(0.85); }
 #inner_wrapper button[id$="-tab"]:focus-visible { outline: 2px solid rgba(var(--lk-accent), 0.8); outline-offset: 2px; }
 
 #inner_wrapper #layout-groups { margin: 10px max(0px, calc(var(--lk-side) - 4px)) 0 !important; row-gap: 6px; }
+/* The room beside the groups. The side and corner handles of a group sit outside it, so when the room is smaller than they are (the space at the sides set to 0), they move in by what is missing and do not make the page scroll sideways. */
+#inner_wrapper { --hl-out: max(0px, calc(var(--lk-side) - 4px)); }
 #inner_wrapper .service-group-name, #inner_wrapper .bookmark-group-name {
   color: var(--lk-text) !important;
   font-size: 0.98rem !important;
@@ -1820,8 +1822,8 @@ html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz-n::after { left: 50%; top: 3px; height: 3px; width: min(40px, 60%); transform: translateX(-50%); }
 .hl-rz:hover::after, .hl-rz:focus-visible::after { background: rgba(var(--lk-accent, 138, 180, 255), 0.95); }
 .services-group[data-hl-size] > .hl-rz { z-index: 8; }
-.services-group[data-hl-size] > .hl-rz-e { right: -7px; width: 6px; }
-.services-group[data-hl-size] > .hl-rz-w { left: -7px; width: 6px; }
+.services-group[data-hl-size] > .hl-rz-e { right: calc(-1 * min(7px, var(--hl-out, 7px))); width: 6px; }
+.services-group[data-hl-size] > .hl-rz-w { left: calc(-1 * min(7px, var(--hl-out, 7px))); width: 6px; }
 /* The side handles of a card sit inside it, and those of a group just outside it, so two groups that touch do not put a card handle over a group handle. */
 li.service[data-hl-size] > .hl-rz-e { right: 1px; width: 7px; }
 li.service[data-hl-size] > .hl-rz-w { left: 1px; width: 7px; }
@@ -1829,24 +1831,24 @@ li.service[data-hl-size] > .hl-rz-w { left: 1px; width: 7px; }
 .services-group[data-hl-size] > .hl-rz-n { top: -2px; height: 6px; }
 /* Corner handles use the same 6 px strip as the side handles, so the handles of two touching groups interleave and never cover each other. */
 .services-group[data-hl-size] > .hl-rz-se, .services-group[data-hl-size] > .hl-rz-sw, .services-group[data-hl-size] > .hl-rz-ne, .services-group[data-hl-size] > .hl-rz-nw { width: 6px; height: 12px; }
-.services-group[data-hl-size] > .hl-rz-se { right: -7px; bottom: -9px; }
-.services-group[data-hl-size] > .hl-rz-sw { left: -7px; bottom: -9px; }
-.services-group[data-hl-size] > .hl-rz-ne { top: -2px; right: -7px; }
-.services-group[data-hl-size] > .hl-rz-nw { top: -2px; left: -7px; }
+.services-group[data-hl-size] > .hl-rz-se { right: calc(-1 * min(7px, var(--hl-out, 7px))); bottom: -9px; }
+.services-group[data-hl-size] > .hl-rz-sw { left: calc(-1 * min(7px, var(--hl-out, 7px))); bottom: -9px; }
+.services-group[data-hl-size] > .hl-rz-ne { top: -2px; right: calc(-1 * min(7px, var(--hl-out, 7px))); }
+.services-group[data-hl-size] > .hl-rz-nw { top: -2px; left: calc(-1 * min(7px, var(--hl-out, 7px))); }
 [data-hl-size^="top:"] > .hl-rz-e { top: 6px; bottom: 6px; right: 0; }
 /* A group of links clips what is outside it (the page gives it overflow-hidden), so while it is edited it does not, and its handles sit just outside it like the handles of a group of cards. A link is as high as its text, so its side handles use all of that height. */
 html.hl-editing .bookmark-group[data-hl-size] { overflow: visible !important; }
 .bookmark-group[data-hl-size] > .hl-rz { z-index: 6; }
 .bookmark-group[data-hl-size] > .hl-rz-e, .bookmark-group[data-hl-size] > .hl-rz-w { width: 8px; }
 .bookmark-group[data-hl-size] > .hl-rz-n, .bookmark-group[data-hl-size] > .hl-rz-s { height: 8px; }
-.bookmark-group[data-hl-size] > .hl-rz-e { right: -9px; }
-.bookmark-group[data-hl-size] > .hl-rz-w { left: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-e { right: calc(-1 * min(9px, var(--hl-out, 9px))); }
+.bookmark-group[data-hl-size] > .hl-rz-w { left: calc(-1 * min(9px, var(--hl-out, 9px))); }
 .bookmark-group[data-hl-size] > .hl-rz-s { bottom: -9px; }
 .bookmark-group[data-hl-size] > .hl-rz-n { top: -9px; }
-.bookmark-group[data-hl-size] > .hl-rz-se { right: -9px; bottom: -9px; }
-.bookmark-group[data-hl-size] > .hl-rz-sw { left: -9px; bottom: -9px; }
-.bookmark-group[data-hl-size] > .hl-rz-ne { right: -9px; top: -9px; }
-.bookmark-group[data-hl-size] > .hl-rz-nw { left: -9px; top: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-se { right: calc(-1 * min(9px, var(--hl-out, 9px))); bottom: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-sw { left: calc(-1 * min(9px, var(--hl-out, 9px))); bottom: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-ne { right: calc(-1 * min(9px, var(--hl-out, 9px))); top: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-nw { left: calc(-1 * min(9px, var(--hl-out, 9px))); top: -9px; }
 li.bookmark[data-hl-size] > .hl-rz-e, li.bookmark[data-hl-size] > .hl-rz-w { top: 4px; bottom: 4px; }
 li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { left: 10px; right: 10px; }
 /* While a link or a group of links is resized, its list is a row that wraps, like the cards (flow_rule and bflow_rule in the control panel write the same after Save). */
@@ -1867,10 +1869,10 @@ li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { lef
 [data-hl-size^="card:"] > .hl-rz-sw, [data-hl-size^="graph:"] > .hl-rz-sw { bottom: 0; left: 0; }
 [data-hl-size^="link:"] > .hl-rz-n, .bookmark-group[data-hl-size] > .hl-rz-n { top: 0; }
 [data-hl-size^="link:"] > .hl-rz-s, .bookmark-group[data-hl-size] > .hl-rz-s { bottom: 0; }
-.bookmark-group[data-hl-size] > .hl-rz-ne { top: 0; right: -9px; }
-.bookmark-group[data-hl-size] > .hl-rz-nw { top: 0; left: -9px; }
-.bookmark-group[data-hl-size] > .hl-rz-se { bottom: 0; right: -9px; }
-.bookmark-group[data-hl-size] > .hl-rz-sw { bottom: 0; left: -9px; }
+.bookmark-group[data-hl-size] > .hl-rz-ne { top: 0; right: calc(-1 * min(9px, var(--hl-out, 9px))); }
+.bookmark-group[data-hl-size] > .hl-rz-nw { top: 0; left: calc(-1 * min(9px, var(--hl-out, 9px))); }
+.bookmark-group[data-hl-size] > .hl-rz-se { bottom: 0; right: calc(-1 * min(9px, var(--hl-out, 9px))); }
+.bookmark-group[data-hl-size] > .hl-rz-sw { bottom: 0; left: calc(-1 * min(9px, var(--hl-out, 9px))); }
 /* The Layout window and the extra fields of the card window. */
 .hl-dlg.hl-wide { width: min(940px, 100%); }
 .hl-dlg .hl-chk { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; font-size: 13px; }
