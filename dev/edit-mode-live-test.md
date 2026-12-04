@@ -347,3 +347,15 @@ Retest these. Take the screenshot after each step as before. Do not print any ke
 ## AA. The bell after an upgrade (edit-mode-50)
 
 - **AA1.** Right after `sudo homelab-setup upgrade` finishes (do not wait for the schedule), open the bell: it shows the result of the new version at once, and `images/alerts.json` was written at the time of the upgrade. Say both times. Do not press the Refresh button.
+
+## AB. Handles, flowing layout and cancel (edit-mode-51)
+
+Retest these. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive.
+
+- **AB1.** At 1440 px, open Edit on the Dashboard, Links and Stats tabs: no item has a handle on its top edge (n, ne, nw). Say the count of handles per kind.
+- **AB2.** Left handles. Only the last group of a full row (and the player cards) has left handles; pull one 60 px to the left: the width grows, the order is kept and the right edge does not move. Items that are not last in a row show no left handle.
+- **AB3.** At 1600 px open Edit: the groups are in rows that wrap and the hint says so. Pull Network & DNS by its right edge: nothing else in its row moves.
+- **AB4.** Drag a card and press Escape before letting go: the card is back in its group and Save stays off. Drag a group and let go outside the groups: it is back in its place.
+- **AB5.** Make a card wider than its group so the group grows, then double-click the handle: the card and the group have their old size.
+- **AB6.** While pulling a handle, the size shown equals the real box size (compare with `getBoundingClientRect`).
+- **AB7.** Undo everything and compare with the backup as before.

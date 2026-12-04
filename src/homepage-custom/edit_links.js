@@ -61,6 +61,7 @@
         if (!g && c.getAttribute("data-hl-drop") === "1" && listOfLinks(c) && x >= r.left && x <= r.right && y > r.bottom && y <= r.bottom + 60) g = c;
       });
     }
+    d.over = !!g;
     if (!g) return;
     var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null, side = sideBySide(ul, all.map(function (n) { return n.querySelector(":scope > a") || n; }));
     for (var j = 0; j < others.length; j++) {
@@ -72,6 +73,8 @@
   }
   function placeBGroup(d, x, y) {
     var box = d.el.parentNode, mv = bgroups().filter(function (g) { return g.parentNode === box && g.getAttribute("data-hl-move") === "1"; });
+    d.over = inside(box, x, y);
+    if (!d.over) return;
     var others = mv.filter(function (g) { return g !== d.el; }), ref = null;
     for (var i = 0; i < others.length; i++) {
       if (isBefore(others[i].getBoundingClientRect(), x, y, true)) { ref = others[i]; break; }

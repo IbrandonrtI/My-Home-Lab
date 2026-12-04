@@ -206,3 +206,11 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Decision.** When an install or upgrade replaces `homelab-alerts`, the installer runs it once at the end of the step that installs the helper commands, so the bell shows the result of the new version at once. Nothing runs when the script is already the new one, in a dry run, or in the test mode.
 
 **Consequence.** Before this, the bell kept the result of the old version for up to 5 minutes, until the next scheduled run, which is how an old warning stayed on the bell in the tenth live run.
+
+## Handles, flowing layout and cancel in edit mode (edit-mode-51)
+
+**Decision.** After the eleventh live audit (3,189 checks), the handles that did not work were removed or limited. No item has handles on its top edge. Left handles are shown only on a group or a player card that is the last one of a full row, because only there the right edge can stay where it is while the left edge moves. Links, link groups, stat charts and cards in a group have right, bottom and corner handles only. When Edit mode opens on a window 1500 px wide or more, the page switches to the flowing layout (`hl-free`) at once and says so in the hint, so that a width given to one group moves nothing else in its row. Escape during a drag, and a drop outside the groups, put the item back where it was. Resetting a card that had made its group wider gives the group its old width. The size label shows the real size of the box.
+
+**Why.** The audit found top and left handles that moved other items, changed the order, or did nothing, and a page that jumped on the first pull at wide windows. A handle that cannot do what it shows is worse than no handle. The keyboard focus is taken from the hidden sign-in frame when Edit mode opens, so that Escape reaches the page.
+
+**Consequence.** Stage 2 (edit-mode-52) saves widths as a share of the row, and fixes the lock in the Layout window, the chart height while held, the Stats tiles order, the Look slider at 0 and the keyboard cases.

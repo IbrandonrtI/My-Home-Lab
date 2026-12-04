@@ -469,7 +469,7 @@ class SmallFixes(LiveFixes):
             page = self.open(width)
             self.edit(page)
             media = ".services-group:has(#navidrome-card)"
-            self.assertEqual(page.locator(media + " > .hl-rz").count(), 8)
+            self.assertEqual(page.locator(media + " > .hl-rz").count(), 5)
             before = self.rect(page, media)
             self.pull(page, media + " > .hl-rz-s", 0, 120)
             self.assertGreater(self.rect(page, media)["h"], before["h"] + 80, "at %d px" % width)
@@ -489,16 +489,6 @@ class SmallFixes(LiveFixes):
         self.assertEqual(order()[:2], ["Network & DNS", "Files & Photos"], "it keeps its place in the order")
         self.assertGreater(now["w"], was["w"] + 40)
         self.assertLess(abs((now["x"] + now["w"]) - (was["x"] + was["w"])), 3, "the group at the end of a row keeps its right edge")
-
-    def test_the_top_handle_of_a_group_changes_the_height_and_the_top_stays_where_the_row_puts_it(self):
-        page = self.open(1200)
-        self.edit(page)
-        net = ".services-group[data-hl-group='Network & DNS']"
-        was = self.place(page, net)
-        self.pull(page, net + " > .hl-rz-n", 0, -120)
-        now = self.place(page, net)
-        self.assertGreater(now["h"], was["h"] + 80)
-        self.assertLess(abs(now["y"] - was["y"]), 3)
 
     def test_a_script_scroll_made_right_after_a_frame_took_the_focus_stays(self):
         for kind in ("scrollTop", "scrollTo"):

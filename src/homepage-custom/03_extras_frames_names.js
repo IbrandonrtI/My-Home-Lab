@@ -385,11 +385,11 @@
   stayAtTop();
 
   var calWatch = null, calChrome = 70;
-  // Once a group of the Home tab has a width of its own, the groups flow in rows that wrap on a wide page too (the two-column layout of a wide page cannot place a group that has its own width), and the saved width counts there as well.
+  // While edit mode is open, and once a group of the Home tab has a width of its own, the groups flow in rows that wrap on a wide page too (the two-column layout of a wide page cannot place a group that has its own width), and the saved width counts there as well.
   function freeFlow(force) {
     var lg = document.getElementById("layout-groups");
     if (!lg) return;
-    var sized = !!force || Array.prototype.some.call(lg.children, function (g) {
+    var sized = !!force || document.documentElement.classList.contains("hl-editing") || Array.prototype.some.call(lg.children, function (g) {
       if (!g.classList || !g.classList.contains("services-group") || !g.offsetHeight) return false;
       var cs = window.getComputedStyle(g);
       return cs.flexGrow === "0" && cs.flexBasis === "auto";

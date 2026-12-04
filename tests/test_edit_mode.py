@@ -527,8 +527,8 @@ class EditMode(unittest.TestCase):
     def test_cards_groups_and_top_bar_widgets_that_can_move_get_resize_handles(self):
         page = self.open()
         self.edit(page)
-        self.assertEqual(page.locator("li.service[data-hl-size^='card:'] > .hl-rz").count(), 48, "four edges and four corners on each of the 6 cards")
-        self.assertEqual(page.locator(".services-group[data-hl-size^='group:'] > .hl-rz").count(), 24, "four edges and four corners on each of the 3 groups that can move")
+        self.assertEqual(page.locator("li.service[data-hl-size^='card:'] > .hl-rz").count(), 30, "the right edge, the bottom edge, the bottom corner and the two left handles on each of the 6 cards")
+        self.assertEqual(page.locator(".services-group[data-hl-size^='group:'] > .hl-rz").count(), 15, "the same five handles on each of the 3 groups that can move")
         self.assertEqual(page.locator(".services-group:has(#navidrome-card)[data-hl-size]").count(), 1, "the group of the player can be resized too")
         self.assertEqual(page.locator("[data-hl-size^='top:'] > .hl-rz").count(), 1, "the right edge of the clock; the numbers of the bar share their row and keep their size")
         self.assertEqual(page.locator("#hl-stats .hl-rz").count(), 0)
@@ -541,7 +541,7 @@ class EditMode(unittest.TestCase):
         self.edit(page)
         self.assertEqual(page.locator("#downloaders-card > .hl-rz").count(), 0)
         self.assertEqual(page.locator("#downloaders-card[data-hl-size]").count(), 0)
-        self.assertEqual(page.locator("#tailscale-card > .hl-rz").count(), 8)
+        self.assertEqual(page.locator("#tailscale-card > .hl-rz").count(), 5)
 
     def test_the_edge_handles_are_drawn_so_they_can_be_found(self):
         page = self.open()
@@ -759,33 +759,6 @@ class EditMode(unittest.TestCase):
         a, b = self.card_tops(page)
         self.assertGreater(b, a, [a, b])
         self.assertEqual(self.card_lefts(page)[1], self.card_lefts(page)[0], "on its own row it starts at the left")
-
-    def test_a_card_made_wider_towards_the_left_takes_the_start_of_its_row_and_the_card_on_its_left_drops_down(self):
-        page = self.open(1400)
-        self.three_columns(page)
-        self.edit(page)
-        order = lambda: page.evaluate("() => [...document.querySelectorAll(\".services-group[data-hl-group='Network & DNS'] li.service\")].map(l => l.id)")
-        self.assertEqual(order(), ["tailscale-card", "adguard-card"])
-        x, y = self.centre(page, "#adguard-card > .hl-rz-w")
-        page.mouse.move(x, y)
-        page.mouse.down()
-        page.mouse.move(x - 500, y, steps=6)
-        self.assertEqual(order(), ["adguard-card", "tailscale-card"], "it takes the start of the row")
-        a, b = self.card_tops(page)
-        self.assertGreater(a, b, "Tailscale, which was on its left, dropped below it")
-        page.mouse.move(x, y, steps=6)
-        self.assertEqual(order(), ["tailscale-card", "adguard-card"], "made narrower again in the same pull, it goes back to its place")
-        page.mouse.move(x - 500, y, steps=6)
-        page.mouse.up()
-        self.assertTrue(self.btn(page, "Save").is_enabled())
-        self.assertEqual(self.errors, [])
-
-    def test_the_top_edge_of_a_card_changes_its_height(self):
-        page = self.open(1400)
-        self.edit(page)
-        h = self.rect(page, "#tailscale-card")["h"]
-        self.pull(page, "#tailscale-card > .hl-rz-n", 0, -100)
-        self.assertGreater(self.rect(page, "#tailscale-card")["h"], h + 60)
 
     def test_the_widths_of_a_row_that_wraps_are_saved_with_the_group_and_look_the_same_after_a_reload(self):
         page = self.open(1400)
@@ -1013,14 +986,15 @@ class EditMode(unittest.TestCase):
         page.wait_for_event("load", timeout=20000)
         self.assertEqual(list(self.saved_sizes()), ["card:tailscale-card"])
 
-    def test_a_card_that_cannot_grow_says_full_width_and_nothing_is_saved_for_it(self):
+    def test_a_card_that_cannot_grow_shows_the_size_it_really_has_and_nothing_is_saved_for_it(self):
         page = self.open()
         self.edit(page)
         x, y = self.centre(page, "#navidrome-card > .hl-rz-e")
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x + 200, y, steps=5)
-        self.assertIn("full width", page.locator(".hl-ghost").inner_text())
+        box = page.locator("#navidrome-card").bounding_box()
+        self.assertIn("%d × " % round(box["width"]), page.locator(".hl-ghost").inner_text())
         page.mouse.up()
         self.assertTrue(self.btn(page, "Save").is_disabled(), "the card already fills its group, so there is nothing to save")
 
@@ -3097,14 +3071,14 @@ class EditMode(unittest.TestCase):
     def test_links_have_handles_on_every_side_and_a_group_of_links_on_a_tab_of_links_does_too(self):
         page = self.open(1200, "linktab.html")
         self.edit(page)
-        self.assertEqual(page.locator("li.bookmark[data-hl-size^='link:'] > .hl-rz").count(), 24, "four edges and four corners on each of the 3 links")
-        self.assertEqual(page.locator(".bookmark-group[data-hl-size^='bgroup:'] > .hl-rz").count(), 16, "and on each of the 2 groups")
+        self.assertEqual(page.locator("li.bookmark[data-hl-size^='link:'] > .hl-rz").count(), 9, "the right edge, the bottom edge and the bottom corner on each of the 3 links")
+        self.assertEqual(page.locator(".bookmark-group[data-hl-size^='bgroup:'] > .hl-rz").count(), 6, "and on each of the 2 groups")
         keys = page.locator("li.bookmark").evaluate_all("els => els.map(e => e.getAttribute('data-hl-size'))")
         self.assertEqual(keys, ["link:entertainment/youtube", "link:entertainment/twitch", "link:productivity/github"])
         self.assertEqual(page.evaluate("getComputedStyle(document.querySelector('.bookmark-group')).overflow"), "visible", "the group does not clip its handles while it is edited")
         plain = self.open(1200, "links.html")
         self.edit(plain)
-        self.assertEqual(plain.locator("li.bookmark > .hl-rz").count(), 24, "links have a width of their own wherever they are")
+        self.assertEqual(plain.locator("li.bookmark > .hl-rz").count(), 9, "links have a width of their own wherever they are")
         self.assertEqual(plain.locator(".bookmark-group > .hl-rz").count(), 0, "a group beside other things has no size of its own")
         self.assertEqual(self.errors, [])
 
@@ -3155,24 +3129,6 @@ class EditMode(unittest.TestCase):
         a, b = self.group_tops(fresh)
         self.assertGreater(b, a, "the saved page keeps the group below")
         self.assertEqual(self.errors, [])
-
-    def test_a_group_of_links_made_wider_to_the_left_takes_the_start_of_its_row_and_the_group_on_its_left_drops_down(self):
-        page = self.open(1200, "linktab.html")
-        self.edit(page)
-        order = lambda: page.evaluate("() => [...document.querySelectorAll('.bookmark-group')].map(g => g.getAttribute('data-group'))")
-        self.assertEqual(order(), ["entertainment", "productivity"])
-        x, y = self.centre(page, ".bookmark-group[data-group=productivity] > .hl-rz-w")
-        page.mouse.move(x, y)
-        page.mouse.down()
-        page.mouse.move(x - 400, y, steps=6)
-        self.assertEqual(order(), ["productivity", "entertainment"], "it takes the start of the row")
-        a, b = self.group_tops(page)
-        self.assertGreater(a, b, "Entertainment dropped below it")
-        page.mouse.up()
-        self.save_and_reload(page)
-        with open(self.bookmarks, encoding="utf-8") as f:
-            text = f.read()
-        self.assertLess(text.index("Productivity"), text.index("Entertainment"), "Save keeps the new order")
 
     def test_the_arrow_keys_on_a_link_edge_change_its_width_by_steps(self):
         page = self.open(1200, "linktab.html")
@@ -3304,7 +3260,7 @@ class EditMode(unittest.TestCase):
         self.edit(page)
         self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xgrip").count(), 4)
         self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xedit").count(), 4)
-        self.assertEqual(page.locator("#hl-graphs [data-hl-graph^='temp'] > .hl-rz").count(), 8)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph^='temp'] > .hl-rz").count(), 3)
         self.assertEqual(page.locator("#hl-graphs [data-hl-graph][data-hl-size^='graph:']").count(), 4)
         self.assertEqual(self.errors, [])
 
@@ -3395,7 +3351,7 @@ class EditMode(unittest.TestCase):
         w = self.rect(page, "[data-hl-graph=docker-cpu]")["w"]
         page.evaluate("() => { const d = document.getElementById('hl-docker'); const n = d.children[0].cloneNode(true); d.replaceChildren(...[...d.children].map(c => c.cloneNode(true))); }")
         page.wait_for_timeout(400)
-        self.assertEqual(page.locator("[data-hl-graph=docker-cpu] > .hl-rz").count(), 8, "the handles are on the new chart")
+        self.assertEqual(page.locator("[data-hl-graph=docker-cpu] > .hl-rz").count(), 3, "the handles are on the new chart")
         self.assertAlmostEqual(self.rect(page, "[data-hl-graph=docker-cpu]")["w"], w, delta=2)
 
     def test_the_charts_box_is_hidden_when_the_page_has_no_stats(self):

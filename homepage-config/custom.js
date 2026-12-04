@@ -496,11 +496,11 @@
   stayAtTop();
 
   var calWatch = null, calChrome = 70;
-  // Once a group of the Home tab has a width of its own, the groups flow in rows that wrap on a wide page too (the two-column layout of a wide page cannot place a group that has its own width), and the saved width counts there as well.
+  // While edit mode is open, and once a group of the Home tab has a width of its own, the groups flow in rows that wrap on a wide page too (the two-column layout of a wide page cannot place a group that has its own width), and the saved width counts there as well.
   function freeFlow(force) {
     var lg = document.getElementById("layout-groups");
     if (!lg) return;
-    var sized = !!force || Array.prototype.some.call(lg.children, function (g) {
+    var sized = !!force || document.documentElement.classList.contains("hl-editing") || Array.prototype.some.call(lg.children, function (g) {
       if (!g.classList || !g.classList.contains("services-group") || !g.offsetHeight) return false;
       var cs = window.getComputedStyle(g);
       return cs.flexGrow === "0" && cs.flexBasis === "auto";
@@ -2425,6 +2425,7 @@
   function refresh() {
     dirty = mode && !settling && (cardsChanged() || linksChanged() || lkChanged());
     draw();
+    westSync();
   }
   function place() {
     var tabs = document.getElementById("tabs");
@@ -2470,12 +2471,15 @@
       busy = false;
       mode = true;
       document.documentElement.classList.add("hl-editing");
+      if (window.hlFreeFlow) window.hlFreeFlow();
+      // The sign-in frame may still hold the keyboard; the keys of edit mode (Escape during a drag, the arrow keys) have to reach the page.
+      try { if (document.activeElement && document.activeElement.tagName === "IFRAME") document.activeElement.blur(); window.focus(); } catch (e) { /* the page keeps the focus it has */ }
       start = JSON.stringify(read());
       linkStart();
       graphStart();
       dirty = false;
       decorate();
-      say(typeof note === "string" && note ? note : hintNow());
+      say(typeof note === "string" && note ? note : hintNow() + (window.matchMedia("(min-width: 1500px)").matches && document.getElementById("layout-groups") ? " The groups are shown in rows that wrap while you edit." : ""));
       draw();
     }).catch(function (err) {
       busy = false;
@@ -2532,6 +2536,7 @@
     });
     linkDecorate();
     graphDecorate();
+    westSync();
   }
   // The clock and the weather of the top bar, in a window from 1181 to 1479 px wide, where they sit in their own row. From 1480 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
   function topCells() {
@@ -2543,10 +2548,10 @@
     });
     return out;
   }
-  // The places to take hold of an element for resizing. A card has all four edges and all four corners, a group its right edge, bottom edge and corner, and the top bar its right edge only.
-  var ALL8 = ["n", "e", "s", "w", "ne", "nw", "se", "sw"];
-  var SIDES = { card: ALL8, link: ALL8, bgroup: ALL8, graph: ALL8, group: ALL8, top: ["e"] };
-  var SIDE_HELP = { e: "Press the left or right arrow key to change the width.", w: "Press the left or right arrow key to change the width.", s: "Press the up or down arrow key to change the height.", n: "Press the up or down arrow key to change the height." };
+  // The places to take hold of an element for resizing: the right edge, the bottom edge and the bottom right corner. The left edge and the bottom left corner are added where westSync finds that pulling them can keep the right edge in place. There is no top edge: the top of an item is set by what is above it, so no pull could move it.
+  var BASE = ["e", "s", "se"], WEST = ["w", "sw"];
+  var SIDES = { card: BASE.concat(WEST), link: BASE, bgroup: BASE, graph: BASE, group: BASE.concat(WEST), top: ["e"] };
+  var SIDE_HELP = { e: "Press the left or right arrow key to change the width.", w: "Press the left or right arrow key to change the width.", s: "Press the up or down arrow key to change the height.", se: "Press an arrow key to change the size.", sw: "Press an arrow key to change the size." };
   function sizable(n, key, label, both) {
     var have = n.getAttribute("data-hl-size") || "";
     if (!key) {
@@ -2564,6 +2569,34 @@
         n.appendChild(z);
       }
       z.setAttribute("aria-label", label + ". " + (SIDE_HELP[side] || "Press an arrow key to change the size."));
+    });
+  }
+  // The left edge of an item can be pulled only where the right edge can stay: the item is the last one of a row that is full, and has another item before it. In a row that is not full, or at the start of a row, a pull to the left could only make the item grow to the right, so those handles are hidden.
+  function westOk(n) {
+    var k = kindOf(n), p = n.parentNode;
+    if (!p || p.nodeType !== 1 || WEST.length === 0 || SIDES[k].indexOf("w") < 0) return false;
+    var r = n.getBoundingClientRect();
+    if (!r.width || !r.height) return false;
+    var cs = window.getComputedStyle(p), pr = p.getBoundingClientRect(), edge = pr.right - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderRightWidth) || 0);
+    if (Math.abs(r.right - edge) > 3) return false;
+    var row = Array.prototype.filter.call(p.children, function (c) {
+      if (c === n || kindOf(c) !== k) return false;
+      var b = c.getBoundingClientRect();
+      return b.width > 0 && Math.abs(b.top - r.top) < 4;
+    });
+    return row.length > 0 && row.every(function (c) { return c.getBoundingClientRect().left < r.left; });
+  }
+  function westSync() {
+    if (!mode || rz || drag || gdrag) return;
+    Array.prototype.forEach.call(document.querySelectorAll("[data-hl-size]"), function (n) {
+      var ok = westOk(n);
+      WEST.forEach(function (side) {
+        var z = n.querySelector(":scope > .hl-rz-" + side);
+        if (!z) return;
+        z.classList.toggle("hl-rz-off", !ok);
+        z.tabIndex = ok ? 0 : -1;
+        if (ok) z.removeAttribute("aria-hidden"); else z.setAttribute("aria-hidden", "true");
+      });
     });
   }
   // A height given to the Navidrome card by hand (not saved yet) is an inline style that nothing in the stylesheet can override, so it is put aside while the player is closed, which leaves a slim card, and put back when the player is opened.
@@ -2678,6 +2711,7 @@
       var c = under[i].closest && under[i].closest(".services-group");
       if (c && c.getAttribute("data-hl-drop") === "1" && listOf(c)) g = c;
     }
+    d.over = !!g;
     if (!g) return;
     var ul = listOf(g), all = cardsOf(g), others = all.filter(function (c) { return c !== d.el; });
     var grid = sideBySide(ul, all), ref = null;
@@ -2688,8 +2722,15 @@
     if (at >= 0 && (all[at + 1] || null) === ref) return;
     ul.insertBefore(d.el, ref);
   }
+  // Whether the pointer is over the area that holds the items being moved, with a little room around it. Outside it nothing is marked as a landing place, and letting go there puts the item back.
+  function inside(box, x, y) {
+    var r = box.getBoundingClientRect();
+    return x >= r.left - 24 && x <= r.right + 24 && y >= r.top - 24 && y <= r.bottom + 24;
+  }
   function placeGroup(d, x, y) {
     var box = d.el.parentNode;
+    d.over = inside(box, x, y);
+    if (!d.over) return;
     var mv = groups().filter(function (g) { return g.parentNode === box && g.getAttribute("data-hl-move") === "1"; });
     var others = mv.filter(function (g) { return g !== d.el; }), ref = null;
     for (var i = 0; i < others.length; i++) {
@@ -2770,19 +2811,6 @@
     var ul = n.parentNode, k = kindOf(n), g = n.closest(k === "link" ? ".bookmark-group" : ".services-group"), cols = ul && ul.style.getPropertyValue("--hl-n");
     if ((k !== "card" && k !== "link") || !ul || !g || !ul.hasAttribute("data-hl-flow") || !cols) return null;
     return { key: k === "link" ? "lflow:" + slug(bname(g)) : "flow:" + gname(g), cols: parseInt(cols, 10) };
-  }
-  // The first card in the visual row of a card, in the order of the list.
-  function rowFirst(n) {
-    var top = n.getBoundingClientRect().top, k = kindOf(n), all = k === "link" ? bmarks(n.closest(".bookmark-group")) : k === "bgroup" ? bgroups().filter(function (g) { return g.parentNode === n.parentNode; }) : k === "group" ? groups().filter(function (g) { return g.parentNode === n.parentNode; }) : cardsOf(n.closest(".services-group"));
-    for (var i = 0; i < all.length; i++) if (Math.abs(all[i].getBoundingClientRect().top - top) < 4) return all[i];
-    return n;
-  }
-  // A group keeps its place in the order when it is pulled by the left edge: the row is full, so the groups beside it give way and a group at the end of a row keeps its right edge.
-  // A card made wider towards the left takes the start of its row, and the cards that were on its left drop down when there is no room for them. It goes back to its place when it is made narrower again.
-  function takeStart(d, grown) {
-    var n = d.el, ul = n.parentNode;
-    if (grown) { if (d.first && d.first !== n && n.nextSibling !== d.first) ul.insertBefore(n, d.first); }
-    else if (n.nextSibling !== d.next) ul.insertBefore(n, d.next);
   }
   // A card in a one-column group that can be resized: a card wider than the group makes the group wider. The group is remembered as it was before the first card pull (`gbase`), so pulling the card back gives the group its old width again, and `gneed` remembers the width each card asked for, so a group never gets narrower than another card in it needs.
   function groupOf(n) {
@@ -2865,7 +2893,7 @@
     delete gneed[key];
   }
   // The height shown is that of the outer box, the one the handles sit on, so the number matches what is seen even where the item has padding of its own.
-  function visibleH(n) { var f = firstBox(n); return Math.round((f || n).getBoundingClientRect().height); }
+  function visibleH(n) { return Math.round(n.getBoundingClientRect().height); }
   function noteSize(n, w, h, startW, startH, shownW) {
     var key = n.getAttribute("data-hl-size"), cur = sized[key];
     if (cur === null || (cur && cur.reset)) cur = { w: null, h: null };
@@ -2879,6 +2907,15 @@
     var f = flowKey(n), cur = sized[n.getAttribute("data-hl-size")];
     if (f && cur && cur.w) sized[f.key] = { w: f.cols };
   }
+  // The width the label shows is the width of the box on the page now, not the width that was asked for. "Full width" is said only when the item really fills the row or group it sits in.
+  function shownW(n, w, k) {
+    var real = Math.round(n.getBoundingClientRect().width);
+    if (w === null) {
+      var p = n.parentNode, cs = window.getComputedStyle(p), avail = p.getBoundingClientRect().width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      return real >= avail - 2 ? null : real;
+    }
+    return w >= MAXW && k === "card" ? w : real;
+  }
   function sizeText(w, h, k) {
     var ws = w === null ? "full width" : w >= MAXW && k === "card" ? "whole row" : w + (k === "top" ? " px wide" : "");
     return k === "top" ? ws : ws + " × " + h;
@@ -2888,9 +2925,8 @@
     // +1 grows with the pointer going right or down, -1 with it going left or up.
     var sx = side.indexOf("e") >= 0 ? 1 : side.indexOf("w") >= 0 ? -1 : 0, sy = side.indexOf("s") >= 0 ? 1 : side.indexOf("n") >= 0 ? -1 : 0;
     var flowed = sx !== 0 && flowOn(n);
-    var fb = firstBox(n); // the padding an item has around its box is part of the height shown
-    rz = { pad: fb ? Math.max(0, Math.round(r.height - fb.getBoundingClientRect().height)) : 0, el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
-      flowed: flowed, first: flowed ? rowFirst(n) : null, next: n.nextSibling };
+    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n) / STEP) * STEP), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
+      flowed: flowed };
     e.preventDefault();
   }
   // The label that follows the pointer stays inside the window, also at the right edge.
@@ -2912,10 +2948,9 @@
     if (rz.w) {
       rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, snap(rz.sw + rz.sx * (e.clientX - rz.x)))), rz.grp);
       rz.nw = rz.put.w;
-      if (rz.sx < 0 && rz.flowed && k !== "group") takeStart(rz, rz.put.shown > rz.sw + STEP / 2);
       rowFix();
     }
-    rz.ghost.textContent = sizeText(rz.w ? rz.nw : Math.round(rz.sw), rz.h ? rz.nh + rz.pad : visibleH(rz.el), k);
+    rz.ghost.textContent = sizeText(rz.w ? shownW(rz.el, rz.nw, k) : Math.round(rz.el.getBoundingClientRect().width), visibleH(rz.el), k);
     ghostAt(rz.ghost, e);
   }
   function endResize() {
@@ -2938,9 +2973,26 @@
     clearSize(n);
     n.setAttribute("data-hl-reset", "1");
     sized[key] = null;
+    // A list that was turned into a row that wraps for this size goes back to its columns when no card in it has a width of its own any more.
+    var list = n.parentNode;
+    if (list && list.hasAttribute && list.hasAttribute("data-hl-flow") && !Array.prototype.some.call(list.children, function (c) { return c !== n && c.style && c.style.getPropertyValue("width"); })) {
+      list.removeAttribute("data-hl-flow");
+      list.style.removeProperty("--hl-n");
+      list.style.removeProperty("--hl-m");
+    }
     rowFix();
     if (kindOf(n) === "group") forgetGroup(n);
-    else { var gp = n.closest(".services-group"), gk = gp && gp.getAttribute("data-hl-size"); if (gk && gneed[gk]) delete gneed[gk][key]; }
+    else {
+      var gp = n.closest(".services-group"), gk = gp && gp.getAttribute("data-hl-size"), gb = gk && gbase[gk];
+      if (gk && gneed[gk]) delete gneed[gk][key];
+      // A card that made its group wider gives the width back, unless another card of the group still needs it.
+      if (gb && gb.grown && !Object.keys(gneed[gk] || {}).some(function (k) { return gneed[gk][k] > gb.avail + 1; })) {
+        if (gb.style === null) gp.removeAttribute("style"); else gp.setAttribute("style", gb.style);
+        gb.grown = false;
+        if (gb.prev === undefined) delete sized[gk]; else sized[gk] = gb.prev;
+        rowFix();
+      }
+    }
     discard = 0;
     refresh();
   }
@@ -2967,7 +3019,7 @@
       else if (lk && lk.getAttribute("data-hl-move") === "1" && e.pointerType !== "touch") { item = lk; kind = "link"; }
     }
     if (!item) return;
-    drag = { el: item, kind: kind, id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, on: false, ghost: null, raf: 0 };
+    drag = { el: item, kind: kind, id: e.pointerId, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, on: false, ghost: null, raf: 0, over: true, home: { p: item.parentNode, n: item.nextSibling } };
     e.preventDefault();
   }
   function onMove(e) {
@@ -3005,18 +3057,24 @@
     }
     drag.raf = window.requestAnimationFrame(edgeScroll);
   }
-  function onUp(e) {
-    if (rz && e.pointerId === rz.id) { endResize(); return; }
-    if (gdrag && e.pointerId === gdrag.pid) { graphUp(); return; }
-    if (!drag || e.pointerId !== drag.id) return;
+  // Ends a drag. With `back` the item returns to the place it was taken from: that is what Escape does, and what letting go outside every place for it does.
+  function endDrag(back) {
     var d = drag;
     drag = null;
-    if (!d.on) return;
+    if (!d || !d.on) return;
+    if (d.raf) window.cancelAnimationFrame(d.raf);
+    if (back && d.home.p) d.home.p.insertBefore(d.el, d.home.n && d.home.n.parentNode === d.home.p ? d.home.n : null);
     d.el.classList.remove("hl-dragging");
     d.ghost.remove();
     document.documentElement.classList.remove("hl-dragmode");
     discard = 0;
     refresh();
+  }
+  function onUp(e) {
+    if (rz && e.pointerId === rz.id) { endResize(); return; }
+    if (gdrag && e.pointerId === gdrag.pid) { graphUp(); return; }
+    if (!drag || e.pointerId !== drag.id) return;
+    endDrag(drag.over === false);
   }
   function keySize(e, z) {
     var side = z.getAttribute("data-hl-side"), n = z.parentNode, k = kindOf(n), fl = FLOOR[k] || FLOOR.card, r = n.getBoundingClientRect();
@@ -3035,9 +3093,7 @@
     var put = null;
     if (h) showSize(n, 0, h);
     if (w) {
-      var first = flowed && west && k !== "group" && w > r.width ? rowFirst(n) : null;
       put = putWidth(n, w, grp);
-      if (first && first !== n) n.parentNode.insertBefore(n, first);
       rowFix();
     }
     noteSize(n, put ? put.w : undefined, h, -1000, -1000, put ? put.shown : 0);
@@ -3046,9 +3102,10 @@
     if (k === "group") forgetGroup(n);
     discard = 0;
     refresh();
-    say(sizeText(put ? put.w : Math.round(r.width), visibleH(n), k));
+    say(sizeText(put ? shownW(n, put.w, k) : Math.round(n.getBoundingClientRect().width), visibleH(n), k));
   }
   function onKey(e) {
+    if (mode && drag && drag.on && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endDrag(true); return; }
     if (!mode || !e.target.closest) return;
     if (e.target.closest(".hl-rz, .hl-grip") && /^Arrow/.test(e.key) && waiting()) { e.preventDefault(); return; }
     var zone = e.target.closest(".hl-rz");
@@ -3614,6 +3671,7 @@
         if (!g && c.getAttribute("data-hl-drop") === "1" && listOfLinks(c) && x >= r.left && x <= r.right && y > r.bottom && y <= r.bottom + 60) g = c;
       });
     }
+    d.over = !!g;
     if (!g) return;
     var ul = listOfLinks(g), all = bmarks(g), others = all.filter(function (c) { return c !== d.el; }), ref = null, side = sideBySide(ul, all.map(function (n) { return n.querySelector(":scope > a") || n; }));
     for (var j = 0; j < others.length; j++) {
@@ -3625,6 +3683,8 @@
   }
   function placeBGroup(d, x, y) {
     var box = d.el.parentNode, mv = bgroups().filter(function (g) { return g.parentNode === box && g.getAttribute("data-hl-move") === "1"; });
+    d.over = inside(box, x, y);
+    if (!d.over) return;
     var others = mv.filter(function (g) { return g !== d.el; }), ref = null;
     for (var i = 0; i < others.length; i++) {
       if (isBefore(others[i].getBoundingClientRect(), x, y, true)) { ref = others[i]; break; }

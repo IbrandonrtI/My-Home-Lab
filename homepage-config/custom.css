@@ -1810,6 +1810,7 @@ html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz-e::after { top: 50%; left: 3px; width: 3px; height: min(40px, 60%); transform: translateY(-50%); }
 .hl-rz-s::after { left: 50%; top: 3px; height: 3px; width: min(40px, 60%); transform: translateX(-50%); }
 .hl-rz-w { top: 14px; bottom: 14px; left: -3px; width: 9px; cursor: ew-resize; }
+.hl-rz.hl-rz-off { display: none !important; }
 .hl-rz-n { left: 14px; right: 14px; top: -3px; height: 9px; cursor: ns-resize; }
 .hl-rz-ne { right: -3px; top: -3px; width: 16px; height: 16px; cursor: nesw-resize; border-right: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-top: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-radius: 0 8px 0 0; }
 .hl-rz-nw { left: -3px; top: -3px; width: 16px; height: 16px; cursor: nwse-resize; border-left: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-top: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.8); border-radius: 8px 0 0 0; }
