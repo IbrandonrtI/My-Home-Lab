@@ -277,3 +277,14 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** The user said moving things is not smooth.
 
 **Not changed.** The look of the cards returns as soon as the pointer is let go. A narrowed card does not make the card beside it wider by itself; each card is pulled by hand (the user's choice in edit-mode-56).
+
+## One height per row on the real page, and pulls that fill the room (edit-mode-60)
+
+**Decision.**
+
+- On the real page the media group has its own rules (class `hl-jf-side`) that make every card of the row stretch to the tallest one, and the card rule won over the row rule, so a height given to Navidrome or Jellyfin, or to a Downloaders card, changed the card beside it. The row rule now also puts every item of the row at the top (`align-self`), live and in the saved rule.
+- A card pulled by its right edge, when it has another card on its left in the same row, fills the room to the end of the row if the pointer ends a little short of the end of the row or up to 40 px past it. Before, a few pixels too many dropped the card below the other, with the room beside it left empty, which looked like something blocking it. A longer pull still takes the whole row.
+
+**Why.** The video after run 19 showed cards of one row with the same height, and a card that could not be pulled to fill the freed room. The test pages did not have the class of the media group, so the tests passed.
+
+**Not changed.** Groups are not filled this way: they share the row by per cent. Keyboard steps stay 20 px.

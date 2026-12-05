@@ -411,3 +411,12 @@ Retest this on the live page at 1440 px. Take the screenshot after each step as 
 - **AH2.** While a pull is held, say the computed `backdrop-filter` of a card and the computed `pointer-events` of the Jellyfin iframe: they must be `none` while held, and back to the normal values (blur and `auto`) after the release.
 - **AH3.** Drag a card (Metube) over the players and over a group, and release it. The page must follow the pointer without a pause, and the card must land where the outline showed. Cancel.
 - **AH4.** Say how many milliseconds a 60-step pull of Network & DNS (300 px to the right) takes in the browser (`performance.now()` around the moves) and the number of long frames if the tool shows them.
+
+## AI. Heights of the media row and filling the room (edit-mode-60)
+
+Retest this on the live page at 1440 px, in Edit mode. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive. Save nothing; Cancel after each step.
+
+- **AI1.** Home: say the height of Navidrome and of Jellyfin. Pull the bottom edge of Navidrome 150 px down: Jellyfin must keep its height. Pull the bottom edge of Jellyfin 80 px down: Navidrome must keep its height. Then do the same with Metube and Downtify (Downloaders): only the card you pull changes.
+- **AI2.** Home: pull the right edge of Navidrome 240 px to the left. Then take hold of the right edge of Jellyfin and pull the pointer to the end of the row, a few pixels past it. Say the left and right edges of both cards: Jellyfin must reach the end of the row and stay next to Navidrome (same top). Pull it 120 px further: it must take the whole row and drop below. Do the same with Metube and Downtify, and with This Month and Coming Up.
+- **AI3.** Stats: in the Library Totals group, say the heights of Immich, Nextcloud, Jellyfin and Recently Added. Pull the bottom edge of Jellyfin 60 px up and 60 px down: only Jellyfin changes. Do the same with Immich (down 40 px): only Immich changes. Also say the first height back when you pull it up again.
+- **AI4.** Save a taller Navidrome (150 px), reload, say the heights of Navidrome and Jellyfin (Jellyfin must have its first height), then Undo and compare with the backup.

@@ -157,7 +157,7 @@ def row_rule(kind, name):
     else:
         gs, _, bs = name.partition("/")
         row = pre + '.bookmark-group[data-group="%s"] *:has(> li.bookmark:has(> a[data-bm="%s"])%s)' % (gs, bs, live)
-    return "%s { align-items: flex-start !important; }" % row
+    return "%s { align-items: flex-start !important; } %s > * { align-self: flex-start !important; }" % (row, row)
 
 
 def size_rule(key, w, h, o=None, u=None):

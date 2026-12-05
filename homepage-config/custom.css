@@ -1909,7 +1909,8 @@ li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { lef
 @media (min-width: 768px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-m, 1) - 1) * 0.5rem) / var(--hl-m, 1)) !important; } }
 @media (min-width: 1024px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-n, 1) - 1) * 0.5rem) / var(--hl-n, 1)) !important; } }
 /* An item with a height of its own does not stretch the other items of its row, and they do not stretch it. The page marks the row while a height is pulled; the control panel writes the same rule (with :has) for a height that is saved. */
-@media (min-width: 701px) { html body #inner_wrapper#inner_wrapper [data-hl-top][data-hl-top][data-hl-top][data-hl-top][data-hl-top] { align-items: flex-start !important; } }
+@media (min-width: 701px) { html body #inner_wrapper#inner_wrapper [data-hl-top][data-hl-top][data-hl-top][data-hl-top][data-hl-top] { align-items: flex-start !important; }
+  html body #inner_wrapper#inner_wrapper [data-hl-top][data-hl-top][data-hl-top][data-hl-top][data-hl-top] > * { align-self: flex-start !important; } }
 html.hl-dragmode, html.hl-dragmode * { cursor: grabbing !important; }
 /* While something is moved or pulled, the players do not take the pointer (the move would stop over them), and the cards are not blurred behind, which is what makes the page slow to redraw. */
 html.hl-dragmode iframe { pointer-events: none !important; }
