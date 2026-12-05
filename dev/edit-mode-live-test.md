@@ -402,3 +402,12 @@ Retest this on the live page at 1440 px. Take the screenshot after each step as 
 - **AG3.** Home: pull the bottom edge of Network & DNS 90 px down: the height of Monitoring & Management and of Files & Photos does not change. Pull it back up: it can be made as small as its content.
 - **AG4.** Take hold of the right edge of Network & DNS, move 6 px and then 13 px more. Say the width before and after: the difference must be 13 px (not a step of 20). Do the same with the bottom edge of Files & Photos (9 px).
 - **AG5.** Save a narrower Navidrome and a taller Temperature chart, reload and say the same numbers as AG1 and AG2, then Undo each Save and compare with the backup.
+
+## AH. Smooth moves and pulls (edit-mode-59)
+
+Retest this on the live page at 1440 px. Take the screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive. Save nothing; Cancel after each step.
+
+- **AH1.** Home: take hold of the right edge of Jellyfin and pull it 600 px to the left and then back, across the whole player. Say the width at the start, at the left end and at the end: the width must follow the pointer all the way, with no stop while the pointer is over a player. Do the same with the bottom edge of Navidrome (200 px down and back).
+- **AH2.** While a pull is held, say the computed `backdrop-filter` of a card and the computed `pointer-events` of the Jellyfin iframe: they must be `none` while held, and back to the normal values (blur and `auto`) after the release.
+- **AH3.** Drag a card (Metube) over the players and over a group, and release it. The page must follow the pointer without a pause, and the card must land where the outline showed. Cancel.
+- **AH4.** Say how many milliseconds a 60-step pull of Network & DNS (300 px to the right) takes in the browser (`performance.now()` around the moves) and the number of long frames if the tool shows them.

@@ -478,8 +478,11 @@
     if (rowsBusy) return;
     rowsBusy = window.requestAnimationFrame(rowFix);
   }
+  // While a card or group is dragged, the page does not scan itself again for every change it makes; it does that once when the pointer is let go.
+  var scanHeld = false;
   function soon() {
     rowsSoon();
+    if (drag && drag.on) { scanHeld = true; return; }
     if (queued) return;
     queued = true;
     window.requestAnimationFrame(function () { queued = false; decorate(); if (bar) draw(); });
@@ -797,7 +800,7 @@
     // +1 grows with the pointer going right or down, -1 with it going left or up.
     var sx = side.indexOf("e") >= 0 ? 1 : side.indexOf("w") >= 0 ? -1 : 0, sy = side.indexOf("s") >= 0 ? 1 : side.indexOf("n") >= 0 ? -1 : 0;
     var flowed = sx !== 0 && flowOn(n);
-    rz = { el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n))), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
+    rz = { extra: 0, el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n))), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
       flowed: flowed };
     e.preventDefault();
   }
@@ -813,18 +816,23 @@
       // The size is counted from the point where the pull really starts, so the item does not jump by the few pixels of the first move.
       rz.x = e.clientX;
       rz.y = e.clientY;
-      if (rz.h) pinRow(rz.el);
+      if (rz.h) {
+        pinRow(rz.el);
+        // What the item shows above the height asked for (a margin of its card) is found once, so a move does not have to measure it again.
+        var start = Math.ceil(rz.sh);
+        rz.extra = Math.max(0, start - fitHeight(rz.el, start));
+      }
       if (kindOf(rz.el) === "group" && window.hlFreeFlow) window.hlFreeFlow(true);
       rz.ghost = el("div", "hl-ghost", "");
       document.body.appendChild(rz.ghost);
       document.documentElement.classList.add("hl-dragmode");
     }
     var k = kindOf(rz.el);
-    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, whole(rz.sh + rz.sy * (e.clientY - rz.y)))); rz.nh = fitHeight(rz.el, rz.nh); }
+    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, whole(rz.sh + rz.sy * (e.clientY - rz.y)))) - rz.extra; showSize(rz.el, 0, rz.nh); }
     if (rz.w) {
       rz.put = putWidth(rz.el, Math.min(MAXW, Math.max(rz.fw, whole(rz.sw + rz.sx * (e.clientX - rz.x)))), rz.grp);
       rz.nw = rz.put.w;
-      rowFix();
+      rowsSoon();
     }
     rz.ghost.textContent = sizeText(rz.w ? shownW(rz.el, rz.nw, k) : Math.round(rz.el.getBoundingClientRect().width), visibleH(rz.el), k);
     ghostAt(rz.ghost, e);
@@ -955,10 +963,16 @@
     refresh();
   }
   function onUp(e) {
-    if (rz && e.pointerId === rz.id) { endResize(); return; }
-    if (gdrag && e.pointerId === gdrag.pid) { graphUp(); return; }
+    if (rz && e.pointerId === rz.id) { endResize(); afterHold(); return; }
+    if (gdrag && e.pointerId === gdrag.pid) { graphUp(); afterHold(); return; }
     if (!drag || e.pointerId !== drag.id) return;
     endDrag(drag.over === false);
+    afterHold();
+  }
+  function afterHold() {
+    if (!scanHeld) return;
+    scanHeld = false;
+    soon();
   }
   function keySize(e, z) {
     var side = z.getAttribute("data-hl-side"), n = z.parentNode, k = kindOf(n), fl = FLOOR[k] || FLOOR.card, r = n.getBoundingClientRect();
@@ -993,7 +1007,7 @@
     say(sizeText(put ? shownW(n, put.w, k) : Math.round(n.getBoundingClientRect().width), visibleH(n), k));
   }
   function onKey(e) {
-    if (mode && drag && drag.on && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endDrag(true); return; }
+    if (mode && drag && drag.on && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endDrag(true); afterHold(); return; }
     if (!mode || !e.target.closest) return;
     if (e.target.closest(".hl-rz, .hl-grip") && /^Arrow/.test(e.key) && waiting()) { e.preventDefault(); return; }
     var zone = e.target.closest(".hl-rz");

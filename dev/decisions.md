@@ -266,3 +266,14 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** Run 17 found the Downloaders title was squeezed next to a card, and that giving one Preview tile a height made the tiles beside it collapse. Run 18 found the pinned tiles 8 px taller than they were, and the pulled tile stopping 16 px above its first height.
 
 **Not changed.** The three open design choices stay with the user: group width with the keyboard, clock and weather alignment, and a slim Navidrome bar beside the tall Jellyfin card.
+
+## Smoother moves and pulls (edit-mode-59)
+
+**Decision.**
+
+- While an item is moved or pulled, the players (iframes) do not take the pointer, and the cards are not blurred behind and do not animate. The user's video showed a pull that stalls when the pointer crosses Navidrome or Jellyfin, and a slow redraw of the glass cards over the players.
+- A pull no longer measures the margin of the item on every move (it is found once when the pull starts), and the page does not scan itself again for each change it makes while a card or group is dragged (it does that once when the pointer is let go). The rows are checked once per frame during a width pull.
+
+**Why.** The user said moving things is not smooth.
+
+**Not changed.** The look of the cards returns as soon as the pointer is let go. A narrowed card does not make the card beside it wider by itself; each card is pulled by hand (the user's choice in edit-mode-56).

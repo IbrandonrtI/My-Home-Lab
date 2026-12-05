@@ -1911,6 +1911,9 @@ li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { lef
 /* An item with a height of its own does not stretch the other items of its row, and they do not stretch it. The page marks the row while a height is pulled; the control panel writes the same rule (with :has) for a height that is saved. */
 @media (min-width: 701px) { html body #inner_wrapper#inner_wrapper [data-hl-top][data-hl-top][data-hl-top][data-hl-top][data-hl-top] { align-items: flex-start !important; } }
 html.hl-dragmode, html.hl-dragmode * { cursor: grabbing !important; }
+/* While something is moved or pulled, the players do not take the pointer (the move would stop over them), and the cards are not blurred behind, which is what makes the page slow to redraw. */
+html.hl-dragmode iframe { pointer-events: none !important; }
+html.hl-dragmode #inner_wrapper .service-card, html.hl-dragmode #inner_wrapper .bookmark > a { -webkit-backdrop-filter: none !important; backdrop-filter: none !important; transition: none !important; }
 /* The item being dragged is already in the place where it would land; the outline marks that place. */
 html.hl-dragmode body .hl-dragging.hl-dragging { opacity: 0.55; outline: 3px dashed rgba(var(--lk-accent, 138, 180, 255), 1) !important; outline-offset: 3px; box-shadow: 0 0 0 8px rgba(var(--lk-accent, 138, 180, 255), 0.22), 0 0 28px 6px rgba(var(--lk-accent, 138, 180, 255), 0.5) !important; }
 .hl-dragging { opacity: 0.55; }
