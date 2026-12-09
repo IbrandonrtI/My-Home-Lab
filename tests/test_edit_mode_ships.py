@@ -42,6 +42,17 @@ class EditModeShips(unittest.TestCase):
             self.assertTrue(a < css.index(needle) < z, needle + " is outside the block, so a refresh would not install it")
         self.assertEqual(re.findall(r"/\* >>> homelab (\w+) >>>", css), ["tabs"])
 
+    def test_the_grid_editor_styles_are_inside_the_block_that_refresh_copies(self):
+        css = read(CSS)
+        a, z = css.index("/* >>> homelab tabs >>>"), css.index("/* <<< homelab tabs <<< */")
+        self.assertTrue(a < css.index("html.hl-gridon") and css.rindex("html.hl-gridon") < z, "a grid editor rule is outside the block, so a refresh would not install it")
+        for needle in (".hl-gtools {", "ui-draggable-dragging", "Unsaved changes"):
+            self.assertTrue(a < css.index(needle) < z, needle + " is outside the block")
+        hls = helpers.installer()
+        merged = hls.css_tabs_block("body { margin: 0; }\n/* >>> homelab tabs >>> */\nold rules\n/* <<< homelab tabs <<< */\n/* >>> homelab grid >>> */\nsaved\n/* <<< homelab grid <<< */\n", css)
+        self.assertEqual(merged.count("html.hl-gridon body"), css.count("html.hl-gridon body"))
+        self.assertIn("saved", merged)
+
     def test_refresh_adds_the_edit_styles_to_an_older_file(self):
         hls = helpers.installer()
         live = "body { margin: 0; }\n/* >>> homelab tabs >>> */\nold rules\n/* <<< homelab tabs <<< */\n"

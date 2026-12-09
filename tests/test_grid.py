@@ -25,6 +25,8 @@ class GridEditor(base.EditMode):
 
     def open(self, width=1200, name="index.html"):
         page = super().open(width, name)
+        page.add_init_script("document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '.services-list { margin: 8px 0 1px; }'; document.head.appendChild(s); });")
+        page.reload()
         page._hl_cdp = page.context.new_cdp_session(page)
         page._hl_cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
         return page
@@ -65,6 +67,7 @@ class GridEditor(base.EditMode):
             page.mouse.move(x + dx * i / steps, y + dy * i / steps)
             page.wait_for_timeout(20)
         page.mouse.up()
+        page.mouse.move(2, 2)
         page.wait_for_timeout(450)
 
     def overlaps(self, page, group):
@@ -101,6 +104,54 @@ class GridEditor(base.EditMode):
     def grid_marks(self):
         return dict(re.findall(r"/\* grid:([^|*]+)\|([^*]*) \*/", self.saved_css()))
 
+    def test_a_dragged_card_stays_under_the_pointer_when_the_page_is_scrolled(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        page.evaluate("document.getElementById('inner_wrapper').scrollTop = 500")
+        page.wait_for_timeout(200)
+        x, y = self.centre(page, "#immich-card .hl-cgrip")
+        start = self.boxes(page, ["immich-card"])["immich-card"]
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for i in range(1, 13):
+            page.mouse.move(x + 20 * i, y + 5 * i)
+            page.wait_for_timeout(20)
+        now = self.boxes(page, ["immich-card"])["immich-card"]
+        page.mouse.up()
+        page.mouse.move(2, 2)
+        self.assertTrue(abs(now[0] - (start[0] + 240)) <= 30 and abs(now[1] - (start[1] + 60)) <= 30, (start, now))
+
+    def test_the_handle_and_the_buttons_of_every_card_are_on_top_and_the_top_edge_stays_free(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        page.add_style_tag(content=".hl-gtools { display: flex !important; }")
+        ids = page.evaluate("[...document.querySelectorAll('ul.grid-stack > li[id]')].filter(l => l.getBoundingClientRect().width > 0).map(l => l.id)")
+        self.assertGreaterEqual(len(ids), 4)
+        for cid in ids:
+            page.evaluate("(i) => document.getElementById(i).scrollIntoView({ block: 'center' })", cid)
+            page.wait_for_timeout(80)
+            names = page.evaluate("""(i) => { const li = document.getElementById(i), at = (e) => { const r = e.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!t && (t === e || e.contains(t)); };
+                const n = li.querySelector('.ui-resizable-n').getBoundingClientRect(), top = document.elementFromPoint(n.left + n.width / 2, n.top + n.height / 2);
+                return { grip: at(li.querySelector('.hl-cgrip')), tools: [...li.querySelectorAll('.hl-gtool')].map(at), edge: !!top && top.classList.contains('ui-resizable-n') }; }""", cid)
+            self.assertTrue(names["grip"] and all(names["tools"]) and names["edge"], (cid, names))
+
+    def test_a_saved_grid_leaves_the_list_where_homepage_put_it(self):
+        page = self.open(1440, "stats.html")
+        before = page.evaluate("""() => { const u = document.getElementById('immich-card').parentNode, r = u.getBoundingClientRect(), h = u.closest('.services-group').firstElementChild.getBoundingClientRect(); return [r.top - h.bottom, 0, getComputedStyle(u).marginTop]; }""")
+        self.grid(page)
+        self.room(page)
+        self.move(page, "#nextcloud-card .hl-cgrip", 200, -40)
+        self.save(page)
+        self.publish_css()
+        self.reload(page)
+        after = page.evaluate("""() => { const u = document.getElementById('immich-card').parentNode, r = u.getBoundingClientRect(), h = u.closest('.services-group').firstElementChild.getBoundingClientRect();
+            const cards = [...u.children].map(l => l.firstElementChild.getBoundingClientRect());
+            return [r.top - h.bottom, 0, getComputedStyle(u).marginTop, Math.min(...cards.map(c => c.top)) - r.top, r.bottom - Math.max(...cards.map(c => c.bottom))]; }""")
+        self.assertEqual(before[2], after[2])
+        self.assertLessEqual(abs(before[0] - after[0]), 1, (before, after))
+        self.assertLessEqual(abs(after[3]), 1, after)
+        self.assertLessEqual(abs(after[4]), 1, after)
+
     def test_the_grid_starts_only_when_it_is_chosen_and_the_classic_editor_comes_back(self):
         page = self.open(1440, "stats.html")
         self.edit(page)
@@ -114,7 +165,7 @@ class GridEditor(base.EditMode):
         for cid, b in before.items():
             now = self.boxes(page, [cid])[cid]
             if cid != "stat-one":
-                self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10 and abs(now[1] - b[1]) <= 12, (cid, b, now))
+                self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10 and abs(now[1] - b[1]) <= 3, (cid, b, now))
         self.btn(page, "Classic editor").click()
         page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
         self.assertEqual(page.locator("ul.grid-stack, .ui-resizable-handle, .hl-gtools").count(), 0)

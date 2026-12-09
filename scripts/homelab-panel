@@ -1833,9 +1833,10 @@ def grid_rule(group, items):
     """The rules that lay out the cards of one group on the page: the list becomes a grid of 24 columns with rows of 10 pixels and every card is put on its own columns and rows. The same rules reproduce, without any script, what the grid editor showed. A window as narrow as a phone keeps the stacked layout of Homepage."""
     ul = GRID_PRE + '[data-hl-group="%s"] .services-list' % group
     g = GRID_GAP
+    rows = max(it["y"] + it["h"] for it in items)
     rules = [
-        "%s { --hl-grid: 1; display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; grid-auto-rows: %dpx !important; gap: 0 !important; margin: -%dpx !important; padding: 0 !important; align-items: stretch !important; }" % (ul, GRID_COLS, GRID_ROW, g),
-        "%s > li { box-sizing: border-box !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: %dpx !important; flex: none !important; align-self: stretch !important; order: 0 !important; grid-column: 1 / -1; grid-row: span 7; }" % (ul, g),
+        "%s { --hl-grid: 1; display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; grid-auto-rows: %dpx !important; gap: 0 !important; margin-left: -%dpx !important; margin-right: -%dpx !important; padding: 0 !important; height: %dpx !important; align-items: stretch !important; }" % (ul, GRID_COLS, GRID_ROW, g, g, rows * GRID_ROW - 2 * g),
+        "%s > li { box-sizing: border-box !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; position: relative !important; top: -%dpx !important; padding: %dpx !important; flex: none !important; align-self: stretch !important; order: 0 !important; grid-column: 1 / -1; grid-row: span 7; }" % (ul, g, g),
         "%s > li > :first-child { box-sizing: border-box !important; height: 100%% !important; min-height: 0 !important; margin: 0 !important; }" % ul,
         "%s > li::before { top: %dpx !important; left: %dpx !important; right: %dpx !important; bottom: %dpx !important; }" % (ul, g + 2, g + 2, g + 2, g + 2),
     ]

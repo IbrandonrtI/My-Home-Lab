@@ -303,3 +303,10 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** The user asked for a layout editor that behaves like a visual dashboard builder (independent sizes, no jumping, collisions handled by a real engine, locked cards, reset, an unsaved indicator, saved layout with stable ids). GridStack covers dragging, resizing, collisions and responsive columns; Homepage's cards stay Homepage's cards.
 
 **Not changed.** The charts row, the other tabs, group sizes and the Links tab still use the classic editor until the preview is approved. The order of cards in `services.yaml` is not touched by the grid.
+
+**Changes after the first live test (edit-mode-62).**
+
+- The grid editor styles were outside the `homelab tabs` block of `custom.css`, so `upgrade` and `refresh` never copied them to the server. They now end inside the block; a test checks it.
+- While a card is dragged, GridStack makes it `position: fixed`. The editor styles had forced `position: absolute`, so the card was drawn far from the pointer whenever the page was scrolled. The dragged card now keeps `fixed`.
+- The move handle, Lock, Reset and the pencil sit inside the card, below the top resize edge, so a group header cannot cover them and the top edge can be pulled from its middle.
+- The saved grid no longer replaces the margins of the list. It only widens the list by 4 px on each side, moves the cards up by 4 px and gives the list the height of its cards, so the group keeps the place Homepage gave it (the first live test showed cards 12 px higher).

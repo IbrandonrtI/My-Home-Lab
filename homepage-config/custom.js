@@ -5331,7 +5331,7 @@
   // Where every card is now, in cells of the grid. A list that already has a saved grid is measured from its own box; any other list is measured from the layout Homepage gave it, so the cards do not move when the grid takes over.
   function gridMeasure(L) {
     var g = GRID, r = L.ul.getBoundingClientRect(), saved = window.getComputedStyle(L.ul).getPropertyValue("--hl-grid").trim() === "1";
-    var cw = (saved ? r.width : r.width + 2 * g.gap) / g.cols, ox = saved ? r.left + g.gap : r.left, oy = saved ? r.top + g.gap : r.top;
+    var cw = (saved ? r.width : r.width + 2 * g.gap) / g.cols, ox = saved ? r.left + g.gap : r.left, oy = r.top;
     L.saved = saved;
     return L.cards.map(function (li) {
       var card = li.firstElementChild, b = card ? card.getBoundingClientRect() : li.getBoundingClientRect();
@@ -5359,8 +5359,10 @@
     var g = GRID, items = gridMeasure(L);
     L.keep = { ul: L.ul.getAttribute("style"), li: items.map(function (it) { return it.el.getAttribute("style"); }) };
     L.order = L.cards.map(function (c) { return c.getAttribute("data-name"); });
+    var cs = window.getComputedStyle(L.ul);
+    L.ul.style.setProperty("--hl-gmt", (parseFloat(cs.marginTop) || 0) - g.gap + "px");
+    L.ul.style.setProperty("--hl-gmb", (parseFloat(cs.marginBottom) || 0) - g.gap + "px");
     L.ul.classList.add("grid-stack");
-    L.ul.style.margin = "-" + g.gap + "px";
     items.forEach(function (it) {
       var li = it.el, card = li.firstElementChild;
       li.classList.add("grid-stack-item");
