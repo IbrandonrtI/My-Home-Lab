@@ -420,3 +420,21 @@ Retest this on the live page at 1440 px, in Edit mode. Take the screenshot after
 - **AI2.** Home: pull the right edge of Navidrome 240 px to the left. Then take hold of the right edge of Jellyfin and pull the pointer to the end of the row, a few pixels past it. Say the left and right edges of both cards: Jellyfin must reach the end of the row and stay next to Navidrome (same top). Pull it 120 px further: it must take the whole row and drop below. Do the same with Metube and Downtify, and with This Month and Coming Up.
 - **AI3.** Stats: in the Library Totals group, say the heights of Immich, Nextcloud, Jellyfin and Recently Added. Pull the bottom edge of Jellyfin 60 px up and 60 px down: only Jellyfin changes. Do the same with Immich (down 40 px): only Immich changes. Also say the first height back when you pull it up again.
 - **AI4.** Save a taller Navidrome (150 px), reload, say the heights of Navidrome and Jellyfin (Jellyfin must have its first height), then Undo and compare with the backup.
+
+## AJ. Grid editor preview on the Stats tab (edit-mode-61)
+
+Test this on the live page at 1440 px, on the Stats tab, in Edit mode. Take a screenshot after each step as before. Do not print any key or password. Do not unmount or touch any drive. Save nothing, or press Undo in the panel after each Save; Cancel after each step. Write the results in `~/edit-mode-report-21.md`.
+
+First check that the panel serves the files: `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:1100/gridstack.js` must say 200 (the panel port is the one of the Customize card). Then press **Grid editor (preview)** in the Edit bar.
+
+- **AJ1.** Cards stay where they were: before and after switching the grid editor on, say the left, top, width and height of every card on the tab. Nothing may move by more than about 12 px. Say if a card is clipped or its background does not match the card (the faint gradient inside it).
+- **AJ2.** Drag a small card (a tile of Preview) into an empty place of its group by its handle on the top edge. The card must follow the pointer. Pressing the middle of the card (not the handle) must not move it. Say what the other cards of the group did.
+- **AJ3.** Drag a large card between two others of its group: the two must make room and nothing may overlap (say the rectangles).
+- **AJ4.** Resize Immich wider, taller and smaller from the right edge, the bottom edge, the bottom-right corner and the left and top edges. Only that card may change its size. Say the heights of the other cards of the group before and after, and that a card below comes back up when the first one is made smaller again.
+- **AJ5.** Resize a card that is surrounded by other cards, and move a card to the far right and far bottom of its group. Say what moved and whether anything overlapped.
+- **AJ6.** Lock a card (hover it, press Lock). Try to move it, to resize it, and to push it by dragging another card onto it. It must not move. Unlock it again.
+- **AJ7.** Press Reset on a card you moved: it must return to its place. The Save button must then be disabled again if nothing else changed. While something is changed, the bar must say *Unsaved changes*.
+- **AJ8.** Save a layout (one move and one resize), reload, and say the rectangles of the cards: they must be the same as before Save, with no script running (`window.GridStack` must be undefined on the normal page). Open Edit mode and the grid editor again: nothing may move. Say the `homelab grid` block of `custom.css` (without any key) and that `services.yaml` has the same order of cards as the backup. Then press Undo in the panel and compare with the backup.
+- **AJ9.** Resize the window to 900 px and to 1200 px while saved: the cards keep the same shares of the group. At 390 px (a phone) the cards must be stacked, full width, with no sideways scroll.
+- **AJ10.** Links and widgets: in the normal view (not editing) open a card link and a widget (for example the Jellyfin tile); both must still work. In the grid editor the links do not open, as in the classic editor.
+- **AJ11.** Press **Classic editor**: the classic handles come back and the cards sit where they were. Press **Reset grid** after a save: after Save the groups go back to the layout Homepage gave them.

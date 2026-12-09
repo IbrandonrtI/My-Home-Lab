@@ -288,3 +288,18 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** The video after run 19 showed cards of one row with the same height, and a card that could not be pulled to fill the freed room. The test pages did not have the class of the media group, so the tests passed.
 
 **Not changed.** Groups are not filled this way: they share the row by per cent. Keyboard steps stay 20 px.
+
+## A grid editor for the cards of the Stats tab, as a preview (edit-mode-61)
+
+**Decision.**
+
+- The classic editor keeps hitting rules of the real page that the test pages do not have, because it changes the sizes of cards with CSS on top of a flowing layout. A dedicated layout engine, GridStack (MIT, 99 KB, 27 KB compressed), is tried instead, only on the Stats tab and only when the user switches it on (**Grid editor (preview)** in the Edit bar). The classic editor stays untouched for everything else, so there are never two engines on one page.
+- GridStack is used only while editing. It is served by the control panel (`ui/gridstack.js`, `ui/gridstack.css`) and loaded when the editor is switched on, so the normal page and `custom.js` do not carry it.
+- A group of cards is a grid of 24 columns with rows of 10 pixels and 4 pixels around each card. Cards move only inside their group, are moved by their existing handle, and are resized from 8 places. Gravity is on: a freed place is filled by the cards below.
+- The start positions are measured from the layout the page has (or from the saved grid), so nothing moves when the editor opens, apart from the rounding of heights to 10 pixels. The least height of a card is the height its content needs; the least width is 80 px.
+- Save writes plain CSS Grid rules in a block of its own in `custom.css` (`homelab grid`; four ids of weight so they win over the sizes block and the theme), with the position, size and lock of every card, by card id. Windows of 700 px and below keep the stacked layout. The sizes and flow rule that the classic editor saved for the cards of a group are removed with the same Undo step, because the grid replaces them.
+- A lock is saved as `--hl-lock: 1` on the card; the editor reads it back from the page.
+
+**Why.** The user asked for a layout editor that behaves like a visual dashboard builder (independent sizes, no jumping, collisions handled by a real engine, locked cards, reset, an unsaved indicator, saved layout with stable ids). GridStack covers dragging, resizing, collisions and responsive columns; Homepage's cards stay Homepage's cards.
+
+**Not changed.** The charts row, the other tabs, group sizes and the Links tab still use the classic editor until the preview is approved. The order of cards in `services.yaml` is not touched by the grid.

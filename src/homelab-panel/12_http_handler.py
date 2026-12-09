@@ -405,7 +405,7 @@ class Handler(BaseHTTPRequestHandler):
             up.close()
 
     def static(self, path):
-        names = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/icon.svg": "icon.svg"}
+        names = {"/": "index.html", "/index.html": "index.html", "/app.js": "app.js", "/app.css": "app.css", "/icon.svg": "icon.svg", "/gridstack.js": "gridstack.js", "/gridstack.css": "gridstack.css"}
         fn = names.get(path)
         if not fn:
             return self.send(404, {"error": "Not found."})

@@ -58,7 +58,7 @@
     var out = [];
     groups().forEach(function (g) {
       var n = gname(g);
-      if (n) out.push({ name: n, cards: cardsOf(g).map(function (c) { return c.getAttribute("data-name"); }) });
+      if (n) out.push({ name: n, cards: gridOrder(n) || cardsOf(g).map(function (c) { return c.getAttribute("data-name"); }) });
     });
     return out;
   }
@@ -208,13 +208,15 @@
     parts.edit.disabled = busy || mode;
     parts.save.disabled = !dirty || busy;
     parts.cancel.disabled = busy;
+    bar.classList.toggle("hl-unsaved", mode && dirty && !busy);
     var cancelText = discard ? "Discard changes?" : "Cancel";
     if (parts.cancel.textContent !== cancelText) parts.cancel.textContent = cancelText;
     linkDraw();
     lkDrawBar();
     layDraw();
+    gridDraw();
   }
-  function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0; }
+  function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0 || gridChanged(); }
   function refresh() {
     dirty = mode && !settling && (cardsChanged() || linksChanged() || lkChanged());
     draw();
@@ -248,6 +250,7 @@
     linkBar();
     lkBar();
     layBar();
+    gridBar();
     place();
     copyVars(bar);
   }
@@ -272,6 +275,7 @@
       graphStart();
       dirty = false;
       decorate();
+      gridStart();
       say(typeof note === "string" && note ? note : hintNow() + (window.matchMedia("(min-width: 1500px)").matches && document.getElementById("layout-groups") ? " The groups are shown in rows that wrap while you edit." : ""));
       draw();
     }).catch(function (err) {
@@ -315,7 +319,7 @@
         if (!can && cg) cg.remove();
         if (cg) cg.setAttribute("aria-label", "Move " + name + ". Drag it, or press an arrow key.");
         cardButtons(c, n, name, open && editable(n, name));
-        sizable(c, can && c.id && !NOSIZE[c.id] ? "card:" + c.id : "", "Resize " + name, true);
+        sizable(c, can && c.id && !NOSIZE[c.id] && !gridHas(c) ? "card:" + c.id : "", "Resize " + name, true);
       });
     });
     var tops = topCells(), keep = tops.map(function (t) { return t.el; });
@@ -428,7 +432,9 @@
         gbase = {};
         gneed = {};
         dirty = false;
+        gridStop();
         decorate();
+        gridStart();
         say(Date.now() - refusedAt < 2500 ? "The tab is open now. Try again." : hintNow());
         draw();
         return;
@@ -908,6 +914,7 @@
   function onDown(e) {
     if (!mode || busy || drag || rz || gdrag || (e.pointerType === "mouse" && e.button !== 0) || !e.target.closest) return;
     if (e.target.closest(".hl-cedit, .hl-gadd")) return;
+    if (gridOwns(e.target)) return;
     if (e.target.closest(".hl-rz, .hl-ggrip, li.service, li.bookmark") && waiting()) return;
     var xgrip = e.target.closest(".hl-xgrip");
     if (xgrip) { graphDown(e, xgrip); return; }
@@ -1067,6 +1074,7 @@
     joinStart();
     var sent = read(), data = { tab: activeTab(), groups: sent };
     if (Object.keys(sized).length) data.sizes = sizesOut();
+    if (gridChanged()) data.grids = gridOut();
     // Cards and links are separate files with their own panel changes. Only one of them can change on one tab, because the Links tab has no cards that move.
     // A link that was moved and resized is looked up by its new group, so the links go first.
     (linksChanged() ? saveLinks() : Promise.resolve()).then(function () {
@@ -1101,6 +1109,7 @@
 @@include edit_look.js@@
 @@include edit_style.js@@
 @@include edit_layout.js@@
+@@include edit_grid.js@@
   function init() {
     buildBar();
     draw();
@@ -1113,7 +1122,7 @@
     document.addEventListener("keydown", onKey);
     document.addEventListener("dblclick", function (e) { var z = mode && e.target.closest && e.target.closest(".hl-rz"); if (z && !busy) resetSize(z); });
     document.addEventListener("click", function (e) {
-      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit, .hl-dl-head, .hl-shrink")) { e.preventDefault(); e.stopPropagation(); }
+      if (mode && e.target.closest && e.target.closest("li.service, li.bookmark") && !e.target.closest(".hl-cedit, .hl-dl-head, .hl-shrink, .hl-gtool")) { e.preventDefault(); e.stopPropagation(); }
     }, true);
     document.addEventListener("click", tabClick, true);
     document.addEventListener("dragstart", function (e) { if (mode) e.preventDefault(); }, true);

@@ -1938,3 +1938,40 @@ html.hl-edit-login #hl-edit-bridge {
 /* A group that sits below a group that was given a width of its own takes a row of its own, so it does not move up beside the group that was pushed down (see rowFix in the Edit script). */
 #inner_wrapper #layout-groups > .services-group[data-hl-row] { flex: 1 1 100% !important; max-width: 100% !important; }
 /* <<< homelab tabs <<< */
+
+/* Grid editor (preview): while Edit mode is open on the Stats tab, GridStack lays the cards of each group out. These rules make the cards follow it and give it the look of the rest of Edit mode. They only apply while html has the class hl-gridon. */
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack {
+  display: block !important; position: relative !important; flex: none !important; width: auto !important; max-width: none !important; margin: -4px !important; padding: 0 !important; gap: 0 !important;
+}
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item.grid-stack-item {
+  position: absolute !important; display: block !important; float: none !important; flex: none !important; margin: 0 !important; padding: 0 !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important;
+  order: 0 !important; align-self: auto !important; grid-column: auto !important; grid-row: auto !important;
+}
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item:not(.ui-resizable-resizing) {
+  width: calc(var(--gs-w) * var(--gs-column-width)) !important; height: calc(var(--gs-h) * var(--gs-cell-height)) !important;
+}
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item > :first-child {
+  position: absolute !important; top: var(--gs-item-margin-top) !important; right: var(--gs-item-margin-right) !important; bottom: var(--gs-item-margin-bottom) !important; left: var(--gs-item-margin-left) !important;
+  width: auto !important; height: auto !important; min-height: 0 !important; margin: 0 !important; box-sizing: border-box !important; overflow: hidden !important;
+  outline: 1px dashed rgba(var(--lk-accent, 138, 180, 255), 0.5); outline-offset: -1px;
+}
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item::before {
+  top: calc(var(--gs-item-margin-top) + 2px) !important; right: calc(var(--gs-item-margin-right) + 2px) !important; bottom: calc(var(--gs-item-margin-bottom) + 2px) !important; left: calc(var(--gs-item-margin-left) + 2px) !important;
+}
+html.hl-gridon li.grid-stack-item.ui-draggable-dragging > :first-child, html.hl-gridon li.grid-stack-item.ui-resizable-resizing > :first-child { opacity: 0.9; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important; }
+html.hl-gridon .grid-stack > .grid-stack-placeholder > .placeholder-content { border: 2px dashed rgba(var(--lk-accent, 138, 180, 255), 0.85); background: rgba(var(--lk-accent, 138, 180, 255), 0.12); border-radius: 12px; }
+html.hl-gridon li.grid-stack-item > .hl-cgrip { z-index: 120; }
+html.hl-gridon li.grid-stack-item > .hl-cedit { z-index: 121; }
+html.hl-gridon li.grid-stack-item > .ui-resizable-handle { z-index: 110; }
+html.hl-gridon li.grid-stack-item > .ui-resizable-n, html.hl-gridon li.grid-stack-item > .ui-resizable-s, html.hl-gridon li.grid-stack-item > .ui-resizable-e, html.hl-gridon li.grid-stack-item > .ui-resizable-w { background: none; }
+html.hl-gridon li.grid-stack-item > .ui-resizable-n::after, html.hl-gridon li.grid-stack-item > .ui-resizable-s::after { content: ""; position: absolute; left: 50%; top: 3px; width: 28px; height: 4px; margin-left: -14px; border-radius: 2px; background: rgba(var(--lk-accent, 138, 180, 255), 0.85); }
+html.hl-gridon li.grid-stack-item > .ui-resizable-e::after, html.hl-gridon li.grid-stack-item > .ui-resizable-w::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 28px; margin-top: -14px; border-radius: 2px; background: rgba(var(--lk-accent, 138, 180, 255), 0.85); }
+html.hl-gridon li.grid-stack-item > .ui-resizable-ne, html.hl-gridon li.grid-stack-item > .ui-resizable-nw, html.hl-gridon li.grid-stack-item > .ui-resizable-se, html.hl-gridon li.grid-stack-item > .ui-resizable-sw { filter: invert(0.85) drop-shadow(0 0 2px rgba(0, 0, 0, 0.7)); }
+html.hl-gridon li.grid-stack-item .hl-rz, html.hl-gridon li.grid-stack-item > .hl-ggrip { display: none !important; }
+html.hl-gridon li.grid-stack-item.hl-glocked > :first-child { outline-style: solid; outline-color: rgba(251, 191, 36, 0.8); }
+html.hl-gridon li.grid-stack-item.hl-glocked > .hl-cgrip { display: none; }
+.hl-gtools { position: absolute; top: -10px; right: calc(50% + 24px); z-index: 121; display: none; gap: 4px; }
+html.hl-gridon li.grid-stack-item:hover > .hl-gtools, html.hl-gridon li.grid-stack-item:focus-within > .hl-gtools, html.hl-gridon li.grid-stack-item.hl-glocked > .hl-gtools { display: flex; }
+.hl-gtool { height: 24px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--lk-line, rgba(255, 255, 255, 0.25)); background: rgba(var(--lk-glass, 20, 24, 36), 0.92); color: var(--lk-text, #fff); font: inherit; font-size: 0.7rem; cursor: pointer; }
+.hl-gtool:hover, .hl-gtool:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
+.hl-editbar.hl-unsaved .hl-edit-msg::before { content: "\25CF  Unsaved changes. "; color: #fbbf24; font-weight: 600; }

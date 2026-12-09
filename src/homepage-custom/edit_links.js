@@ -117,6 +117,7 @@
   }
   // The text of the bar: the cards and links have their own.
   function hintNow() {
+    if (gridActive()) return HINT_GRID;
     var cards = groups().some(function (g) { var gi = groupInfo(gname(g)); return !!gi && !gi.locked; });
     return !cards && bgroups().length ? HINT_LINKS : HINT;
   }

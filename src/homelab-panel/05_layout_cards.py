@@ -349,6 +349,109 @@ def sizes_apply(tx, changes, lines):
         tx.put(CSS, sizes_put(css, new))
 
 
+GRID_B1 = "/* >>> homelab grid >>> written by the control panel; change it with Edit on the dashboard */"
+GRID_B2 = "/* <<< homelab grid <<< */"
+GRID_COLS, GRID_ROW, GRID_GAP = 24, 10, 4  # the grid of a group of cards: 24 columns, rows of 10 pixels, and 4 pixels around every card; must match the page script
+GRID_MAX_ROWS = 200
+GRID_MARK = re.compile(r"/\* grid:([^|*]+)\|([^*]*) \*/")
+GRID_ITEM = re.compile(r"([A-Za-z0-9_-]{1,80}):(\d+),(\d+),(\d+),(\d+),([01])")
+GRID_PRE = "html body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper "  # four ids: heavier than every rule of the sizes block and of the theme
+
+
+def grid_get(css):
+    """Read the saved card layouts from the grid block of custom.css: {group: [{"id", "x", "y", "w", "h", "lock"}]}."""
+    a = css.find(GRID_B1)
+    z = css.find(GRID_B2, a) if a >= 0 else -1
+    if a < 0 or z < 0:
+        return {}
+    out = {}
+    for m in GRID_MARK.finditer(css[a:z]):
+        out[m.group(1)] = [{"id": i[0], "x": int(i[1]), "y": int(i[2]), "w": int(i[3]), "h": int(i[4]), "lock": i[5] == "1"} for i in GRID_ITEM.findall(m.group(2))]
+    return out
+
+
+def grid_rule(group, items):
+    """The rules that lay out the cards of one group on the page: the list becomes a grid of 24 columns with rows of 10 pixels and every card is put on its own columns and rows. The same rules reproduce, without any script, what the grid editor showed. A window as narrow as a phone keeps the stacked layout of Homepage."""
+    ul = GRID_PRE + '[data-hl-group="%s"] .services-list' % group
+    g = GRID_GAP
+    rules = [
+        "%s { --hl-grid: 1; display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; grid-auto-rows: %dpx !important; gap: 0 !important; margin: -%dpx !important; padding: 0 !important; align-items: stretch !important; }" % (ul, GRID_COLS, GRID_ROW, g),
+        "%s > li { box-sizing: border-box !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; padding: %dpx !important; flex: none !important; align-self: stretch !important; order: 0 !important; grid-column: 1 / -1; grid-row: span 7; }" % (ul, g),
+        "%s > li > :first-child { box-sizing: border-box !important; height: 100%% !important; min-height: 0 !important; margin: 0 !important; }" % ul,
+        "%s > li::before { top: %dpx !important; left: %dpx !important; right: %dpx !important; bottom: %dpx !important; }" % (ul, g + 2, g + 2, g + 2, g + 2),
+    ]
+    for it in items:
+        rules.append("%s > li#%s { grid-column: %d / span %d !important; grid-row: %d / span %d !important;%s }" % (ul, it["id"], it["x"] + 1, it["w"], it["y"] + 1, it["h"], " --hl-lock: 1;" if it["lock"] else ""))
+    mark = ";".join("%s:%d,%d,%d,%d,%d" % (it["id"], it["x"], it["y"], it["w"], it["h"], 1 if it["lock"] else 0) for it in items)
+    return "@media (min-width: 701px) {\n  " + "\n  ".join(rules) + "\n}\n/* grid:%s|%s */" % (group, mark)
+
+
+def grid_put(css, grids):
+    """Write the grid block of custom.css (removed when no group has a layout). Everything else in the file is left as it was."""
+    a = css.find(GRID_B1)
+    z = css.find(GRID_B2, a) if a >= 0 else -1
+    if a >= 0 and z >= 0:
+        end = z + len(GRID_B2)
+        if css[end:end + 1] == "\n":
+            end += 1
+        css = css[:a].rstrip("\n") + ("\n" if css[:a].strip() else "") + css[end:]
+    grids = {k: v for k, v in grids.items() if v}
+    if not grids:
+        return css
+    block = "\n".join([GRID_B1] + [grid_rule(k, grids[k]) for k in sorted(grids)] + [GRID_B2]) + "\n"
+    return css.rstrip("\n") + "\n\n" + block
+
+
+def grid_items(group, items, ids):
+    """Check the layout of one group that the dashboard sent and return it cleaned: known cards of the group only, whole numbers inside the grid, and no two cards on the same cells."""
+    if not isinstance(items, list) or not 1 <= len(items) <= 60:
+        raise Fail("The layout of the group '%s' is not valid." % group)
+    out, seen = [], set()
+    for it in items:
+        if not isinstance(it, dict) or it.get("id") not in ids or it["id"] in seen:
+            raise Fail("A card that was arranged is not in the group '%s' any more. Reload the dashboard and try again." % group)
+        seen.add(it["id"])
+        nums = [it.get(k) for k in ("x", "y", "w", "h")]
+        if any(isinstance(n, bool) or not isinstance(n, int) for n in nums):
+            raise Fail("The layout of the group '%s' is not valid." % group)
+        x, y, w, h = nums
+        if x < 0 or w < 1 or x + w > GRID_COLS or y < 0 or h < 1 or y + h > GRID_MAX_ROWS:
+            raise Fail("A card of the group '%s' is outside the grid." % group)
+        out.append({"id": it["id"], "x": x, "y": y, "w": w, "h": h, "lock": bool(it.get("lock"))})
+    for i, a in enumerate(out):
+        for b in out[i + 1:]:
+            if a["x"] < b["x"] + b["w"] and b["x"] < a["x"] + a["w"] and a["y"] < b["y"] + b["h"] and b["y"] < a["y"] + a["h"]:
+                raise Fail("Two cards of the group '%s' are on the same place. Reload the dashboard and try again." % group)
+    return out
+
+
+def grids_apply(tx, changes, lines):
+    """Merge the card layouts sent from the dashboard into the grid block: {group: [cards]} sets the layout of a group of cards and None puts the group back to the layout of Homepage. The sizes that the older editor saved for the cards of a laid out group are taken away, because the grid replaces them."""
+    if not isinstance(changes, dict) or len(changes) > 40:
+        raise Fail("The layout is not valid.")
+    have = {g["name"]: [card_fields(lines, c).get("id") for c in g["cards"]] for g in services_parse(lines)}
+    css = tx.get(CSS)
+    new = {k: v for k, v in grid_get(css).items() if k in have}
+    drop = []
+    for group, items in changes.items():
+        if not isinstance(group, str) or group not in have or group in PROTECTED or not PLAIN_NAME.fullmatch(group) or len(group) > 80:
+            raise Fail("A group that was arranged is not on the dashboard any more. Reload the dashboard and try again.")
+        if items is None:
+            new.pop(group, None)
+            continue
+        new[group] = grid_items(group, items, have[group])
+        drop.extend("card:%s" % i["id"] for i in new[group])
+        drop.append("flow:%s" % group)
+    if drop:
+        old = sizes_get(tx.get(CSS))
+        gone = {k: None for k in drop if k in old}
+        if gone:
+            sizes_apply(tx, gone, lines)
+    css = tx.get(CSS)
+    if grid_get(css) != {k: v for k, v in new.items() if v}:
+        tx.put(CSS, grid_put(css, new))
+
+
 COLORS_B1 = "/* >>> homelab colors >>> written by the control panel; change it with Edit on the dashboard */"
 COLORS_B2 = "/* <<< homelab colors <<< */"
 LIVE_COLOR = ":not([data-hl-nocolor])"  # the dashboard sets this while a color is being taken away in Edit mode
@@ -403,8 +506,10 @@ def restyle(tx, fn):
     css = tx.get(CSS)
     sizes, colors = sizes_get(css), colors_get(css)
     new_sizes, new_colors = {fn(k): v for k, v in sizes.items()}, {fn(k): v for k, v in colors.items()}
-    if new_sizes != sizes or new_colors != colors:
-        out = colors_put(sizes_put(css, new_sizes), new_colors)
+    grids = grid_get(css)
+    new_grids = {fn("group:" + k).partition(":")[2]: v for k, v in grids.items()}
+    if new_sizes != sizes or new_colors != colors or new_grids != grids:
+        out = grid_put(colors_put(sizes_put(css, new_sizes), new_colors), new_grids)
         tx.put(CSS, out)
 
 

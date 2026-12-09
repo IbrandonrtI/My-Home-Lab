@@ -73,7 +73,7 @@ const EDIT_OPS = {
     return { undo: S.undo || "" };
   },
   arrange: async d => {
-    await api("POST", "/api/arrange", { tab: d.tab, groups: d.groups, sizes: d.sizes });
+    await api("POST", "/api/arrange", { tab: d.tab, groups: d.groups, sizes: d.sizes, grids: d.grids });
     S = await api("GET", "/api/state");
     return { undo: S.undo || "" };
   }

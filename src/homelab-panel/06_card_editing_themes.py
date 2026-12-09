@@ -213,9 +213,9 @@ def api_arrange(body):
     """Apply an arrangement made on the dashboard itself: the order of the groups on one tab, the cards in each group and, when they are sent, the sizes of cards, groups, links, charts and top bar widgets. It is one change, so Undo takes it back in one step. A card is looked up only inside the groups that were sent, because other tabs may hold a card with the same name. A tab with no cards to arrange (the tab of links, or the charts) sends sizes only."""
     tab = clean_text(body.get("tab"), "The tab name", 24)
     want = body.get("groups")
-    if want in (None, []) and body.get("sizes") is not None:
+    if want in (None, []) and (body.get("sizes") is not None or body.get("grids") is not None):
         want = []
-    if not isinstance(want, list) or len(want) > 60 or (not want and body.get("sizes") is None):
+    if not isinstance(want, list) or len(want) > 60 or (not want and body.get("sizes") is None and body.get("grids") is None):
         raise Fail("The arrangement is missing.")
     tx = Tx("Dashboard arranged")
     lines = tx.get(SERVICES).split("\n")
@@ -250,6 +250,8 @@ def api_arrange(body):
     tx.put(SERVICES, "\n".join(lines))
     if body.get("sizes") is not None:
         sizes_apply(tx, body.get("sizes"), lines)
+    if body.get("grids") is not None:
+        grids_apply(tx, body.get("grids"), lines)
     text = tx.get(SETTINGS)
     cur = layout_groups(text)
     slots = [i for i, g in enumerate(cur) if (g["props"].get("tab") or "Home") == tab]
