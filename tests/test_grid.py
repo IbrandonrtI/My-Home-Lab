@@ -149,7 +149,7 @@ class GridEditor(base.EditMode):
             return [r.top - h.bottom, 0, getComputedStyle(u).marginTop, Math.min(...cards.map(c => c.top)) - r.top, r.bottom - Math.max(...cards.map(c => c.bottom))]; }""")
         self.assertEqual(before[2], after[2])
         self.assertLessEqual(abs(before[0] - after[0]), 1, (before, after))
-        self.assertLessEqual(abs(after[3]), 1, after)
+        self.assertGreaterEqual(after[3], -1, after)
         self.assertLessEqual(abs(after[4]), 1, after)
 
     def test_the_grid_starts_only_when_it_is_chosen_and_the_classic_editor_comes_back(self):
@@ -294,6 +294,25 @@ class GridEditor(base.EditMode):
         self.assertEqual(self.grid_marks(), {})
         self.assertNotIn("homelab grid", self.saved_css())
         self.assertEqual(self.errors, [])
+
+    def test_reset_brings_back_the_cards_that_the_card_had_pushed_away_and_a_gap_stays_empty(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        ids = page.evaluate("[...document.querySelectorAll('#immich-card, #nextcloud-card, #jellyfin-card, #recently-added-card')].map(l => l.id)")
+        start = {i: self.node(page, i) for i in ids}
+        self.pull_edge(page, "immich-card", "s", 0, 120)
+        pushed = {i: self.node(page, i) for i in ids}
+        self.assertNotEqual(pushed, start)
+        page.locator("#immich-card").hover()
+        page.locator("#immich-card .hl-gresetbtn").click()
+        page.wait_for_timeout(600)
+        self.assertEqual({i: self.node(page, i) for i in ids}, start)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        # Gravity is off: when a card is dragged away its place stays empty.
+        self.room(page)
+        before = self.node(page, "jellyfin-card")
+        self.move(page, "#nextcloud-card .hl-cgrip", 250, 90)
+        self.assertEqual(self.node(page, "jellyfin-card"), before)
 
     def test_cancel_saves_nothing_and_the_old_sizes_of_the_cards_are_replaced_by_the_grid(self):
         page = self.open(1440, "stats.html")

@@ -5281,7 +5281,7 @@
   // ---- Grid editor (preview): the cards of every group on the Stats tab, laid out by GridStack ----
   // GridStack is loaded from the control panel while Edit mode is open, and is never part of the normal page. What it shows is saved by the panel as plain CSS Grid rules (24 columns, rows of 10 pixels), so the saved layout needs no script.
   var GRID = { cols: 24, row: 10, gap: 4, min: 80 };
-  var HINT_GRID = "Drag a card by its handle on the top edge, and pull its edges or corners to resize. Save keeps it.";
+  var HINT_GRID = "Drag a card by its handle at the top, and pull its edges or corners to resize. Save keeps it.";
   var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridBtn = null, gridMore = null;
 
   function gridPref() { try { return window.localStorage.getItem("hl-grid") === "1"; } catch (e) { return true; } }
@@ -5383,11 +5383,16 @@
       li.appendChild(tools);
     });
     L.gs = window.GridStack.init({
-      column: g.cols, cellHeight: g.row, margin: g.gap, float: false, animate: true,
+      column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
       handle: ".hl-cgrip", resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
     }, L.ul);
     L.gs.on("dragstart resizestart", function () { document.documentElement.classList.add("hl-dragmode"); });
-    L.gs.on("dragstop resizestop", function () { document.documentElement.classList.remove("hl-dragmode"); refresh(); });
+    L.touched = {};
+    L.gs.on("dragstop resizestop", function (e, el) {
+      if (el && el.id) L.touched[el.id] = true;
+      document.documentElement.classList.remove("hl-dragmode");
+      refresh();
+    });
     L.gs.on("change", function () { refresh(); });
   }
 
@@ -5421,10 +5426,26 @@
     if (b) b.textContent = on ? "Unlock" : "Lock";
     refresh();
   }
+  // Puts one card back and then also the cards that were only pushed away by it, where their old place is free.
   function gridReset(L, li) {
-    var was = JSON.parse(L.start).filter(function (n) { return n.id === li.id; })[0];
+    var base = JSON.parse(L.start), was = base.filter(function (n) { return n.id === li.id; })[0];
     if (!was || li.gridstackNode.locked) return;
+    delete L.touched[li.id];
     L.gs.update(li, { x: was.x, y: was.y, w: was.w, h: was.h });
+    function free(a, id) {
+      return !L.gs.engine.nodes.some(function (n) {
+        return n.el.id !== id && a.x < n.x + n.w && n.x < a.x + a.w && a.y < n.y + n.h && n.y < a.y + a.h;
+      });
+    }
+    for (var pass = 0; pass < base.length; pass++) {
+      var moved = false;
+      base.forEach(function (b) {
+        var el = document.getElementById(b.id), n = el && el.gridstackNode;
+        if (!n || n.locked || L.touched[b.id] || (n.x === b.x && n.y === b.y && n.w === b.w && n.h === b.h)) return;
+        if (free(b, b.id)) { L.gs.update(el, { x: b.x, y: b.y, w: b.w, h: b.h }); moved = true; }
+      });
+      if (!moved) break;
+    }
     refresh();
   }
 
