@@ -5352,7 +5352,7 @@
   }
 
   // Where every card is now, in cells of the grid. A list that already has a saved grid is measured from its own box; any other list is measured from the layout Homepage gave it, so the cards do not move when the grid takes over.
-  // A saved chart keeps its margin at the top of the box, where a saved card is pulled up by it, so the charts are measured from below that margin. A card is given the height of its content to the nearest row, at most half a row off.
+  // A saved chart keeps its margin at the top of the box, where a saved card is pulled up by it, so the charts are measured from below that margin.
   function gridMeasure(L) {
     var g = GRID, base = L.box || L.ul, r = base.getBoundingClientRect(), saved = window.getComputedStyle(base).getPropertyValue("--hl-grid").trim() === "1";
     var cw = (saved ? r.width : r.width + 2 * g.gap) / g.cols, ox = saved ? r.left + g.gap : r.left, oy = saved && L.charts ? r.top + g.gap : r.top;
@@ -5361,7 +5361,7 @@
     var pairs = L.pairs || L.cards.map(function (li) { return { el: li, card: li.firstElementChild }; });
     return pairs.map(function (p) {
       var li = p.el, card = p.card, b = card ? card.getBoundingClientRect() : li.getBoundingClientRect();
-      var minW = Math.max(1, Math.ceil((g.min + 2 * g.gap) / cw)), minH = Math.max(1, Math.round(((card ? gridNatural(card) : b.height) + 2 * g.gap) / g.row));
+      var minW = Math.max(1, Math.ceil((g.min + 2 * g.gap) / cw)), minH = Math.max(1, Math.ceil(((card ? gridNatural(card) : b.height) + 2 * g.gap) / g.row));
       var it = { el: li, minW: minW, minH: minH, lock: window.getComputedStyle(L.charts ? card : li).getPropertyValue("--hl-lock").trim() === "1" };
       if (!b.width || !b.height) { it.w = Math.min(g.cols, 12); it.h = minH; it.auto = true; return it; }
       it.w = Math.min(g.cols, Math.max(minW, Math.round((b.width + 2 * g.gap) / cw)));
