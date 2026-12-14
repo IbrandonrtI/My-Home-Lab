@@ -352,3 +352,8 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** Rounding to whole rows is what moved the cards, and half the row size halves the error. The change to the saved format is small, and old layouts are converted when they are read, so nothing has to be saved again.
 
 **Not changed.** Heights still round to the nearest row, and a card is never made shorter than its content.
+
+**Changes after the live test of edit-mode-67 (run 26, section AL).**
+
+- A saved chart layout is read back from 4 px below the top of `#hl-graphs`, where the charts start (each saved chart keeps its 4 px margin there, while a saved card is pulled up by its padding). With rows of 5 px that offset had rounded to a whole row, so all four charts moved 5 px down when Edit mode was opened on a saved layout (step AK6). `test_grid` now checks that they stay in place.
+- Left open: with rows of 5 px a card can still be up to 5 px taller in the grid editor than in the normal view (Nextcloud: +4.4 px, step AL1 allows 3 px), because its height is rounded up so that it is never shorter than its content. Rounding to the nearest row instead (at most 2.5 px off, but up to 2.5 px shorter than the content) was tried and taken back; which rule comes first is for the user to decide.
