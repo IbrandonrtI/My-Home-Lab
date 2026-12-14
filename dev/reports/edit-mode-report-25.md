@@ -11,7 +11,7 @@
 The first run was on edit-mode-65 as shipped. I then fixed the failures in `homepage-config/custom.css` (the "homelab tabs" block), put the new block on the live page, and ran the failed steps again. The fixes and the re-tests are described in the section "Fixes and re-tests" at the end.
 
 | Step | First run | After the fixes | In one line |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | AK1 | **FAIL** (small) | **FAIL** (not fixed) | The grid opens on its own and the Media group stays classic. Grid cards sit up to 19 px lower inside their group than in the normal view, over the 12 px limit. This comes from the 10 px rows; see the fixes section. |
 | AK2 | **PASS** | **PASS** | On the 7 cards checked, the handle is 8 px right of the middle and every tool is inside the card, clear of the title. |
 | AK3 | **FAIL** | **PASS** | Resize, drag, Lock and no overlap all work. On a half-width card, Reset stuck out of the card and was covered by the group's resize zone. Fixed: Lock and Reset now go one row down, inside the card, and Reset works. |
@@ -47,7 +47,7 @@ Rectangles are (left, top, width, height) in page pixels, counted from the top o
 **Rectangles in the normal view and in Edit mode:**
 
 | Group / card | Normal | Edit (grid) | gs |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Media / Navidrome | (70, 289, 644, 673) | (70, 319, 644, 673) | classic |
 | Media / Jellyfin | (726, 289, 644, 673) | (726, 319, 644, 673) | classic |
 | Media / Continue Watching | hidden (0 × 0) | hidden | classic |
@@ -76,7 +76,7 @@ No overlap.
 Measured inside its own list (left, top, width, height relative to the group's list), only the grid adds a difference:
 
 | Card | Normal | Classic edit | Grid edit | Grid vs normal |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Tailscale, Portainer, Immich (row 1) | (0, 0, 428, 117) | same | (4, 4, 428, 122) | 5 px |
 | AdGuard, Beszel (row 2) | (0, 125, 428, 117) | same | (4, 134, 428, 122) | 9 px |
 | Nextcloud (row 2) | (0, 125, 428, 133) | same | (4, 134, 428, 142) | 9 px |
@@ -104,7 +104,7 @@ Measured inside its own list (left, top, width, height relative to the group's l
 Boxes are in window pixels (left, top, width, height), measured while hovering the card. The title box is the card's name, its first line.
 
 | Card | Pencil | Card | Title | Handle | Pencil box | Lock | Reset | Handle centre − card middle |
-|---|---|---|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Tailscale | yes | (70, 387, 428, 122) | (131, 400, 61, 20) | (273, 400, 38, 26) | (320, 400, 28, 24) | (354, 400, 24, 24) | (382, 400, 24, 24) | +8 |
 | AdGuard Home | yes | (70, 778, 428, 122) | (131, 791, 105, 20) | (273, 791, 38, 26) | (320, 791, 28, 24) | (354, 791, 24, 24) | (382, 791, 24, 24) | +8 |
 | Speedtest Tracker | yes | (70, 389, 428, 122) | (131, 402, 128, 20) | (273, 400, 38, 26) | (320, 400, 28, 24) | (354, 400, 24, 24) | (382, 400, 24, 24) | +8 |
@@ -125,7 +125,7 @@ Boxes are in window pixels (left, top, width, height), measured while hovering t
 **Start positions in Files & Photos:**
 
 | Card | Rectangle | gs |
-|---|---|---|
+| --- | --- | --- |
 | Immich | (942, 1544, 428, 122) | 0, 0, 24, 13 |
 | Nextcloud | (942, 1674, 428, 142) | 0, 13, 24, 15 |
 | FileBrowser | (942, 1824, 428, 122) | 0, 28, 24, 13 |
@@ -141,7 +141,7 @@ Boxes are in window pixels (left, top, width, height), measured while hovering t
 - **What happened instead:**
 
 | Card | After the drag | gs |
-|---|---|---|
+| --- | --- | --- |
 | Nextcloud | went above Immich: (942, 1554, 428, 142) | 0, 1, 24, 15 |
 | Immich | pushed down to (942, 1704, 210, 122) | 0, 16 |
 | FileBrowser | pushed down to (942, 1834, 428, 122) | 0, 29 |
@@ -151,7 +151,7 @@ No overlap, and *Unsaved changes* appeared.
 **Variant: both cards narrowed first.**
 
 | Card | After the drag | gs |
-|---|---|---|
+| --- | --- | --- |
 | Immich | (942, 1544, 210, 122) | 0, 0, 12, 13 |
 | **Nextcloud** | **beside it: (1160, 1544, 210, 142)** | 12, 0, 12, 15 |
 | FileBrowser | (942, 1824, 428, 122), unchanged | |
@@ -174,7 +174,7 @@ No overlap. Screenshot: `ak3-e-variant-beside`.
 **Problem 1: the tools no longer fit in a 210 px card.**
 
 | Card | Card box | Reset box | Reset sticks out by | Handle covers title |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Immich | (942, 387, 210, 122) | (1145, 400, 24, 24) | 17 px | 357 px² |
 | Nextcloud | (1160, 377, 210, 142) | (1363, 390, 24, 24) | 17 px | 760 px² |
 
@@ -193,7 +193,7 @@ No overlap. Screenshot: `ak3-e-variant-beside`.
 ## AK4: Stats, the charts row: FAIL
 
 | Chart | Before Edit (normal) | In Edit (grid) | gs | Moved |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Temperature | (70, 249, 644, 237) | (70, 249, 646, 242) | 0, 0, 12, 25 | 5 px |
 | Jellyfin plays | (726, 249, 644, 237) | (724, 249, 646, 242) | 12, 0, 12, 25 | 5 px |
 | Docker CPU | (70, 498, 644, 213) | (70, 499, 646, 222) | 0, 25, 12, 23 | 9 px |
@@ -209,7 +209,7 @@ No overlap. Screenshot: `ak3-e-variant-beside`.
 - all of them sit inside the chart, on its top line, and clear of the title.
 
 | Chart | Handle | Pencil | Lock | Reset |
-|---|---|---|---|---|
+| --- | --- | --- | --- | --- |
 | Temperature | (382, 260, 38, 26) | (429, 260, 28, 24) | (463, 260, 24, 24) | (491, 260, 24, 24) |
 
 **No classic leftovers:** inside `#hl-graphs` there are no `.hl-xgrip`, no `.hl-xedit`, no `.hl-rz` and no `data-hl-size`.
@@ -236,7 +236,7 @@ No overlap. Screenshot: `ak3-e-variant-beside`.
 Start positions are as in AK4.
 
 | Action | Result | Other charts | Overlap |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Docker memory, right edge −250 px | **(724, 499, 374, 222)**, gs 12, 25, 7, 23 | unchanged | none |
 | Temperature, bottom edge +120 px | **(70, 249, 646, 362)**, gs 0, 0, 12, 37 | Docker CPU pushed down to (70, 619, 646, 222) | none |
 | Docker CPU dragged by its handle to the right of the row | see below | | none |
@@ -264,7 +264,7 @@ Start positions are as in AK4.
 **1. The edit.** Temperature's bottom edge was pulled down 120 px.
 
 | Chart | Before Save (in the editor) | gs |
-|---|---|---|
+| --- | --- | --- |
 | Temperature | (70, 249, 646, 362) | 0, 0, 12, 37 |
 | Jellyfin plays | (724, 249, 646, 242) | |
 | Docker CPU | (70, 619, 646, 222) | pushed |
@@ -274,11 +274,7 @@ Start positions are as in AK4.
 
 - `services.yaml`, `settings.yaml` and `bookmarks.yaml` were unchanged.
 - No reload event reached my script within 40 s, but the next load showed the saved layout.
-- **The mark:**
-  ```
-  grid:@charts|docker-cpu:0,37,12,23,0;docker-mem:12,25,12,23,0;plays:12,0,12,25,0;temp:0,0,12,37,0 */
-  ```
-  It holds only ids and numbers.
+- **The mark** (it holds only ids and numbers): `grid:@charts|docker-cpu:0,37,12,23,0;docker-mem:12,25,12,23,0;plays:12,0,12,25,0;temp:0,0,12,37,0 */`
 - **The rules:** `#hl-graphs` gets `display: grid` with 24 columns and 10 px rows, and each `[data-hl-graph="…"]` gets a `grid-column` and `grid-row`.
 - **No `graph:` mark is left in a sizes block.** There is no `homelab sizes` block at all. The 6 `graph:` strings in `custom.css` are CSS selectors (`[data-hl-size^="graph:"]`), the same as in the backup.
 
@@ -287,7 +283,7 @@ Start positions are as in AK4.
 **4. Edit mode again (why it fails).** Save is disabled and the bar shows no *Unsaved changes*, and the gs cells are right. But **the charts collapse to 15 px wide**:
 
 | Chart | Normal | Edit mode again |
-|---|---|---|
+| --- | --- | --- |
 | Temperature | (70, 249, 646, 362) | **(70, 249, 15, 354)** |
 | Jellyfin plays | (724, 249, 646, 242) | **(101, 249, 15, 234)** |
 | Docker CPU | (70, 619, 646, 222) | **(70, 619, 15, 214)** |
@@ -332,7 +328,7 @@ I opened Edit mode on Stats and checked every 10 s for 70 s.
 **Full-width Immich (24 columns):**
 
 | Keys | Immich after | Others |
-|---|---|---|
+| --- | --- | --- |
 | Right, Right, Down | (942, 1574, 428, 122), gs 0, **3**, 24, 13 | Nextcloud pushed to (942, 1704), FileBrowser to (942, 1854) |
 | Shift+Right, Shift+Down | (942, 1574, 428, **152**), gs 0, 3, 24, **16** | Nextcloud and FileBrowser pushed down 30 px more |
 
@@ -343,7 +339,7 @@ I opened Edit mode on Stats and checked every 10 s for 70 s.
 **Half-width Immich (12 columns):**
 
 | Keys | Before | After |
-|---|---|---|
+| --- | --- | --- |
 | Right, Right, Down | gs 0, 3, 12, 16 at (942, 1574, 210, 152) | **gs 2, 6, 12, 16** at (978, 1602, 210, 152): 2 columns right, 3 rows down |
 | Shift+Right, Shift+Down | | **gs 2, 6, 13, 19** at (978, 1602, 228, 182): 1 column wider, 3 rows taller |
 
@@ -383,7 +379,7 @@ No overlap. **Cancel** restored everything.
 ## AK10: Text selection: PASS
 
 | Tab | Press at | Drag to | Text selected during and after |
-|---|---|---|---|
+| --- | --- | --- | --- |
 | Home | empty space at (20, 355), on the page wrapper | (1300, 855), across all three small groups | 0 characters |
 | Stats | (20, 309), next to the charts | (1300, 809) | 0 characters |
 
@@ -431,7 +427,7 @@ To re-test, I put the new block into the live `~/homepage-config/custom.css` the
 **AK5 re-test** (the same three edits as before):
 
 | Chart | After the edits | gs |
-|---|---|---|
+| --- | --- | --- |
 | Temperature | (70, 249, 646, 362) | 0, 0, 12, 37 |
 | Jellyfin plays | (724, 249, 646, 242) | 12, 0, 12, 25 |
 | Docker CPU | (724, 509, 646, 222) | 12, 26, 12, 23 |
@@ -462,7 +458,7 @@ A second rule sets the saved 4 px margin of each chart to 0 inside the editor li
 - **Edit mode again: 0 px difference on all four charts.**
 
 | Chart | Edit mode again |
-|---|---|
+| --- | --- |
 | Temperature | (70, 249, 646, 362) |
 | Jellyfin plays | (724, 249, 646, 242) |
 | Docker CPU | (70, 619, 646, 222) |
@@ -479,7 +475,7 @@ A second rule sets the saved 4 px margin of each chart to 0 inside the editor li
 **AK3 re-test**, with Immich and Nextcloud both narrowed to 210 px and Nextcloud dragged beside Immich at gs 12, 0:
 
 | Card | Card box | Lock | Reset | Inside the card | Under the middle of Reset |
-|---|---|---|---|---|---|
+| --- | --- | --- | --- | --- | --- |
 | Immich | (942, 387, 210, 122) | (1094, 431, 24, 24) | (1122, 431, 24, 24) | yes | the Reset button |
 | Nextcloud | (1160, 379, 210, 142) | (1312, 421, 24, 24) | (1340, 421, 24, 24) | yes | the Reset button (was the group's resize zone) |
 
@@ -509,7 +505,7 @@ All the same as before the fixes.
 ## Checks
 
 | Check | Result |
-|---|---|
+| --- | --- |
 | `bash tools/build.sh --check` | **passed**: all 7 built files match `src/` (no script changed) |
 | `ruff check installer/homelab-setup scripts/homelab-repocheck scripts/homelab-panel scripts/homelab-alerts scripts/homelab-rename tests` | **passed** ("All checks passed!"). Ruff was not installed, so I installed it into my test virtualenv (`~/edit-test/venv`); no system change. |
 | `python3 scripts/homelab-repocheck .` | **passed**: 0 problems, 1 warning (shellcheck is not installed, so that part was skipped) |
