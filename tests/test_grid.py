@@ -532,8 +532,10 @@ class GridEditor(base.EditMode):
         top = min(b[1] for b in want.values())
         self.assertEqual({k: [v[0], v[1] - top, v[2], v[3]] for k, v in want.items()}, {k: [v[0], v[1] - min(b[1] for b in got.values()), v[2], v[3]] for k, v in got.items()})
         self.assertFalse(page.evaluate("!!window.GridStack"))
-        # Opened again, the charts start from the saved layout and nothing counts as a change.
+        # Opened again, the charts start from the saved layout, nothing moves and nothing counts as a change.
         self.grid(page)
+        again = self.chart_boxes(page)
+        self.assertLessEqual(max(abs(a - b) for k in got for a, b in zip(got[k], again[k])), 1)
         self.assertFalse(self.btn(page, "Save").is_enabled())
         self.assertEqual(self.errors, [])
 
