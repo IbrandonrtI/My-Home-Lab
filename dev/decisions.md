@@ -333,3 +333,10 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** The user asked for one layout engine on all tabs and approved the switch after the Stats preview worked on the live page (edit-mode-64).
 
 **Not changed.** Groups are still placed and sized by the classic editor, and the Links tab too. Their move to the grid, and removing the classic cards editor, are the second step.
+
+**Changes after the live test of edit-mode-65 (run 25, section AK).**
+
+- The chart styles (`.hl-dk-card`, `.hl-dk-head`, `.hl-dk-plot` and the rest) apply in `.hl-gcharts` too, not only in `#hl-docker` and `#hl-history`. The grid editor moves the charts into that list, and without this they lost their card look, their legend and their axes while it was open.
+- While the grid editor holds the charts, `#hl-graphs` is a plain box again, with the height of its list and the margins it has without a saved layout. The rule is as heavy as the saved `homelab grid` rules (four ids), so a saved chart layout no longer turns the box into a 24-column grid under the editor; that had squeezed the charts to 15 px wide. The margin of a saved chart is set to 0 there for the same reason.
+- On a card narrower than the handle row (under 280 px with a pencil, under 200 px without), Lock and Reset sit one row lower at the right edge of the card. They had stuck out of a half-width card, where the resize zone of the group covered Reset so it could not be pressed. The card is a CSS container for this (`container-type: inline-size`), only while the grid editor is on.
+- Not changed: a card taller than a whole number of 10 px rows grows to the next row in the grid editor (117 px becomes 122 px), so the third card of a column sits up to about 15 px lower than in the classic editor. Rows of 5 px would remove this, but they change the saved format, the panel and the tests, so it is left for a separate change.
