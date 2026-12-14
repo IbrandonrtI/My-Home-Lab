@@ -1012,6 +1012,15 @@ class EditMode(unittest.TestCase):
         page.mouse.up()
         self.assertTrue(self.btn(page, "Save").is_enabled(), "a card in a list of columns can have any width up to the row")
 
+    def test_on_a_zoomed_page_a_pulled_card_follows_the_pointer(self):
+        # The page fit zooms the page by 1.1 on some screens; the card must grow by what the pointer moved, not jump at the start of the pull.
+        page = self.open()
+        page.evaluate("document.documentElement.style.zoom = '1.1'")
+        self.edit(page)
+        w0 = self.rect(page, "#navidrome-card")["w"]
+        self.pull(page, "#navidrome-card > .hl-rz-e", 40, 0)
+        self.assertLessEqual(abs(self.rect(page, "#navidrome-card")["w"] - (w0 + 40)), 3)
+
     def test_every_group_carries_its_name_so_a_saved_size_can_find_it(self):
         page = self.open()
         page.wait_for_selector(".services-group[data-hl-group]", state="attached")

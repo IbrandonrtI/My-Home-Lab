@@ -230,7 +230,7 @@
   }
   function layDraw() { if (layBtn) layBtn.hidden = !(mode && info && tabsOf().length); }
   function groupEditButton(g, group, can) {
-    var b = g.querySelector(":scope > .hl-gedit-c"), a = g.querySelector(":scope > .hl-gadd");
+    var b = g.querySelector(":scope > .hl-gedit-c"), a = g.querySelector(":scope > .hl-gsame") || g.querySelector(":scope > .hl-gadd");
     if (can && !b) {
       b = el("button", "hl-gbtn hl-gedit-c", "Edit group");
       b.type = "button";

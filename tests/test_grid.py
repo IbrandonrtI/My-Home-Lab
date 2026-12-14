@@ -279,6 +279,57 @@ class GridEditor(base.EditMode):
         self.assertFalse(self.btn(page, "Save").is_enabled())
         self.assertEqual(self.errors, [])
 
+    def test_same_size_shares_the_row_and_gives_every_card_the_tallest_height(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        # Both cards narrow, side by side, and Immich taller than Nextcloud.
+        self.pull_edge(page, "immich-card", "e", -420, 0)
+        self.pull_edge(page, "nextcloud-card", "e", -420, 0)
+        self.move(page, "#nextcloud-card .hl-cgrip", 420, -66)
+        self.pull_edge(page, "immich-card", "s", 0, 60)
+        a, b = self.node(page, "immich-card"), self.node(page, "nextcloud-card")
+        self.assertEqual(a[1], b[1], "the two cards sit side by side")
+        tall = max(a[3], b[3])
+        page.locator("[data-hl-group='Files & Photos'] > .hl-gsame").click()
+        page.wait_for_timeout(450)
+        a, b = self.node(page, "immich-card"), self.node(page, "nextcloud-card")
+        self.assertEqual((a[0], a[2], b[0], b[2]), (0, 12, 12, 12))
+        self.assertEqual((a[1], a[3], b[1], b[3]), (0, tall, 0, tall))
+        self.assertEqual(self.overlaps(page, ["immich-card", "nextcloud-card"]), [])
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        # The button sits between Add card and Edit group, and does not cover either.
+        boxes = page.evaluate("""() => ['.hl-gadd', '.hl-gsame', '.hl-gedit-c'].map(s => { const r = document.querySelector("[data-hl-group='Files & Photos'] > " + s).getBoundingClientRect(); return [r.left, r.right]; })""")
+        self.assertLess(boxes[1][1], boxes[0][0])
+        self.assertLess(boxes[2][1], boxes[1][0])
+        self.btn(page, "Cancel").click()
+        self.btn(page, "Discard changes?").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-editing')", timeout=15000)
+        self.assertEqual(page.locator(".hl-gsame").count(), 0)
+        self.assertEqual(self.errors, [])
+
+    def test_same_size_leaves_a_group_with_a_locked_card_as_it_is(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        page.locator("#immich-card").hover()
+        page.locator("#immich-card .hl-glockbtn").click()
+        before = [self.node(page, "immich-card"), self.node(page, "nextcloud-card")]
+        page.locator("[data-hl-group='Files & Photos'] > .hl-gsame").click()
+        page.wait_for_timeout(300)
+        self.assertEqual([self.node(page, "immich-card"), self.node(page, "nextcloud-card")], before)
+        self.assertIn("locked", page.locator("#hl-editbar").inner_text())
+
+    def test_on_a_zoomed_page_a_small_pull_does_not_make_a_card_jump(self):
+        # The page fit zooms the page by 1.1 on some screens. GridStack scaled only the smallest size for that, so a wide card was cut to 22 of 24 columns at the first pixel.
+        page = self.open(1440, "stats.html")
+        page.evaluate("document.documentElement.style.zoom = '1.1'")
+        self.grid(page)
+        w0 = self.node(page, "immich-card")[2]
+        self.pull_edge(page, "immich-card", "e", -6, 0, steps=3)
+        self.assertEqual(self.node(page, "immich-card")[2], w0)
+        self.pull_edge(page, "immich-card", "e", -120, 0)
+        self.assertLess(self.node(page, "immich-card")[2], w0)
+        self.assertEqual(self.errors, [])
+
     def test_a_locked_card_cannot_be_moved_or_resized_and_stays_locked_after_saving(self):
         page = self.open(1440, "stats.html")
         self.grid(page)

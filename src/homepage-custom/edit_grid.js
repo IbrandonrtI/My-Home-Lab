@@ -175,12 +175,12 @@
       tools.appendChild(gridButton("hl-gresetbtn", "Reset", "Put this card back where it was when Edit mode was opened", function () { gridReset(L, li); }, "reset"));
       li.appendChild(tools);
     });
-    if (!L.charts) panel.style.setProperty("overflow", "clip", "important");
+    if (!L.charts) { panel.style.setProperty("overflow", "clip", "important"); gridSameButton(L); }
     L.gs = window.GridStack.init({
       column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
       handle: ".hl-cgrip", draggable: { handle: ".hl-cgrip", appendTo: "body", scroll: false }, resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
     }, L.ul);
-    L.gs.on("dragstart resizestart", function () { document.documentElement.classList.add("hl-dragmode"); });
+    L.gs.on("dragstart resizestart", function (e, el) { gridZoomFix(el); document.documentElement.classList.add("hl-dragmode"); });
     L.touched = {};
     L.gs.on("dragstop resizestop", function (e, el) {
       if (el && el.id) L.touched[gridKey(el)] = true;
@@ -188,6 +188,61 @@
       refresh();
     });
     L.gs.on("change", function () { refresh(); });
+  }
+
+  // The Same size button of a group sits between its Add card and Edit group buttons while the grid editor holds the group.
+  function gridSameButton(L) {
+    var g = L.ul.closest(".services-group");
+    if (!g || g.querySelector(":scope > .hl-gsame")) return;
+    var b = el("button", "hl-gbtn hl-gsame", "Same size"), a = g.querySelector(":scope > .hl-gadd");
+    b.type = "button";
+    b.title = "Give the cards of this group the same size: the cards of a row share its width, and all take the height of the tallest card";
+    b.setAttribute("aria-label", "Give the cards of " + L.name + " the same size");
+    b.addEventListener("click", function () { gridSame(L); });
+    g.appendChild(b);
+    b.style.right = (a ? parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8 : 62) + "px";
+    gridEditAfter(g);
+  }
+  // Edit group moves left of the button next to it.
+  function gridEditAfter(g) {
+    var e = g.querySelector(":scope > .hl-gedit-c"), a = g.querySelector(":scope > .hl-gsame") || g.querySelector(":scope > .hl-gadd");
+    if (e && a) e.style.right = (parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8) + "px";
+  }
+  // Cards that sit side by side form a row and share the 24 columns equally; every card takes the height of the tallest card, so none is shorter than its content. The rows keep their order, one under the other.
+  function gridSame(L) {
+    if (!mode || busy || gridRemove) return;
+    var nodes = gridNodes(L).map(function (li) { return li.gridstackNode; }), rows = [], h = 0, y = 0;
+    if (nodes.some(function (n) { return n.locked; })) { say("A card of this group is locked. Unlock it first.", true); return; }
+    nodes.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    nodes.forEach(function (n) {
+      var row = rows[rows.length - 1];
+      if (row && n.y < row.end) { row.items.push(n); row.end = Math.min(row.end, n.y + n.h); } else rows.push({ items: [n], end: n.y + n.h });
+      h = Math.max(h, n.h);
+    });
+    rows.forEach(function (row) {
+      var k = row.items.length, x = 0;
+      row.items.sort(function (a, b) { return a.x - b.x; }).forEach(function (n, i) {
+        var w = Math.floor(GRID.cols / k) + (i < GRID.cols % k ? 1 : 0);
+        L.gs.update(n.el, { x: x, y: y, w: w, h: h });
+        L.touched[gridKey(n.el)] = true;
+        x += w;
+      });
+      y += h;
+    });
+    refresh();
+  }
+
+  // GridStack scales the smallest size of a card for a zoomed page, but not the largest, so on a page zoomed above 1 (see the page fit of the extras) a wide card was cut to about 91 % of its group as soon as a pull started. The largest sizes are scaled the same way, once for all cards.
+  function gridZoomFix(li) {
+    var r = li && li.ddElement && li.ddElement.ddResizable, p = r && Object.getPrototypeOf(r);
+    if (!p || p.hlZoomFix || typeof p._constrainSize !== "function") return;
+    var keys = ["maxWidth", "maxWidthMoveLeft", "maxHeight", "maxHeightMoveUp"], orig = p._constrainSize;
+    p._constrainSize = function () {
+      var o = this.option || {}, s = this.rectScale || { x: 1, y: 1 }, keep = keys.map(function (k) { return o[k]; });
+      keys.forEach(function (k) { if (o[k]) o[k] = o[k] / (k.indexOf("Width") > 0 ? s.x : s.y); });
+      try { return orig.apply(this, arguments); } finally { keys.forEach(function (k, i) { o[k] = keep[i]; }); }
+    };
+    p.hlZoomFix = true;
   }
 
   function gridNodes(L) {
@@ -289,6 +344,8 @@
       try {
         L.gs.destroy(false);
         if (L.charts) { gridChartsRestore(L); return; }
+        var sb = L.ul.closest(".services-group");
+        if (sb) { Array.prototype.forEach.call(sb.querySelectorAll(":scope > .hl-gsame"), function (n) { n.remove(); }); gridEditAfter(sb); }
         L.ul.classList.remove("grid-stack");
         Array.prototype.slice.call(L.ul.classList).forEach(function (c) { if (/^gs-\d+$/.test(c)) L.ul.classList.remove(c); });
         if (L.keep.ul === null) L.ul.removeAttribute("style"); else L.ul.setAttribute("style", L.keep.ul);

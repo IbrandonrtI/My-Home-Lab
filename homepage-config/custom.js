@@ -2762,6 +2762,12 @@
   }
   // A size follows the pointer to the pixel; only the arrow keys move in steps of STEP.
   function whole(v) { return Math.round(v); }
+  // The page can be zoomed to fit the screen (by 0.9 or 1.1), and the browser then gives boxes and pointer moves in zoomed pixels. Sizes are set and saved in CSS pixels, so every size is read through cssBox and every pointer move is divided by the zoom; otherwise a size would be zoomed twice and jump as soon as the pull starts.
+  function pageZoom() { return parseFloat(window.getComputedStyle(document.documentElement).zoom) || 1; }
+  function cssBox(n) {
+    var r = n.getBoundingClientRect(), z = pageZoom();
+    return { left: r.left / z, right: r.right / z, top: r.top / z, bottom: r.bottom / z, width: r.width / z, height: r.height / z };
+  }
   function kindOf(n) { return (n.getAttribute("data-hl-size") || "").split(":")[0]; }
   function firstBox(n) { var k = kindOf(n); return k === "card" || k === "link" ? n.firstElementChild : null; }
   // Sets a size on the page the same way the saved rules do (see the sizes block the control panel writes into custom.css).
@@ -2782,7 +2788,7 @@
   // Gives an item a height and reads back what the page really gives it. When the item and its box show more than was asked (a margin or padding of the card is added to the height), the height is lowered by that much, so the item has exactly the height asked for, live and after Save. Returns the height that was set.
   function fitHeight(n, h) {
     showSize(n, 0, h);
-    var a = n.getBoundingClientRect().height;
+    var a = cssBox(n).height;
     if (a > h + 0.5 && a < h + 40) {
       h = Math.max(0, Math.floor(h - (a - h)));
       showSize(n, 0, h);
@@ -2802,7 +2808,7 @@
     Array.prototype.forEach.call(document.querySelectorAll("[data-hl-size]"), function (s) {
       var k = s.getAttribute("data-hl-size");
       if (s === n || rowBox(s) !== row || kindOf(s) === "top" || s.hasAttribute("data-hl-reset") || s.style.getPropertyValue("min-height") || (sized[k] && sized[k].h)) return;
-      var shown = s.getBoundingClientRect().height, natural = naturalHeight(s);
+      var shown = cssBox(s).height, natural = naturalHeight(s);
       if (shown > 0 && shown - natural > 1.5 && /^(0px|auto)$/.test(window.getComputedStyle(s).minHeight)) pins.push([s, Math.ceil(shown)]);
     });
     pins.forEach(function (p) { var m = fitHeight(p[0], p[1]); noteSize(p[0], undefined, m, 0, -1000, 0); });
@@ -2832,7 +2838,7 @@
     n.style.setProperty("align-self", "flex-start", "important");
     n.style.setProperty("min-height", "0", "important");
     if (f) f.style.setProperty("min-height", "0", "important");
-    var h = n.getBoundingClientRect().height;
+    var h = cssBox(n).height;
     if (keepSelf) n.style.setProperty("align-self", keepSelf); else n.style.removeProperty("align-self");
     if (keep) n.style.setProperty("min-height", keep, "important"); else n.style.removeProperty("min-height");
     if (f) { if (keepKid) f.style.setProperty("min-height", keepKid, "important"); else f.style.removeProperty("min-height"); }
@@ -2842,8 +2848,8 @@
   // Puts a width on an element and reads back what the page really gives it. A width below what the content needs is raised to it, and a width the page cannot give (the window or the group is the limit) is replaced by what is shown (a card then keeps no width of its own, as it fills its group), so a size is never saved that cannot be seen.
   function settleWidth(n, w) {
     showSize(n, w, 0);
-    var a = n.getBoundingClientRect().width;
-    if (a > w + 1) { w = Math.ceil(a - 0.01); showSize(n, w, 0); a = n.getBoundingClientRect().width; }
+    var a = cssBox(n).width;
+    if (a > w + 1) { w = Math.ceil(a - 0.01); showSize(n, w, 0); a = cssBox(n).width; }
     return { w: w, full: a < w - 1, shown: a };
   }
   // A list of cards laid out in several columns is a grid of equal columns, so the cards of a row cannot have widths of their own. The first time a card is given a width, its list becomes a row that wraps: every card keeps the width it has, cards that no longer fit drop to the next row, and cards without a size keep the width of a column. `--hl-n` is the number of columns the list had, `--hl-m` the number it has in a medium window. The saved rule of the control panel (`flow:` in the sizes block) does the same after a reload, and marks the list with `--hl-flow`.
@@ -2886,7 +2892,7 @@
     if (cs.display === "grid" && cs.gridTemplateColumns.split(" ").length > 1) return null;
     var key = g.getAttribute("data-hl-size"), base = gbase[key];
     if (!base) {
-      var gr = g.getBoundingClientRect(), ur = ul.getBoundingClientRect();
+      var gr = cssBox(g), ur = cssBox(ul);
       base = gbase[key] = { style: g.getAttribute("style"), w0: gr.width, over: gr.width - ur.width, avail: ur.width, grown: false, prev: undefined };
     }
     return { el: g, key: key, base: base };
@@ -2899,7 +2905,7 @@
     var cols = cs.gridTemplateColumns.split(" ");
     if (cs.display !== "grid" || cols.length < 2) return null;
     // The width of a column is worked out from the list, not read from the tracks: a card with a width of its own makes its track as wide.
-    var row = ul.getBoundingClientRect().width, gap = parseFloat(cs.columnGap) || 0;
+    var row = cssBox(ul).width, gap = parseFloat(cs.columnGap) || 0;
     return { col: (row - gap * (cols.length - 1)) / cols.length, row: row };
   }
   function putRow(n, want, c) {
@@ -2929,7 +2935,7 @@
           n.style.setProperty("width", "auto", "important");
           n.style.setProperty("max-width", "100%", "important");
           out.w = null;
-          out.shown = n.getBoundingClientRect().width;
+          out.shown = cssBox(n).width;
           return out;
         }
       } else if (b.style === null) grp.el.removeAttribute("style"); else grp.el.setAttribute("style", b.style);
@@ -2959,11 +2965,11 @@
     delete gneed[key];
   }
   // The height shown is that of the outer box, the one the handles sit on, so the number matches what is seen even where the item has padding of its own.
-  function visibleH(n) { return Math.round(n.getBoundingClientRect().height); }
+  function visibleH(n) { return Math.round(cssBox(n).height); }
   // A group, or a group of links, is saved as a share of its row, so it looks the same at every width of the window. The groups of links have a gap of 18 px between them that is not part of the share.
   var SHARE_GAP = 18, SHARE_MIN = 5;
   function rowRoom(n) {
-    var p = n.parentNode, cs = window.getComputedStyle(p), room = p.getBoundingClientRect().width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+    var p = n.parentNode, cs = window.getComputedStyle(p), room = cssBox(p).width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     return Math.max(100, room - (kindOf(n) === "bgroup" ? SHARE_GAP : 0));
   }
   function shareOf(n, w) { return Math.min(100, Math.max(SHARE_MIN, Math.round(w * 100 / rowRoom(n)))); }
@@ -3001,9 +3007,9 @@
   }
   // The width the label shows is the width of the box on the page now, not the width that was asked for. "Full width" is said only when the item really fills the row or group it sits in.
   function shownW(n, w, k) {
-    var real = Math.round(n.getBoundingClientRect().width);
+    var real = Math.round(cssBox(n).width);
     if (w === null) {
-      var p = n.parentNode, cs = window.getComputedStyle(p), avail = p.getBoundingClientRect().width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+      var p = n.parentNode, cs = window.getComputedStyle(p), avail = cssBox(p).width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
       return real >= avail - 2 ? null : real;
     }
     return w >= MAXW && k === "card" ? w : real;
@@ -3013,7 +3019,7 @@
     return k === "top" ? ws : ws + " × " + h;
   }
   function startResize(e, z) {
-    var n = z.parentNode, side = z.getAttribute("data-hl-side"), r = n.getBoundingClientRect(), k = kindOf(n), fl = FLOOR[k] || FLOOR.card;
+    var n = z.parentNode, side = z.getAttribute("data-hl-side"), r = cssBox(n), k = kindOf(n), fl = FLOOR[k] || FLOOR.card;
     // +1 grows with the pointer going right or down, -1 with it going left or up.
     var sx = side.indexOf("e") >= 0 ? 1 : side.indexOf("w") >= 0 ? -1 : 0, sy = side.indexOf("s") >= 0 ? 1 : side.indexOf("n") >= 0 ? -1 : 0;
     var flowed = sx !== 0 && flowOn(n);
@@ -3021,9 +3027,9 @@
     if (flowed && (kk === "card" || kk === "link")) {
       // The room from the left edge of the item to the end of its row, so a pull that ends close to the end of the row fills that room instead of dropping the item below the others.
       var pn = n.parentNode, pcs = window.getComputedStyle(pn);
-      room = Math.floor(pn.getBoundingClientRect().right - (parseFloat(pcs.paddingRight) || 0) - r.left);
+      room = Math.floor(cssBox(pn).right - (parseFloat(pcs.paddingRight) || 0) - r.left);
     }
-    rz = { room: room, extra: 0, el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n))), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
+    rz = { z: pageZoom(), room: room, extra: 0, el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n))), fw: fl[0], nw: 0, nh: 0, grp: sx === 0 ? null : groupOf(n), put: null,
       flowed: flowed };
     e.preventDefault();
   }
@@ -3051,16 +3057,16 @@
       document.documentElement.classList.add("hl-dragmode");
     }
     var k = kindOf(rz.el);
-    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, whole(rz.sh + rz.sy * (e.clientY - rz.y)))) - rz.extra; showSize(rz.el, 0, rz.nh); }
+    if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, whole(rz.sh + rz.sy * (e.clientY - rz.y) / rz.z))) - rz.extra; showSize(rz.el, 0, rz.nh); }
     if (rz.w) {
-      var asked = Math.min(MAXW, Math.max(rz.fw, whole(rz.sw + rz.sx * (e.clientX - rz.x))));
+      var asked = Math.min(MAXW, Math.max(rz.fw, whole(rz.sw + rz.sx * (e.clientX - rz.x) / rz.z)));
       // Close to the end of the row (a little short of it, or a little past it) the item fills the room that is left beside the others. Past that it takes the whole row and drops below them.
       if (rz.room > rz.fw && asked > rz.room - SNAP && asked <= rz.room + SNAP_OVER) asked = rz.room;
       rz.put = putWidth(rz.el, asked, rz.grp);
       rz.nw = rz.put.w;
       rowsSoon();
     }
-    rz.ghost.textContent = sizeText(rz.w ? shownW(rz.el, rz.nw, k) : Math.round(rz.el.getBoundingClientRect().width), visibleH(rz.el), k);
+    rz.ghost.textContent = sizeText(rz.w ? shownW(rz.el, rz.nw, k) : Math.round(cssBox(rz.el).width), visibleH(rz.el), k);
     ghostAt(rz.ghost, e);
   }
   function endResize() {
@@ -3202,7 +3208,7 @@
     soon();
   }
   function keySize(e, z) {
-    var side = z.getAttribute("data-hl-side"), n = z.parentNode, k = kindOf(n), fl = FLOOR[k] || FLOOR.card, r = n.getBoundingClientRect();
+    var side = z.getAttribute("data-hl-side"), n = z.parentNode, k = kindOf(n), fl = FLOOR[k] || FLOOR.card, r = cssBox(n);
     var dx = e.key === "ArrowRight" ? STEP : e.key === "ArrowLeft" ? -STEP : 0, dy = e.key === "ArrowDown" ? STEP : e.key === "ArrowUp" ? -STEP : 0;
     if (!dx && !dy) return;
     e.preventDefault();
@@ -5271,7 +5277,7 @@
   }
   function layDraw() { if (layBtn) layBtn.hidden = !(mode && info && tabsOf().length); }
   function groupEditButton(g, group, can) {
-    var b = g.querySelector(":scope > .hl-gedit-c"), a = g.querySelector(":scope > .hl-gadd");
+    var b = g.querySelector(":scope > .hl-gedit-c"), a = g.querySelector(":scope > .hl-gsame") || g.querySelector(":scope > .hl-gadd");
     if (can && !b) {
       b = el("button", "hl-gbtn hl-gedit-c", "Edit group");
       b.type = "button";
@@ -5461,12 +5467,12 @@
       tools.appendChild(gridButton("hl-gresetbtn", "Reset", "Put this card back where it was when Edit mode was opened", function () { gridReset(L, li); }, "reset"));
       li.appendChild(tools);
     });
-    if (!L.charts) panel.style.setProperty("overflow", "clip", "important");
+    if (!L.charts) { panel.style.setProperty("overflow", "clip", "important"); gridSameButton(L); }
     L.gs = window.GridStack.init({
       column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
       handle: ".hl-cgrip", draggable: { handle: ".hl-cgrip", appendTo: "body", scroll: false }, resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
     }, L.ul);
-    L.gs.on("dragstart resizestart", function () { document.documentElement.classList.add("hl-dragmode"); });
+    L.gs.on("dragstart resizestart", function (e, el) { gridZoomFix(el); document.documentElement.classList.add("hl-dragmode"); });
     L.touched = {};
     L.gs.on("dragstop resizestop", function (e, el) {
       if (el && el.id) L.touched[gridKey(el)] = true;
@@ -5474,6 +5480,61 @@
       refresh();
     });
     L.gs.on("change", function () { refresh(); });
+  }
+
+  // The Same size button of a group sits between its Add card and Edit group buttons while the grid editor holds the group.
+  function gridSameButton(L) {
+    var g = L.ul.closest(".services-group");
+    if (!g || g.querySelector(":scope > .hl-gsame")) return;
+    var b = el("button", "hl-gbtn hl-gsame", "Same size"), a = g.querySelector(":scope > .hl-gadd");
+    b.type = "button";
+    b.title = "Give the cards of this group the same size: the cards of a row share its width, and all take the height of the tallest card";
+    b.setAttribute("aria-label", "Give the cards of " + L.name + " the same size");
+    b.addEventListener("click", function () { gridSame(L); });
+    g.appendChild(b);
+    b.style.right = (a ? parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8 : 62) + "px";
+    gridEditAfter(g);
+  }
+  // Edit group moves left of the button next to it.
+  function gridEditAfter(g) {
+    var e = g.querySelector(":scope > .hl-gedit-c"), a = g.querySelector(":scope > .hl-gsame") || g.querySelector(":scope > .hl-gadd");
+    if (e && a) e.style.right = (parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8) + "px";
+  }
+  // Cards that sit side by side form a row and share the 24 columns equally; every card takes the height of the tallest card, so none is shorter than its content. The rows keep their order, one under the other.
+  function gridSame(L) {
+    if (!mode || busy || gridRemove) return;
+    var nodes = gridNodes(L).map(function (li) { return li.gridstackNode; }), rows = [], h = 0, y = 0;
+    if (nodes.some(function (n) { return n.locked; })) { say("A card of this group is locked. Unlock it first.", true); return; }
+    nodes.sort(function (a, b) { return a.y - b.y || a.x - b.x; });
+    nodes.forEach(function (n) {
+      var row = rows[rows.length - 1];
+      if (row && n.y < row.end) { row.items.push(n); row.end = Math.min(row.end, n.y + n.h); } else rows.push({ items: [n], end: n.y + n.h });
+      h = Math.max(h, n.h);
+    });
+    rows.forEach(function (row) {
+      var k = row.items.length, x = 0;
+      row.items.sort(function (a, b) { return a.x - b.x; }).forEach(function (n, i) {
+        var w = Math.floor(GRID.cols / k) + (i < GRID.cols % k ? 1 : 0);
+        L.gs.update(n.el, { x: x, y: y, w: w, h: h });
+        L.touched[gridKey(n.el)] = true;
+        x += w;
+      });
+      y += h;
+    });
+    refresh();
+  }
+
+  // GridStack scales the smallest size of a card for a zoomed page, but not the largest, so on a page zoomed above 1 (see the page fit of the extras) a wide card was cut to about 91 % of its group as soon as a pull started. The largest sizes are scaled the same way, once for all cards.
+  function gridZoomFix(li) {
+    var r = li && li.ddElement && li.ddElement.ddResizable, p = r && Object.getPrototypeOf(r);
+    if (!p || p.hlZoomFix || typeof p._constrainSize !== "function") return;
+    var keys = ["maxWidth", "maxWidthMoveLeft", "maxHeight", "maxHeightMoveUp"], orig = p._constrainSize;
+    p._constrainSize = function () {
+      var o = this.option || {}, s = this.rectScale || { x: 1, y: 1 }, keep = keys.map(function (k) { return o[k]; });
+      keys.forEach(function (k) { if (o[k]) o[k] = o[k] / (k.indexOf("Width") > 0 ? s.x : s.y); });
+      try { return orig.apply(this, arguments); } finally { keys.forEach(function (k, i) { o[k] = keep[i]; }); }
+    };
+    p.hlZoomFix = true;
   }
 
   function gridNodes(L) {
@@ -5575,6 +5636,8 @@
       try {
         L.gs.destroy(false);
         if (L.charts) { gridChartsRestore(L); return; }
+        var sb = L.ul.closest(".services-group");
+        if (sb) { Array.prototype.forEach.call(sb.querySelectorAll(":scope > .hl-gsame"), function (n) { n.remove(); }); gridEditAfter(sb); }
         L.ul.classList.remove("grid-stack");
         Array.prototype.slice.call(L.ul.classList).forEach(function (c) { if (/^gs-\d+$/.test(c)) L.ul.classList.remove(c); });
         if (L.keep.ul === null) L.ul.removeAttribute("style"); else L.ul.setAttribute("style", L.keep.ul);
