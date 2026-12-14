@@ -460,7 +460,16 @@ First check the files as in AJ (`curl` on port 8300 must say 200, and `grep -c h
 
 Test this on the live page at 1440 px, in Edit mode, with the same rules as AK: do not print any key or password, do not unmount or touch any drive, do not use sudo, save nothing or press Undo in the panel after each Save, and press Cancel after each step. Write the results in `~/edit-mode-report-26.md`.
 
-- **AL1.** Home tab. Say the rectangles of every card in the normal view and in the grid editor. For each column of cards in a grid group, say how far the third card is from the first one, in the normal view and in the editor; the two numbers must be within 12 px of each other. Say the height of each card in both views (the difference should be 3 px or less).
+- **AL1.** Home tab. Say the rectangles of every card in the normal view and in the grid editor. For each column of cards in a grid group, say how far the third card is from the first one, in the normal view and in the editor; the two numbers must be within 12 px of each other. Say the height of each card in both views (the difference should be 5 px or less: a card is never made shorter than its content, so its height is rounded up to the next row of 5 px; this was 3 px until run 26).
 - **AL2.** Home tab. Make a card taller by pulling its bottom edge by 50 px, and say the height it gets. Press the down arrow on its handle once: it must move 30 px. Cancel.
 - **AL3.** Stats tab. Say the rectangles of the four charts before and after Edit mode opens (at most 12 px apart). Make one chart 60 px taller and check that its lines still fill the plot. Cancel.
 - **AL4.** Save one card resize on the Home tab, reload, and say the rectangles: they must match the editor within 3 px. Say the `grid:` mark in `custom.css` (it must start with `r5;`). Open Edit mode again: nothing may move and Save must be disabled. Then Undo in the panel and compare the files with the backup.
+
+## AM. Resizing on a zoomed page, and Same size (edit-mode-68)
+
+Test this on the live page in Edit mode, with the same rules as AK and AL. The page fit zooms the whole page by 0.9 when the screen is about 1920 pixels wide and by 1.1 when it is about 2560 pixels wide, so use a window of 1440, 1920 and 2560 pixels (with a device pixel ratio of 1).
+
+- **AM1.** At each width, pull the right edge of Metube (classic editor) and of Immich (grid editor) by 3, 6, 10, 20 and 40 px, both ways, and say the width of the card after each step. The card must change by about what the pointer moved (within 3 px), and never jump at the start of a pull. Pull the bottom-right corner of Metube by 40 px: the height must follow the pointer the same way. Cancel.
+- **AM2.** Home tab. Press **Same size** on the Calendar group and on Files & Photos. Say the rectangles before and after: cards side by side share the width of the group equally, and every card of the group gets the height of its tallest card; nothing overlaps; the bar says *Unsaved changes*. Say where the button sits: between *+ Add card* and *Edit group*, covering neither. A group in the classic editor (Media & Entertainment) has no Same size button. Cancel puts everything back.
+- **AM3.** Lock a card of Files & Photos and press Same size: nothing moves and the bar says that a card is locked. Unlock it. Cancel.
+- **AM4.** Press Same size on Files & Photos, Save, reload, and say the rectangles: they must match the editor within 3 px. Open Edit mode again: nothing may move and Save must be disabled. Then Undo in the panel and compare the files with the backup.

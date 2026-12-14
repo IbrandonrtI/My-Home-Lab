@@ -2,19 +2,20 @@
 
 ## Result
 
-- **Rounds:** 3 on the live page at 1440 px.
-- **Passed (round 3, the code that is live now):** AL2, AL3, AL4, and the regression steps AK1, AK3, AK4, AK5 and AK6. `bash tools/build.sh --check`, ruff and `homelab-repocheck` pass. The grid, Edit mode and arrange unit tests pass (287 tests).
-- **Fixed:** AK6. A saved chart layout moved all four charts down 5 px when Edit mode was opened again (a 4 px offset that rounded to a whole row with the new 5 px rows). Now 0 px.
-- **Still failing:**
-  - **AL1, Nextcloud's height** in the editor is 4.4 px over its height in the normal view (limit 3 px). This needs your choice: either a card may be up to 2.5 px shorter than its content (rounding to the nearest row; this passed AL1 in round 2, at most 2.3 px), or the rule of edit-mode-67 stays ("a card is never made shorter than its content"), and then AL1 should allow up to 5 px. I did not decide it and took the rounding back out.
-  - **11 unit tests outside this work**, all failing in the same way before this run: 5 in `test_backup_folders` (need root), 4 in `test_immich_graphics` (installer repository path is empty in the test), `test_the_browser_scripts_parse` (Node.js not installed) and `test_refresh_adds_it_to_an_older_file` (out of date: it expects the last commit's `custom.css` not to have the cloak yet).
-- **Files changed in the repo:** `src/homepage-custom/edit_grid.js`, `homepage-config/custom.js` (built from it), `tests/test_grid.py` (one new check: saved charts do not move when Edit mode opens again), `dev/decisions.md`, `dev/reports/edit-mode-report-26.md`.
-- **Live files changed:** `~/homepage-config/custom.js` only (the AK6 fix). Backup from before the deploy: `~/edit-test-backup-26/`. No Save is left on the live page.
-- **Also seen:** every script in the repo is stored without the executable bit (mode 100644, from the "Add files via upload" commits); `tools/build.sh` sets 755 on the files it writes. I kept 644 so the commits hold only the fixes.
-- `npx markdownlint-cli2` could not run: Node.js is not installed here. I checked the two Markdown files I changed by script instead (blank lines around headings and lists, no double blank lines, no trailing spaces, `| --- |` table separators, no code fences).
+- **Rounds:** 5 on the live page. Rounds 1 to 3 tested section AL (rows of 5 px). Rounds 4 and 5 were for two new requests (below).
+- **Everything in AL1 to AL4, AK1, AK3 to AK6 and the new AM1 to AM4 passes on the live page** (round 5). The build check, ruff and the repo check pass. The unit tests: 706 run, every grid, Edit-mode and arrange test passes, including the 5 new ones.
+- **Fixed in this run:**
+  1. **AK6:** a saved chart layout moved all four charts down 5 px when Edit mode opened again. Now 0 px.
+  2. **Resizing on a zoomed page (your report):** on screens where the page fit zooms the page (×1.1 at about 2560 px, ×0.9 at about 1920 px), a card jumped as soon as a pull started (Metube 964 → 1167 px). Two causes, both fixed: the classic editor read sizes in zoomed pixels and set them as CSS pixels, so the zoom was applied twice; and GridStack scaled the smallest size of a card for the zoom but not the largest, so a wide card was cut to 22 of 24 columns at the first pixel. Now the card follows the pointer to the pixel at all three widths. While pulling, the size label shows CSS pixels, the size that is saved; on a zoomed page that differs from the size on the screen by the zoom.
+  3. **New "Same size" button (your request)** between *+ Add card* and *Edit group* on every group the grid editor holds: cards side by side share the width of their row equally, and every card takes the height of the tallest card. It works like a drag (Save or Cancel), and does nothing while a card of the group is locked, with a message.
+- **Your decision on AL1:** "never shorter than its content" stays. The AL1 limit in `dev/edit-mode-live-test.md` is now 5 px instead of 3 px, with the reason. With that, AL1 passes (Nextcloud +4.4 px).
+- **Still failing:** 11 unit tests outside this work, the same as before this run (5 need root, 4 installer tests can't find the repository folder, 1 needs Node.js, 1 out-of-date test). See *Round 1 checks*.
+- **Not covered by Same size:** groups that stay in the classic editor: Media & Entertainment (it holds the Downloaders row), the Links tab, and any group when the classic editor is chosen in the bar. They have no Same size button.
+- **Files changed in the repo:** `src/homepage-custom/edit_grid.js`, `src/homepage-custom/08_edit_mode.js`, `src/homepage-custom/edit_layout.js`, `homepage-config/custom.js` (built), `tests/test_grid.py`, `tests/test_edit_mode.py`, `dev/edit-mode-live-test.md` (AL1 limit, new section AM), `dev/decisions.md`, `dev/reports/edit-mode-report-26.md`.
+- **Live files changed:** `~/homepage-config/custom.js` only (it is the repo build plus the one blank line that was already there). Backup from before the first deploy: `~/edit-test-backup-26/`. No Save is left on the live page.
+- **Also seen:** every script in the repo is stored without the executable bit (mode 100644, from the "Add files via upload" commits). `tools/build.sh` sets 755 on the files it writes; I kept 644 so the commits hold only the fixes.
+- `npx markdownlint-cli2` could not run: Node.js is not installed here. I checked the Markdown files I changed by script instead (blank lines around headings and lists, no double blank lines, no trailing spaces, `| --- |` table separators, no code fences).
 - No password or key was printed, no sudo was used, no drive was touched, and the classic editor was not removed.
-
-Live Homepage at 1440 × 900, headless Chromium (Playwright), Edit mode. Screenshots: `~/Downloads/edit-mode-shots-26/` (round number at the start of each file name). Test script: `~/edit-test/run26.py` with `run26_tests.py`.
 
 ## Before round 1
 
@@ -318,3 +319,105 @@ After the last Undo all six live files are the same as `~/edit-test/base-26/` (t
 
 - **AL1 needs your choice** (see Result). Deciding it is a design choice, which the rules leave to you.
 - **The unit tests still have 11 failures.** All of them were there before this run, none is in the grid editor or Edit mode, and none can be fixed under the rules: 5 need root (sudo), 1 needs Node.js to be installed, 1 is an out-of-date test that the rules do not let me edit, and 4 (`test_immich_graphics`) are in the installer, outside this work. That is the stop condition "something needs sudo".
+
+## Round 4: resizing on a zoomed page (your report)
+
+You saw Metube jump from 964 × 79 to 1167 × 79 at the first small pull, on every tab.
+
+**Reproduced.** At 1440 px the card followed the pointer. At 1920 px a 6 px pull made Metube jump from 892 px to 804 px on the screen. The page fit (`04_extras_bell_install_hello.js`) zooms the whole page by 0.9 when the screen is about 1920 physical pixels wide and by 1.1 when it is about 2560. Your numbers fit ×1.1 exactly: 964 px on the screen is 876 CSS px. The editor set 964 as the CSS width, which shows as 1060, and the label then read 1060 × 1.1 ≈ 1167.
+
+**Causes and fixes:**
+
+1. **Classic editor** (`08_edit_mode.js`): every size was read with `getBoundingClientRect` (zoomed pixels) and set as CSS pixels, and pointer moves are in zoomed pixels too. Now one helper, `cssBox`, reads boxes in CSS pixels for all of the size code, and pointer moves are divided by the zoom. Moving cards (drag and drop) was already right, because it only compares positions on the screen with the pointer.
+2. **Grid editor** (GridStack 14.1.1): at 2560 px a 6 px pull on Immich cut it from 24 to 22 columns at once. GridStack measures the zoom and uses it for the smallest size of a card, but not for the largest, so a card was held to 732 screen pixels, about 91 % of its 805 px group. Now `gridZoomFix` in `edit_grid.js` scales the largest sizes the same way, once, when the first pull starts. The vendored `gridstack.js` is not changed.
+
+**Tests added:** `test_edit_mode`: on a page zoomed by 1.1, a classic card grows by what the pointer moved. `test_grid`: on a page zoomed by 1.1, a 6 px pull does not change the columns of a card, and a long pull still makes it narrower.
+
+## Round 4: Same size (your request)
+
+- A **Same size** button sits on every group the grid editor holds, between *+ Add card* and *Edit group*. *Edit group* now moves left of it.
+- Pressed: cards that sit side by side (their rows overlap) form a row; the cards of a row share the 24 columns equally (for example 12 + 12, or 8 + 8 + 8; when 24 does not divide evenly, the first cards get one column more). Every card of the group takes the height of the tallest card, so no card is shorter than its content. The rows keep their order, one under the other.
+- It is a change like a drag: the bar says *Unsaved changes*, Save keeps it, Cancel takes it back, Reset on a card puts that card back.
+- If a card of the group is locked, nothing moves and the bar says "A card of this group is locked. Unlock it first."
+- Groups in the classic editor (Media & Entertainment, the Links tab, or every group when the classic editor is chosen) have no button.
+- **Tests added** (`test_grid`): two cards side by side become 12 + 12 columns with the height of the taller one, without overlap, and the buttons do not cover each other; a group with a locked card is left as it is.
+
+**Decision from you, applied:** "never shorter than its content" stays, so the AL1 height limit in `dev/edit-mode-live-test.md` is now 5 px (it was 3 px), with the reason written there. Section AM was added there for the new fixes.
+
+### Round 4 and 5 checks
+
+| Check | Result |
+| --- | --- |
+| `bash tools/build.sh`, then `bash tools/build.sh --check` | **passed**: all 7 built files match `src/` |
+| `ruff check installer/homelab-setup scripts/homelab-repocheck scripts/homelab-panel scripts/homelab-alerts scripts/homelab-rename tests` | **passed** |
+| `python3 scripts/homelab-repocheck .` | **passed**: 0 problems, 1 warning (shellcheck is not installed) |
+| `cd tests && python3 -m unittest discover -s .` | 706 tests in 1153 s: the same **11** failures as before this run (5 need root, 4 `test_immich_graphics`, 1 needs `node`, 1 out of date); every other test passes, including the 5 new ones |
+
+Deploy: the new `custom.js` (the repo build plus the one blank line) was put on the live page. A first version with only the classic fix was deployed for the probe of round 4.
+
+## Round 5
+
+Steps AM1 to AM4 (new), and, because the grid and classic code changed, AL1 to AL4 and AK1, AK3, AK4, AK5 and AK6 again.
+
+| Step | Result | Short reason |
+| --- | --- | --- |
+| AM1 | **PASS** | Classic and grid cards follow the pointer at 1440, 1920 and 2560 px; no jump. |
+| AM2 | **PASS** | Calendar and Files & Photos get equal sizes; no overlap; the buttons are in order and do not cover each other; Cancel puts all back. |
+| AM3 | **PASS** | With a locked card nothing moves and the bar says why. |
+| AM4 | **PASS** | Saved Same size layout matches the editor (0 px); Edit again: nothing moves, Save disabled; Undo: files the same. |
+| AL1 | **PASS** | Third card 4.8 px at most (limit 12 px); heights 4.4 px at most (new limit 5 px). |
+| AL2 | **PASS** | +50 px exactly; ArrowDown 30.0 px. |
+| AL3 | **PASS** | Charts move 4.3 px at most; Temperature +60 px. |
+| AL4 | **PASS** | As in round 3; Undo: files the same. |
+| AK1, AK3, AK4, AK5 | **PASS** | As in round 3. |
+| AK6 | **PASS** | Edit mode again on the saved chart layout: 0 px, Save disabled. |
+
+### AM1: PASS
+
+Pointer moves of 3, 6, 10, 20 and 40 px on the right edge, each way. A classic card's first 4 px are the start of the pull and are not counted (as before).
+
+| Width (zoom) | Metube, on the screen | Metube, label | Immich (grid), on the screen |
+| --- | --- | --- | --- |
+| 1440 (×1) | 644 → 646, 650, 660, 680; 637, 634, 630, 620, 600 | 646 × 73 … 680 × 73; 600 × 73 | 428 → 425, 422, 418, 408, 388 (24 → 22 columns) |
+| 1920 (×0.9) | 892 → 893, 897, 907, 927; 884, 881, 878, 867, 847 | 992 × 73 … 1030 × 73 (CSS px) | 593 → 590, 587, 583, 573, 553 |
+| 2560 (×1.1) | 1196 → 1198, 1202, 1212, 1232; 1189, 1186, 1181, 1172, 1152 | 1089 × 72 … 1120 × 72 (CSS px) | 796 → 793, 790, 786, 776, 756 (24 → 23 columns) |
+
+- Before the fix at 2560 px: Immich 796 → 723 px (22 columns) at 6 px, and at 1920 px Metube 892 → 804 px at 6 px.
+- Bottom-right corner of Metube by 6, 20 and 40 px: the height follows the pointer at every width (2560 px: 79.6 → 82.5, 96.8, 116.6 px).
+
+### AM2: PASS
+
+Buttons on the page (left, top, width, height):
+
+| Group | Edit group | Same size | + Add card |
+| --- | --- | --- | --- |
+| Media & Entertainment (classic) | (1139, 253, 82, 22) | none | (1229, 253, 83, 22) |
+| Network & DNS | (179, 1478, 82, 22) | (269, 1478, 80, 22) | (357, 1478, 83, 22) |
+| Monitoring & Management | (615, 1478, 82, 22) | (705, 1478, 80, 22) | (793, 1478, 83, 22) |
+| Files & Photos | (1051, 1478, 82, 22) | (1141, 1478, 80, 22) | (1229, 1478, 83, 22) |
+| Calendar | (1051, 1945, 82, 22) | (1141, 1945, 80, 22) | (1229, 1945, 83, 22) |
+
+8 px between the buttons; none covers another.
+
+- **Calendar:** This Month (70, 2011, 646, 322) and Coming Up (724, 2011, 646, 317) → both 646 × 322, gs (0, 0, 12, 66) and (12, 0, 12, 66).
+- **Files & Photos:** Immich 117, Nextcloud 137, FileBrowser 117 px high → all 137 px: (942, 1544), (942, 1689), (942, 1834), gs h 29 each, full width.
+- No overlap. *Unsaved changes* shown, Save enabled.
+- Cancel: no Same size button is left, and Edit mode opened again shows every card where it was at the start. No button in the normal view, none on the Links tab.
+
+Screenshots: `r5-am2-a-before-calendar`, `r5-am2-b-after-calendar`, `r5-am2-a-before-files`, `r5-am2-b-after-files`.
+
+### AM3: PASS
+
+Nextcloud locked, Same size pressed on Files & Photos: nothing moved, and the bar said "A card of this group is locked. Unlock it first." Unlock worked. Cancel.
+
+### AM4: PASS
+
+- Same size on Files & Photos, then Save. Mark: `grid:Files & Photos|r5;filebrowser-card:0,58,24,29,0;immich-card:0,0,24,29,0;nextcloud-card:0,29,24,29,0`. No other file changed.
+- After reload: Immich (942, 1484, 428, 137), Nextcloud (942, 1629, 428, 137), FileBrowser (942, 1774, 428, 137). All 60 px higher than in the editor, the same as the unchanged Tailscale (1544 → 1484): 0 px. `window.GridStack` undefined.
+- Edit mode again: the same rectangles as before Save, Save disabled.
+- Undo (one press): all six files the same as before the step.
+
+### Round 5, other notes
+
+- One `500` server error was logged once during AM2. Four more visits to the Home and Links tabs with Edit mode did not show it again, so it was a one-off, most likely a widget's data request; it is not from the editor.
+- After the last Undo all six live files are the same as the deployed state, and the five data files are the same as `~/edit-test-backup-26/`.

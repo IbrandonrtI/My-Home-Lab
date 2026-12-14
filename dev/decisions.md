@@ -356,4 +356,16 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Changes after the live test of edit-mode-67 (run 26, section AL).**
 
 - A saved chart layout is read back from 4 px below the top of `#hl-graphs`, where the charts start (each saved chart keeps its 4 px margin there, while a saved card is pulled up by its padding). With rows of 5 px that offset had rounded to a whole row, so all four charts moved 5 px down when Edit mode was opened on a saved layout (step AK6). `test_grid` now checks that they stay in place.
-- Left open: with rows of 5 px a card can still be up to 5 px taller in the grid editor than in the normal view (Nextcloud: +4.4 px, step AL1 allows 3 px), because its height is rounded up so that it is never shorter than its content. Rounding to the nearest row instead (at most 2.5 px off, but up to 2.5 px shorter than the content) was tried and taken back; which rule comes first is for the user to decide.
+- A card is never made shorter than its content, so its height in the grid editor is rounded up to the next row and can be up to 5 px taller than in the normal view (Nextcloud: +4.4 px). Rounding to the nearest row (at most 2.5 px off, but up to 2.5 px shorter than the content) was tried and taken back. The user chose the first rule; the AL1 limit of the live test is now 5 px instead of 3 px.
+
+## Resizing on a zoomed page, and Same size (edit-mode-68)
+
+**Decision.**
+
+- The page fit zooms the whole page by 0.9 or 1.1 on some screens, and the browser then reports boxes and pointer moves in zoomed pixels. The classic editor now reads every size in CSS pixels (`cssBox`) and divides pointer moves by the zoom, so a pulled card follows the pointer instead of jumping at the start of the pull. The size label shows CSS pixels, the size that is saved.
+- GridStack scales the smallest size of a card for the zoom but not the largest, which cut a wide card to 22 of 24 columns at the first pixel of a pull on a page zoomed by 1.1. The grid editor wraps GridStack's size limit once so the largest sizes are scaled the same way. The vendored `gridstack.js` is not changed.
+- Every group the grid editor holds has a **Same size** button between *+ Add card* and *Edit group*. Cards that sit side by side share the width of their row equally, and every card of the group takes the height of the tallest card, so none is shorter than its content. It is a change like a drag: Save keeps it and Cancel takes it back. Nothing happens while a card of the group is locked.
+
+**Why.** The user saw cards jump when resized on a 1440p screen, and asked for an easy way to give the cards of a row or column the same size. The user chose one button, the tallest height, and Save or Cancel as for a drag.
+
+**Not changed.** Groups in the classic editor (the one with the Downloaders row, the Links tab, or every group when the classic editor is chosen) have no Same size button.
