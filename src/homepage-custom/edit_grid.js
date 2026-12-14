@@ -77,7 +77,8 @@
 
   function gridBuild(L) {
     var g = GRID, items = gridMeasure(L);
-    L.keep = { ul: L.ul.getAttribute("style"), li: items.map(function (it) { return it.el.getAttribute("style"); }) };
+    var panel = L.ul.parentElement;
+    L.keep = { panel: panel.getAttribute("style"), ul: L.ul.getAttribute("style"), li: items.map(function (it) { return it.el.getAttribute("style"); }) };
     L.order = L.cards.map(function (c) { return c.getAttribute("data-name"); });
     var cs = window.getComputedStyle(L.ul);
     L.ul.style.setProperty("--hl-gmt", (parseFloat(cs.marginTop) || 0) - g.gap + "px");
@@ -102,9 +103,10 @@
       tools.appendChild(gridButton("hl-gresetbtn", "Reset", "Put this card back where it was when Edit mode was opened", function () { gridReset(L, li); }));
       li.appendChild(tools);
     });
+    panel.style.setProperty("overflow", "clip", "important");
     L.gs = window.GridStack.init({
       column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
-      handle: ".hl-cgrip", resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
+      handle: ".hl-cgrip", draggable: { handle: ".hl-cgrip", appendTo: "body", scroll: false }, resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
     }, L.ul);
     L.gs.on("dragstart resizestart", function () { document.documentElement.classList.add("hl-dragmode"); });
     L.touched = {};
@@ -186,6 +188,7 @@
         L.ul.classList.remove("grid-stack");
         Array.prototype.slice.call(L.ul.classList).forEach(function (c) { if (/^gs-\d+$/.test(c)) L.ul.classList.remove(c); });
         if (L.keep.ul === null) L.ul.removeAttribute("style"); else L.ul.setAttribute("style", L.keep.ul);
+        if (L.keep.panel === null) L.ul.parentElement.removeAttribute("style"); else L.ul.parentElement.setAttribute("style", L.keep.panel);
         L.cards.forEach(function (li, i) {
           Array.prototype.slice.call(li.attributes).forEach(function (a) { if (/^gs-/.test(a.name)) li.removeAttribute(a.name); });
           Array.prototype.slice.call(li.classList).forEach(function (c) { if (/^(grid-stack-item|ui-resizable|ui-draggable|hl-glocked)/.test(c)) li.classList.remove(c); });

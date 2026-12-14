@@ -121,6 +121,27 @@ class GridEditor(base.EditMode):
         page.mouse.move(2, 2)
         self.assertTrue(abs(now[0] - (start[0] + 240)) <= 30 and abs(now[1] - (start[1] + 60)) <= 30, (start, now))
 
+    def test_dragging_a_tall_card_down_does_not_scroll_the_page_away(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        page.evaluate("""() => { const w = document.getElementById('inner_wrapper'), r = document.getElementById('immich-card').getBoundingClientRect(); w.scrollTop += r.bottom - innerHeight + 20; }""")
+        page.wait_for_timeout(200)
+        top = page.evaluate("document.getElementById('inner_wrapper').scrollTop")
+        before = self.node(page, "immich-card")
+        x, y = self.centre(page, "#immich-card .hl-cgrip")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for i in range(1, 11):
+            page.mouse.move(x, y + 20 * i)
+            page.wait_for_timeout(40)
+        page.wait_for_timeout(500)
+        page.mouse.up()
+        page.mouse.move(2, 2)
+        page.wait_for_timeout(450)
+        after = self.node(page, "immich-card")
+        self.assertLessEqual(abs((after[1] - before[1]) - 20), 3, (before, after))
+        self.assertLessEqual(abs(page.evaluate("document.getElementById('inner_wrapper').scrollTop") - top), 30)
+
     def test_the_handle_and_the_buttons_of_every_card_are_on_top_and_the_top_edge_stays_free(self):
         page = self.open(1440, "stats.html")
         self.grid(page)

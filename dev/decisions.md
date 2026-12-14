@@ -310,3 +310,10 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 - While a card is dragged, GridStack makes it `position: fixed`. The editor styles had forced `position: absolute`, so the card was drawn far from the pointer whenever the page was scrolled. The dragged card now keeps `fixed`.
 - The move handle, Lock, Reset and the pencil sit inside the card, below the top resize edge, so a group header cannot cover them and the top edge can be pulled from its middle.
 - The saved grid no longer replaces the margins of the list. It only widens the list by 4 px on each side, moves the cards up by 4 px and gives the list the height of its cards, so the group keeps the place Homepage gave it (the first live test showed cards 12 px higher).
+
+**Changes after the second live test (edit-mode-63, edit-mode-64).**
+
+- Gravity is off (`float: true`). Reset on a card also puts back the cards that were only pushed away by it, when their old place is free; cards the user moved or resized themselves stay.
+- GridStack's own auto-scroll while dragging is off. A card taller than the space under it made the page scroll on and on, because the group grew under the pointer and a 200 px drag dropped the card about 790 px lower. The mouse wheel still scrolls during a drag.
+- While the grid editor is on, the panel around a list is clipped (`overflow: clip`), so the 4 px that the list sticks out cannot scroll it.
+- Lock and Reset sit to the right of the move handle, so they do not cover the title of a narrow card.
