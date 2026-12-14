@@ -473,3 +473,13 @@ Test this on the live page in Edit mode, with the same rules as AK and AL. The p
 - **AM2.** Home tab. Press **Same size** on the Calendar group and on Files & Photos. Say the rectangles before and after: cards side by side share the width of the group equally, and every card of the group gets the height of its tallest card; nothing overlaps; the bar says *Unsaved changes*. Say where the button sits: between *+ Add card* and *Edit group*, covering neither. A group in the classic editor (Media & Entertainment) has no Same size button. Cancel puts everything back.
 - **AM3.** Lock a card of Files & Photos and press Same size: nothing moves and the bar says that a card is locked. Unlock it. Cancel.
 - **AM4.** Press Same size on Files & Photos, Save, reload, and say the rectangles: they must match the editor within 3 px. Open Edit mode again: nothing may move and Save must be disabled. Then Undo in the panel and compare the files with the backup.
+
+## AN. Groups keep their size, Continue Watching, no classic button (edit-mode-69)
+
+Test this on the live page in Edit mode, with the same rules as AK and AL.
+
+- **AN1.** Home tab at 1440, 1920 and 2560 pixels. Say the rectangles of every group in the normal view and in Edit mode. The groups must be in the same rows, in the same order, with the same widths (within 2 px). Save must be disabled.
+- **AN2.** At 1440 and 2560 pixels, make Network & DNS 80 px narrower by its right edge: only that group changes (the others by at most 1 % of the row, the rounding of a saved share). Cancel. Make Monitoring & Management 300 px wider: the group to its right moves to the next row, and no other group changes its width. Cancel.
+- **AN3.** Continue Watching shows the handle, the pencil and the resize zones of the other cards of its group. Make it 40 px taller by its bottom edge: it grows by 40 px. The pencil opens its card window. Cancel.
+- **AN4.** There is no *Classic editor* or *Grid editor* button on any tab, also in a browser that chose the classic editor before. The grid editor opens on the Home and Stats tabs.
+- **AN5.** Make Network & DNS narrower, Save, reload: every group has the same place and width as in the editor (within 3 px). Open Edit mode again: nothing moves and Save is disabled. Then Undo in the panel and compare the files with the backup.

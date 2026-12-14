@@ -2,20 +2,24 @@
 
 ## Result
 
-- **Rounds:** 5 on the live page. Rounds 1 to 3 tested section AL (rows of 5 px). Rounds 4 and 5 were for two new requests (below).
-- **Everything in AL1 to AL4, AK1, AK3 to AK6 and the new AM1 to AM4 passes on the live page** (round 5). The build check, ruff and the repo check pass. The unit tests: 706 run, every grid, Edit-mode and arrange test passes, including the 5 new ones.
+- **Rounds:** 7 on the live page. Rounds 1 to 3 tested section AL (rows of 5 px); rounds 4 and 5 your first two requests; rounds 6 and 7 your report about groups, Continue Watching and the classic editor button.
+- **Everything passes on the live page** (round 7, and round 6 for the steps that did not change): AN1 to AN5, AM1 to AM4, AL1 to AL4, AK1, AK3 to AK6. The build check, ruff and the repo check pass. The grid, Edit-mode and arrange tests: 298, all pass except one timing flake that passes on its own.
 - **Fixed in this run:**
-  1. **AK6:** a saved chart layout moved all four charts down 5 px when Edit mode opened again. Now 0 px.
-  2. **Resizing on a zoomed page (your report):** on screens where the page fit zooms the page (×1.1 at about 2560 px, ×0.9 at about 1920 px), a card jumped as soon as a pull started (Metube 964 → 1167 px). Two causes, both fixed: the classic editor read sizes in zoomed pixels and set them as CSS pixels, so the zoom was applied twice; and GridStack scaled the smallest size of a card for the zoom but not the largest, so a wide card was cut to 22 of 24 columns at the first pixel. Now the card follows the pointer to the pixel at all three widths. While pulling, the size label shows CSS pixels, the size that is saved; on a zoomed page that differs from the size on the screen by the zoom.
-  3. **New "Same size" button (your request)** between *+ Add card* and *Edit group* on every group the grid editor holds: cards side by side share the width of their row equally, and every card takes the height of the tallest card. It works like a drag (Save or Cancel), and does nothing while a card of the group is locked, with a message.
-- **Your decision on AL1:** "never shorter than its content" stays. The AL1 limit in `dev/edit-mode-live-test.md` is now 5 px instead of 3 px, with the reason. With that, AL1 passes (Nextcloud +4.4 px).
-- **Still failing:** 11 unit tests outside this work, the same as before this run (5 need root, 4 installer tests can't find the repository folder, 1 needs Node.js, 1 out-of-date test). See *Round 1 checks*.
-- **Not covered by Same size:** groups that stay in the classic editor: Media & Entertainment (it holds the Downloaders row), the Links tab, and any group when the classic editor is chosen in the bar. They have no Same size button.
-- **Files changed in the repo:** `src/homepage-custom/edit_grid.js`, `src/homepage-custom/08_edit_mode.js`, `src/homepage-custom/edit_layout.js`, `homepage-config/custom.js` (built), `tests/test_grid.py`, `tests/test_edit_mode.py`, `dev/edit-mode-live-test.md` (AL1 limit, new section AM), `dev/decisions.md`, `dev/reports/edit-mode-report-26.md`.
-- **Live files changed:** `~/homepage-config/custom.js` only (it is the repo build plus the one blank line that was already there). Backup from before the first deploy: `~/edit-test-backup-26/`. No Save is left on the live page.
-- **Also seen:** every script in the repo is stored without the executable bit (mode 100644, from the "Add files via upload" commits). `tools/build.sh` sets 755 on the files it writes; I kept 644 so the commits hold only the fixes.
-- `npx markdownlint-cli2` could not run: Node.js is not installed here. I checked the Markdown files I changed by script instead (blank lines around headings and lists, no double blank lines, no trailing spaces, `| --- |` table separators, no code fences).
-- No password or key was printed, no sudo was used, no drive was touched, and the classic editor was not removed.
+  1. **AK6:** a saved chart layout moved the charts 5 px down when Edit mode opened again.
+  2. **Cards jumping when resized on a zoomed page** (classic editor and grid editor).
+  3. **New *Same size* button** on every group the grid editor holds.
+  4. **Groups:** Edit mode keeps the groups where the normal page has them (it fell back to the default rows on a wide window); resizing one group changes only that group; a wider group pushes the next one to the next row; all groups are saved together so the page looks the same after Save.
+  5. **The edge of a group was covered** by the left handle of the first card of the group beside it, so pulling it pulled that card.
+  6. **Continue Watching** shows its handle, pencil and resize zones in Edit mode.
+  7. **The *Classic editor* button is removed**; a browser that had chosen it opens the grid editor.
+- **Your decisions applied:** AL1 allows 5 px (a card is never shorter than its content); one Same size button, tallest height, Save or Cancel; fix the group editor rather than move groups onto the grid; remove the button.
+- **Still not perfect:** on a wide window the normal page has a gap of about 18 px between columns of groups that Edit mode has not, so groups further right sit 16 to 40 px further left in Edit mode (rows and widths are the same). A kept group width is saved as a whole share of the row, so the other groups can change by up to 1 % when one is resized (4 to 5 px seen).
+- **Still failing:** 11 unit tests outside this work, the same as before this run (5 need root, 4 installer tests cannot find the repository folder, 1 needs Node.js, 1 out-of-date test).
+- **Not covered by Same size:** groups in the classic editor (Media & Entertainment, the Links tab).
+- **Files changed in the repo:** `src/homepage-custom/08_edit_mode.js`, `src/homepage-custom/edit_grid.js`, `src/homepage-custom/edit_layout.js`, `homepage-config/custom.js` (built), `homepage-config/custom.css` ("homelab tabs" block), `tests/test_grid.py`, `tests/test_edit_mode.py`, `dev/edit-mode-live-test.md` (AL1 limit, sections AM and AN), `dev/decisions.md`, `dev/reports/edit-mode-report-26.md`.
+- **Live files changed:** `~/homepage-config/custom.js` and the "homelab tabs" block of `~/homepage-config/custom.css`; both match the repo (`custom.js` plus the one blank line that was already there). Backup from before the first deploy: `~/edit-test-backup-26/`. No Save is left on the live page.
+- **Also seen:** every script in the repo is stored without the executable bit (mode 100644, from the "Add files via upload" commits); I kept 644 so the commits hold only the fixes. `npx markdownlint-cli2` could not run (Node.js is not installed); I checked the Markdown files I changed by script instead.
+- No password or key was printed, no sudo was used and no drive was touched.
 
 ## Before round 1
 
@@ -421,3 +425,73 @@ Nextcloud locked, Same size pressed on Files & Photos: nothing moved, and the ba
 
 - One `500` server error was logged once during AM2. Four more visits to the Home and Links tabs with Edit mode did not show it again, so it was a one-off, most likely a widget's data request; it is not from the editor.
 - After the last Undo all six live files are the same as the deployed state, and the five data files are the same as `~/edit-test-backup-26/`.
+
+## Rounds 6 and 7: groups, Continue Watching and the classic editor button (your report)
+
+You reported: resizing one group changed the groups beside it; widening Monitoring & Management did not push Files & Photos down; Continue Watching had no handles or resize; pressing Edit put the groups back in their default places; and you asked whether the *Classic editor* button is needed.
+
+**What I found:**
+
+- **Groups moved when Edit was pressed (reproduced):** at 1920 px the normal page has two groups per row (Network + Monitoring, Files + Calendar); Edit mode showed three in a row and Calendar full width. At 2560 px Calendar went from 792 px to full width. Edit mode always switches the groups from the column layout of a wide page to rows that wrap, because the columns cannot hold a group with its own width. At 1440 px nothing moved, which is why the earlier tests did not see it.
+- **Neighbours changed size, and nothing was pushed down:** in those rows, a group without its own width has `flex: 1 1 0` with a minimum of 300 px, so it stretches or shrinks to fill the row.
+- **A second bug found on the way:** the right edge (and bottom-right corner) of a group was covered by the left resize handle of the first card of the group beside it in the grid editor. Pulling the right edge of Network & DNS really pulled that card. This may be part of what you saw.
+- **Continue Watching:** its handle, pencil and resize zones were added in Edit mode, but its own rule (`#watching-card > :not(#hl-watching) { display: none }`) hid them.
+
+**Fixes** (you chose to fix the group editor rather than move groups onto the grid, and to remove the button):
+
+1. `08_edit_mode.js`: `keepGroups` gives every group the width it has on the normal page when Edit mode opens (measured with the rows of Edit mode off for a moment). This is not a change: Save stays disabled. `keepSnap` turns the kept widths into saved sizes when a group is resized, as whole shares of the row (the nearest share; rounded down if the nearest would move a group to another row).
+2. `custom.css` ("homelab tabs" block): the edges of a group are above the grid handles of the cards beside it; Continue Watching no longer hides the handles of Edit mode.
+3. `edit_grid.js`: the *Classic editor* button is removed. The old choice of the button (`hl-grid = 0`) no longer counts, so a browser that had chosen the classic editor opens the grid. The classic editor still holds what the grid cannot (Media & Entertainment, the Links tab). `hl-classic = 1` in the browser storage still selects it for the other cards, which only the tests of the classic editor use; no button sets it.
+
+**Tests changed on purpose:**
+
+- `test_edit_mode`: the tests of the classic editor now select it with `hl-classic` (they used the old `hl-grid` choice of the button); the two checks of the bar no longer expect *Grid editor*; `test_a_group_and_the_clock_are_resized_and_saved_in_one_go` now expects the other groups to be saved with the group that was pulled; `test_a_group_pushed_down_by_a_wider_group_has_its_row_and_the_group_after_it_stays_below` is replaced by a test of the new rule (see `dev/decisions.md`: with every group at a fixed width, the group after a pushed-down group follows it as usual).
+- `test_grid`: the test that switched to the classic editor and back now checks that there is no such button and that an old `hl-grid = 0` is ignored; two tests that used the button now use `hl-classic` or Cancel.
+
+**Tests added:** only the pulled group changes and a wider group pushes the next one down, and all groups are saved (`test_edit_mode`); Edit mode keeps the groups where a wide page has them, at 1600 and 2000 px (`test_edit_mode`); the edge of a group is not covered by the cards beside it (`test_grid`).
+
+**A mistake I made and corrected:** while removing the toggle test from `test_grid.py`, my edit also cut out seven tests after it (among them the three added in round 4). I found it, restored the file from the last commit and made the four intended changes again; the suites below were run on the corrected file.
+
+### Checks
+
+| Check | Result |
+| --- | --- |
+| `bash tools/build.sh --check` | **passed**: all 7 built files match `src/` |
+| `ruff check` (the files of the task) | **passed** |
+| `python3 scripts/homelab-repocheck .` | **passed**: 0 problems, 1 warning (shellcheck is not installed) |
+| `python3 -m unittest test_grid test_edit_mode test_arrange test_edit_mode_ships` | 298 tests in 748 s: all pass but one, `test_a_phone_keeps_the_stacked_layout_and_the_grid_waits_for_a_wider_window`, which looked for the list of Files & Photos 300 ms after loading, before the page had drawn it. Run on its own it passed 3 times out of 3; it is a timing problem of the test, not changed |
+
+The other test files were not changed and their code was not touched; the full suite gave the same 11 failures outside this work in round 5.
+
+### Deploy
+
+The new `custom.js` (the repo build plus the one blank line) and the new "homelab tabs" block of `custom.css` (spliced into the live file; the rest of the live file is unchanged).
+
+### Round 6 and 7 results (live page)
+
+| Step | Result | Short reason |
+| --- | --- | --- |
+| AN1 | **PASS** | Same rows and widths (0 px) in Edit mode at 1440, 1920 and 2560 px; Save disabled. Groups further right sit 16 px (1920) or about 20 px per column (2560) further left: the gap between columns of the wide layout. |
+| AN2 | **PASS** | Network 80 px narrower: only it changes (others 4 px at 1440 and 5 px at 2560, the rounding of a saved share). Monitoring 300 px wider: Files & Photos moves to the next row, keeping its width. |
+| AN3 | **PASS** | Handle, pencil and three resize zones shown; 40 px taller exactly; pencil opens *Edit Continue Watching*. |
+| AN4 | **PASS** | No classic button on Home, Stats or Links, also after `hl-grid = 0`; the grid opens on Home and Stats. |
+| AN5 | **PASS** | Saved shares 28 / 33 / 33 / 100 / 100 %; after reload and in Edit mode again 0 px against the editor; Save disabled; Undo: files the same. |
+| AM1 to AM4, AL1 to AL4, AK1, AK3 to AK6 | **PASS** | The same as in round 5. |
+
+AN2 and AN5 failed at first in round 6 for two reasons: my test helper did not scroll the group into view (fixed in the helper), and the covered group edge above (fixed in the page). Round 7 is after both fixes and after the change to the nearest share.
+
+**AN1 at 2560 px, groups (left, top, width, height):**
+
+| Group | Normal | Edit mode |
+| --- | --- | --- |
+| Media & Entertainment | (73, 193, 2415, 1242) | (73, 226, 2415, 1242) |
+| Network & DNS | (73, 1443, 792, 459) | (73, 1507, 792, 502) |
+| Monitoring & Management | (884, 1443, 792, 459) | (864, 1507, 792, 502) |
+| Files & Photos | (1696, 1443, 792, 459) | (1656, 1507, 792, 502) |
+| Calendar | (73, 1910, 792, 408) | (73, 2048, 792, 436) |
+
+Before the fix, Calendar was 2415 px wide in Edit mode here, and at 1920 px the three middle groups were in one row.
+
+**AN2 at 2560 px, Monitoring 300 px wider:** Monitoring 792 → 1087 px; Network, Files and Calendar 792 → 797 px; rows: Network + Monitoring, then Files + Calendar.
+
+After the last Undo all six live files are the same as the deployed state, and the five data files are the same as `~/edit-test-backup-26/`.

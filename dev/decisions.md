@@ -369,3 +369,18 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** The user saw cards jump when resized on a 1440p screen, and asked for an easy way to give the cards of a row or column the same size. The user chose one button, the tallest height, and Save or Cancel as for a drag.
 
 **Not changed.** Groups in the classic editor (the one with the Downloaders row, the Links tab, or every group when the classic editor is chosen) have no Same size button.
+
+## Groups keep their size in Edit mode (edit-mode-69)
+
+**Decision.**
+
+- When Edit mode opens, every group keeps the width it has on the normal page, measured before the groups are shown in rows that wrap. So Edit mode shows the groups where the normal page has them (it used to fall back to the default rows on a wide window), and pulling one group changes only that group: the others no longer stretch or shrink to fill the row, and a group made wider pushes the next one to the next row.
+- These kept widths are not a change. When a group is resized, all of them are saved with it, as whole shares of the row (the nearest share, or rounded down if the nearest would move a group to another row), so the page looks the same after Save.
+- The rule that kept the group after a pushed-down group on a row of its own is not used for kept widths: with every group at a fixed width it could not tell a group pushed down by a pull from a group that is on a second row anyway.
+- The edges of a group are above the handles of the cards of the group beside it in the grid editor; the left handle of the first card had covered the right edge of the group before it.
+- Continue Watching shows the handles of Edit mode, like the other cards of its group (its own rule had hidden them).
+- The *Classic editor* button is removed. The grid editor holds every group it can; the classic editor keeps the others (the group with the Downloaders row, the Links tab). The old choice of the button (`hl-grid`) no longer counts; `hl-classic` in the browser storage still selects the classic editor for cards, for its tests.
+
+**Why.** The user saw the other groups change size when one was resized, a wider group not pushing the next one down, the groups move to another layout when Edit was pressed, and no handles on Continue Watching. The user chose to fix the group editor rather than move the groups onto the grid, and to remove the classic editor button.
+
+**Not changed.** On a wide window the normal page has a gap of about 18 px between columns of groups that the rows of Edit mode do not have, so a group further right sits up to 18 px (per column) further left in Edit mode and after a group is saved. Groups cannot sit beside the Media group in a column.
