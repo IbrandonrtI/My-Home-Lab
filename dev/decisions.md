@@ -317,3 +317,19 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 - GridStack's own auto-scroll while dragging is off. A card taller than the space under it made the page scroll on and on, because the group grew under the pointer and a 200 px drag dropped the card about 790 px lower. The mouse wheel still scrolls during a drag.
 - While the grid editor is on, the panel around a list is clipped (`overflow: clip`), so the 4 px that the list sticks out cannot scroll it.
 - Lock and Reset sit to the right of the move handle, so they do not cover the title of a narrow card.
+
+## The grid editor is the editor of every tab with cards, and of the charts (edit-mode-65)
+
+**Decision.**
+
+- The grid editor opens by default on every tab that has groups of cards (it was only on the Stats tab, and only when chosen). **Classic editor** in the Edit bar still switches to the old engine, and the choice is kept in the browser. This is the first of two steps; the classic engine for cards and charts is removed in the second one, after a live test.
+- Cards that already have a size saved by the classic editor start from the layout they have on the page, so the user sees the same layout. The saved sizes are removed at the first Save of the group, as before.
+- The row of four charts is a grid of its own, saved under the key `@charts` (a name no group can have). While it is edited the charts are moved into a list of their own, one item each, and moved back when the editor stops. They are not drawn again meanwhile. The saved rules make `#hl-graphs` the grid and place each chart by `data-hl-graph`; the box and the margins are computed so the row keeps its place. The older `graph:` sizes and order are removed when the row is saved.
+- A group that holds the Downloaders row stays with the classic editor, because that row has no fixed height.
+- The handle sits 8 px right of the middle, so the title of a narrow tile is not under it. The pencil and the tools follow it, and the tools are small round buttons with a picture and a tip (their names are kept for screen readers), so they fit on cards that are about 260 px wide.
+- The arrow keys on the handle move a card (Shift resizes it), so keyboard users keep what the classic editor gave them.
+- Text cannot be selected on the page while the grid editor is on (the drag over a locked card had highlighted text in the live test).
+
+**Why.** The user asked for one layout engine on all tabs and approved the switch after the Stats preview worked on the live page (edit-mode-64).
+
+**Not changed.** Groups are still placed and sized by the classic editor, and the Links tab too. Their move to the grid, and removing the classic cards editor, are the second step.

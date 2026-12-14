@@ -41,6 +41,7 @@
   }
 
   // ---- Charts ----
+  var PENCIL_SVG = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
   function gcards() { return Array.prototype.slice.call(document.querySelectorAll("#hl-graphs [data-hl-graph]")); }
   function gid(c) { return c.getAttribute("data-hl-graph"); }
   function gcard(id) { return document.querySelector('#hl-graphs [data-hl-graph="' + id + '"]'); }
@@ -164,6 +165,8 @@
   function graphDecorate() {
     var cards = gcards();
     cards.forEach(function (c) {
+      // A chart that the grid editor has taken over has its own handle and pencil, and no resize zones of the classic editor.
+      if (c.parentNode && gridHas(c.parentNode)) return;
       var id = gid(c), key = "graph:" + id, title = gtitle(c), cur = sized[key];
       if (gseq.indexOf(id) < 0) gseq.push(id);
       var gr = c.querySelector(":scope > .hl-xgrip");
@@ -179,7 +182,7 @@
       if (!pen) {
         pen = el("button", "hl-cedit hl-xedit");
         pen.type = "button";
-        pen.innerHTML = '<svg viewBox="0 0 24 24" width="13" height="13" aria-hidden="true"><path fill="currentColor" d="M3 17.25V21h3.75L17.8 9.94l-3.75-3.75L3 17.25zM20.7 7.04a1 1 0 0 0 0-1.41l-2.34-2.34a1 1 0 0 0-1.41 0l-1.83 1.83 3.75 3.75 1.83-1.83z"/></svg>';
+        pen.innerHTML = PENCIL_SVG;
         pen.addEventListener("click", function () { editGraph(gid(pen.parentNode)); });
         c.appendChild(pen);
       }

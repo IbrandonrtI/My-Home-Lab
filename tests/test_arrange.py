@@ -148,6 +148,40 @@ class Arrange(unittest.TestCase):
         with open(os.path.join(helpers.ROOT, "src", "homelab-panel", "12_http_handler.py"), encoding="utf-8") as f:
             self.assertIn('"/api/arrange": api_arrange', f.read())
 
+    # ---- The row of charts on a grid ----
+
+    def charts(self, items, **more):
+        time.sleep(0.01)  # every save is kept in a folder named after the millisecond
+        return self.p.api_arrange({"tab": "Stats", "groups": [], "grids": {"@charts": items}, **more})
+
+    def chart(self, i, x, y, w, h, lock=0):
+        return {"id": i, "x": x, "y": y, "w": w, "h": h, "lock": bool(lock)}
+
+    def test_the_charts_are_saved_as_a_grid_and_their_older_sizes_are_taken_away(self):
+        self.p.api_arrange({"tab": "Stats", "groups": [], "sizes": {"graph:temp": {"w": 400, "h": 260}, "graph:plays": {"o": 1}}})
+        self.assertIn("graph:temp", self.p.sizes_get(self.p.read(self.p.CSS)))
+        self.charts([self.chart("temp", 0, 0, 12, 23), self.chart("plays", 12, 0, 12, 23, 1), self.chart("docker-cpu", 0, 23, 12, 21), self.chart("docker-mem", 12, 23, 12, 21)])
+        css = self.p.read(self.p.CSS)
+        self.assertEqual({k: len(v) for k, v in self.p.grid_get(css).items()}, {"@charts": 4})
+        self.assertFalse([k for k in self.p.sizes_get(css) if k.startswith("graph:")])
+        self.assertIn('#hl-graphs [data-hl-graph="plays"] { grid-column: 13 / span 12 !important; grid-row: 1 / span 23 !important; --hl-lock: 1; }', css)
+        self.assertIn("#hl-graphs { --hl-grid: 1; display: grid !important;", css)
+        self.assertIn("height: 440px !important", css)
+        self.assertEqual(self.p.undo(), "Dashboard arranged")
+        self.assertIn("graph:temp", self.p.sizes_get(self.p.read(self.p.CSS)))
+
+    def test_the_layout_of_the_charts_is_read_back_and_can_be_taken_away(self):
+        self.charts([self.chart("temp", 0, 0, 24, 20)])
+        self.assertEqual(self.p.grid_get(self.p.read(self.p.CSS))["@charts"][0]["w"], 24)
+        self.p.api_arrange({"tab": "Stats", "groups": [], "grids": {"@charts": None}})
+        self.assertNotIn("homelab grid", self.p.read(self.p.CSS))
+
+    def test_a_chart_layout_with_an_unknown_chart_or_a_bad_place_is_refused(self):
+        for bad in ([self.chart("nope", 0, 0, 12, 20)], [self.chart("temp", 20, 0, 12, 20)], [self.chart("temp", 0, 0, 12, 20), self.chart("plays", 6, 5, 12, 20)], [self.chart("temp", 0, 0, 12, 20), self.chart("temp", 12, 0, 12, 20)], [self.chart("temp", 0, 0, 0, 20)]):
+            with self.assertRaises(self.p.Fail):
+                self.charts(bad)
+        self.assertNotIn("homelab grid", self.p.read(self.p.CSS))
+
 
 TWO_TABS_SERVICES = """- Library Totals:
 

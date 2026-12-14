@@ -353,6 +353,7 @@ GRID_B1 = "/* >>> homelab grid >>> written by the control panel; change it with 
 GRID_B2 = "/* <<< homelab grid <<< */"
 GRID_COLS, GRID_ROW, GRID_GAP = 24, 10, 4  # the grid of a group of cards: 24 columns, rows of 10 pixels, and 4 pixels around every card; must match the page script
 GRID_MAX_ROWS = 200
+GRID_CHARTS = "@charts"  # the key of the row of charts on the Stats tab; a group of cards cannot have this name, so it is never mistaken for one
 GRID_MARK = re.compile(r"/\* grid:([^|*]+)\|([^*]*) \*/")
 GRID_ITEM = re.compile(r"([A-Za-z0-9_-]{1,80}):(\d+),(\d+),(\d+),(\d+),([01])")
 GRID_PRE = "html body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper "  # four ids: heavier than every rule of the sizes block and of the theme
@@ -370,8 +371,27 @@ def grid_get(css):
     return out
 
 
+def grid_charts_rule(items):
+    """The same kind of rules for the row of charts: the box that holds them becomes the grid, and each chart (which sits one level down, in a box that is not drawn) is put on its own columns and rows. A chart has a margin of its own where a card has the padding of its list item, and the box takes the place of the row of Homepage, so the charts stay where they were."""
+    box = GRID_PRE + "#hl-graphs"
+    item = box + " [data-hl-graph]"
+    g = GRID_GAP
+    rows = max(it["y"] + it["h"] for it in items)
+    rules = [
+        "%s { --hl-grid: 1; display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; grid-auto-rows: %dpx !important; gap: 0 !important; margin: %dpx calc(var(--lk-side) - %dpx) %dpx !important; padding: 0 !important; height: %dpx !important; align-items: stretch !important; }" % (box, GRID_COLS, GRID_ROW, 14 - g, g, 6 - g, rows * GRID_ROW),
+        "%s { box-sizing: border-box !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: auto !important; min-height: 0 !important; margin: %dpx !important; flex: none !important; align-self: stretch !important; order: 0 !important; grid-column: 1 / -1; grid-row: span 12; }" % (item, g),
+        "%s .hl-dk-empty { grid-column: 1 / -1 !important; }" % box,
+    ]
+    for it in items:
+        rules.append('%s[data-hl-graph="%s"] { grid-column: %d / span %d !important; grid-row: %d / span %d !important;%s }' % (box + " ", it["id"], it["x"] + 1, it["w"], it["y"] + 1, it["h"], " --hl-lock: 1;" if it["lock"] else ""))
+    mark = ";".join("%s:%d,%d,%d,%d,%d" % (it["id"], it["x"], it["y"], it["w"], it["h"], 1 if it["lock"] else 0) for it in items)
+    return "@media (min-width: 701px) {\n  " + "\n  ".join(rules) + "\n}\n/* grid:%s|%s */" % (GRID_CHARTS, mark)
+
+
 def grid_rule(group, items):
     """The rules that lay out the cards of one group on the page: the list becomes a grid of 24 columns with rows of 10 pixels and every card is put on its own columns and rows. The same rules reproduce, without any script, what the grid editor showed. A window as narrow as a phone keeps the stacked layout of Homepage."""
+    if group == GRID_CHARTS:
+        return grid_charts_rule(items)
     ul = GRID_PRE + '[data-hl-group="%s"] .services-list' % group
     g = GRID_GAP
     rows = max(it["y"] + it["h"] for it in items)
@@ -431,6 +451,7 @@ def grids_apply(tx, changes, lines):
     if not isinstance(changes, dict) or len(changes) > 40:
         raise Fail("The layout is not valid.")
     have = {g["name"]: [card_fields(lines, c).get("id") for c in g["cards"]] for g in services_parse(lines)}
+    have[GRID_CHARTS] = list(GRAPHS)
     css = tx.get(CSS)
     new = {k: v for k, v in grid_get(css).items() if k in have}
     drop = []
@@ -441,6 +462,9 @@ def grids_apply(tx, changes, lines):
             new.pop(group, None)
             continue
         new[group] = grid_items(group, items, have[group])
+        if group == GRID_CHARTS:
+            drop.extend("graph:%s" % i["id"] for i in new[group])
+            continue
         drop.extend("card:%s" % i["id"] for i in new[group])
         drop.append("flow:%s" % group)
     if drop:

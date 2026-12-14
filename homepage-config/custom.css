@@ -1937,7 +1937,7 @@ html.hl-edit-login #hl-edit-bridge {
 @media (prefers-reduced-motion: reduce) { #hl-editbar, .hl-ghost { transition: none; } }
 /* A group that sits below a group that was given a width of its own takes a row of its own, so it does not move up beside the group that was pushed down (see rowFix in the Edit script). */
 #inner_wrapper #layout-groups > .services-group[data-hl-row] { flex: 1 1 100% !important; max-width: 100% !important; }
-/* Grid editor (preview): while Edit mode is open on the Stats tab, GridStack lays the cards of each group out. These rules make the cards follow it and give it the look of the rest of Edit mode. They only apply while html has the class hl-gridon. */
+/* Grid editor: while Edit mode is open, GridStack lays out the cards of each group, and the charts of the Stats tab. These rules make the cards follow it and give it the look of the rest of Edit mode. They only apply while html has the class hl-gridon. */
 html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack {
   display: block !important; position: relative !important; flex: none !important; width: auto !important; max-width: none !important; margin: var(--hl-gmt, -4px) -4px var(--hl-gmb, -4px) !important; padding: 0 !important; gap: 0 !important;
 }
@@ -1965,8 +1965,9 @@ html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.
 }
 html.hl-gridon li.grid-stack-item.ui-draggable-dragging > :first-child, html.hl-gridon li.grid-stack-item.ui-resizable-resizing > :first-child { opacity: 0.9; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45) !important; }
 html.hl-gridon .grid-stack > .grid-stack-placeholder > .placeholder-content { border: 2px dashed rgba(var(--lk-accent, 138, 180, 255), 0.85); background: rgba(var(--lk-accent, 138, 180, 255), 0.12); border-radius: 12px; }
-html.hl-gridon li.grid-stack-item > .hl-cgrip { z-index: 120; top: 15px; }
-html.hl-gridon li.grid-stack-item > .hl-cedit { z-index: 121; top: 15px; }
+/* The handle sits a little right of the middle, so the title of a narrow card is not under it; the pencil and the tools follow it. */
+html.hl-gridon li.grid-stack-item > .hl-cgrip { z-index: 120; top: 15px; left: calc(50% + 8px); }
+html.hl-gridon li.grid-stack-item > .hl-cedit { z-index: 121; top: 15px; left: calc(50% + 36px); }
 html.hl-gridon li.grid-stack-item > .ui-resizable-handle { z-index: 110; }
 html.hl-gridon li.grid-stack-item > .ui-resizable-n, html.hl-gridon li.grid-stack-item > .ui-resizable-s, html.hl-gridon li.grid-stack-item > .ui-resizable-e, html.hl-gridon li.grid-stack-item > .ui-resizable-w { background: none; }
 html.hl-gridon li.grid-stack-item > .ui-resizable-n::after, html.hl-gridon li.grid-stack-item > .ui-resizable-s::after { content: ""; position: absolute; left: 50%; top: 3px; width: 28px; height: 4px; margin-left: -14px; border-radius: 2px; background: rgba(var(--lk-accent, 138, 180, 255), 0.85); }
@@ -1975,9 +1976,16 @@ html.hl-gridon li.grid-stack-item > .ui-resizable-ne, html.hl-gridon li.grid-sta
 html.hl-gridon li.grid-stack-item .hl-rz, html.hl-gridon li.grid-stack-item > .hl-ggrip { display: none !important; }
 html.hl-gridon li.grid-stack-item.hl-glocked > :first-child { outline-style: solid; outline-color: rgba(251, 191, 36, 0.8); }
 html.hl-gridon li.grid-stack-item.hl-glocked > .hl-cgrip { display: none; }
-.hl-gtools { position: absolute; top: 15px; left: calc(50% + 24px); z-index: 121; display: none; gap: 4px; }
+.hl-gtools { position: absolute; top: 15px; left: calc(50% + 32px); z-index: 121; display: none; gap: 4px; }
+html.hl-gridon li.grid-stack-item:has(> .hl-cedit) > .hl-gtools { left: calc(50% + 70px); }
 html.hl-gridon li.grid-stack-item:hover > .hl-gtools, html.hl-gridon li.grid-stack-item:focus-within > .hl-gtools, html.hl-gridon li.grid-stack-item.hl-glocked > .hl-gtools { display: flex; }
-.hl-gtool { height: 24px; padding: 0 8px; border-radius: 9px; border: 1px solid var(--lk-line, rgba(255, 255, 255, 0.25)); background: rgba(var(--lk-glass, 20, 24, 36), 0.92); color: var(--lk-text, #fff); font: inherit; font-size: 0.7rem; cursor: pointer; }
+.hl-gtool { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 9px; border: 1px solid var(--lk-line, rgba(255, 255, 255, 0.25)); background: rgba(var(--lk-glass, 20, 24, 36), 0.92); color: var(--lk-text, #fff); font: inherit; font-size: 0.7rem; cursor: pointer; }
+.hl-gtool svg { width: 14px; height: 14px; pointer-events: none; }
+.hl-gtool .hl-glabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hl-gtool:hover, .hl-gtool:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
+/* The charts are put in a list of their own while they are arranged; the box that holds them stops being a row that wraps, and keeps the negative margins of the list inside it. */
+html.hl-gridon #hl-graphs:has(> .hl-gcharts) { display: flow-root !important; }
+/* No text is picked up while a card is pulled over the page. */
+html.hl-gridon #inner_wrapper { -webkit-user-select: none; user-select: none; }
 .hl-editbar.hl-unsaved .hl-edit-msg::before { content: "\25CF  Unsaved changes. "; color: #fbbf24; font-weight: 600; }
 /* <<< homelab tabs <<< */

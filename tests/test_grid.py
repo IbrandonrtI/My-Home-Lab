@@ -1,4 +1,4 @@
-"""The grid editor (preview) of Edit mode: GridStack lays out the cards of each group on the Stats tab, and the panel saves the result as plain CSS Grid rules."""
+"""The grid editor of Edit mode: GridStack lays out the cards of each group, and the charts of the Stats tab, and the panel saves the result as plain CSS Grid rules."""
 import os
 import re
 import shutil
@@ -9,6 +9,8 @@ import test_edit_mode as base
 
 
 class GridEditor(base.EditMode):
+    grid_pref = None  # nothing is chosen: the grid editor is what opens
+
     def grid(self, page):
         self.btn(page, "Edit").click()
         frame = page.frame_locator("#hl-edit-bridge")
@@ -18,8 +20,8 @@ class GridEditor(base.EditMode):
             frame.locator("input[type=password]").fill(base.PASSWORD)
             frame.locator("input[type=password]").press("Enter")
             page.wait_for_selector("html.hl-editing", timeout=15000)
-        if self.btn(page, "Grid editor (preview)").count():
-            self.btn(page, "Grid editor (preview)").click()
+        if self.btn(page, "Grid editor").count():
+            self.btn(page, "Grid editor").click()
         page.wait_for_selector("html.hl-gridon", timeout=15000)
         page.wait_for_timeout(500)
 
@@ -173,24 +175,37 @@ class GridEditor(base.EditMode):
         self.assertGreaterEqual(after[3], -1, after)
         self.assertLessEqual(abs(after[4]), 1, after)
 
-    def test_the_grid_starts_only_when_it_is_chosen_and_the_classic_editor_comes_back(self):
+    def test_the_grid_opens_by_default_the_classic_editor_comes_back_and_is_remembered(self):
         page = self.open(1440, "stats.html")
         self.edit(page)
-        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
+        page.wait_for_selector("html.hl-gridon", timeout=15000)
+        page.wait_for_timeout(500)
+        self.assertEqual(page.locator("ul.grid-stack").count(), 3)  # two groups of cards and the charts
+        self.btn(page, "Classic editor").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
         self.assertGreater(page.locator(".hl-rz").count(), 0)
+        self.assertEqual(page.locator("ul.grid-stack, .ui-resizable-handle, .hl-gtools, .hl-gcharts").count(), 0)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        page.wait_for_timeout(500)
         before = self.boxes(page)
-        self.btn(page, "Grid editor (preview)").click()
+        self.btn(page, "Grid editor").click()
         page.wait_for_selector("html.hl-gridon")
         page.wait_for_timeout(500)
-        self.assertEqual(page.locator("ul.grid-stack").count(), 2)
         for cid, b in before.items():
             now = self.boxes(page, [cid])[cid]
             if cid != "stat-one":
-                self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10 and abs(now[1] - b[1]) <= 3, (cid, b, now))
+                # Cards below the charts move by the rounding of the chart rows to rows of 10 pixels.
+                self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10 and abs(now[1] - b[1]) <= 6, (cid, b, now))
         self.btn(page, "Classic editor").click()
         page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
-        self.assertEqual(page.locator("ul.grid-stack, .ui-resizable-handle, .hl-gtools").count(), 0)
-        self.assertFalse(self.btn(page, "Save").is_enabled())
+        # The choice is kept in this browser: the next visit opens the classic editor.
+        self.btn(page, "Cancel").click()
+        page.reload()
+        page.wait_for_selector("#hl-editbtn", state="attached")
+        self.btn(page, "Edit").click()
+        page.wait_for_selector("html.hl-editing", timeout=15000)
+        page.wait_for_timeout(600)
+        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
         self.assertEqual(self.errors, [])
 
     def test_a_card_is_moved_by_its_handle_only_and_nothing_overlaps(self):
@@ -338,6 +353,8 @@ class GridEditor(base.EditMode):
     def test_cancel_saves_nothing_and_the_old_sizes_of_the_cards_are_replaced_by_the_grid(self):
         page = self.open(1440, "stats.html")
         self.edit(page)
+        self.btn(page, "Classic editor").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
         x, y = self.centre(page, "#immich-card .hl-rz-s")
         page.mouse.move(x, y)
         page.mouse.down()
@@ -379,6 +396,152 @@ class GridEditor(base.EditMode):
         w = p2.evaluate("[...document.querySelectorAll('li.service')].map(e => Math.round(e.getBoundingClientRect().width))")
         self.assertTrue(all(x > 300 for x in w), w)
         self.assertEqual(p2.evaluate("getComputedStyle(document.querySelector('[data-hl-group=\"Files & Photos\"] .services-list')).display"), "block")
+
+
+    # ---- Every tab with cards, and the row of charts ----
+
+    def test_the_home_tab_opens_on_the_grid_and_a_card_moved_there_is_saved_and_shown_again(self):
+        page = self.open(1440, "index.html")
+        page.wait_for_timeout(800)
+        before = self.boxes(page)
+        self.grid(page)
+        self.assertEqual(page.locator("ul.grid-stack").count(), 3)
+        for cid, b in before.items():
+            now = self.boxes(page, [cid])[cid]
+            self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10, (cid, b, now))
+        self.pull_edge(page, "immich-card", "e", -300, 0)
+        self.pull_edge(page, "nextcloud-card", "e", -300, 0)
+        self.move(page, "#nextcloud-card .hl-cgrip", 200, -40)
+        want = self.boxes(page, ["immich-card", "nextcloud-card"])
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.save(page)
+        self.assertIn("Files & Photos", self.grid_marks())
+        self.assertNotIn("Network & DNS", self.grid_marks())
+        self.publish_css()
+        self.reload(page)
+        self.assertEqual(self.rel(want), self.rel(self.boxes(page, list(want))))
+        self.assertEqual(self.errors, [])
+
+    def test_the_handle_the_pencil_and_the_tools_sit_side_by_side_inside_the_card(self):
+        page = self.open(1440, "index.html")
+        self.grid(page)
+        page.add_style_tag(content=".hl-gtools { display: flex !important; }")
+        got = page.evaluate("""() => [...document.querySelectorAll('ul.grid-stack > li[id]')].map(li => {
+            const r = (e) => { const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; };
+            const c = li.firstElementChild.getBoundingClientRect(), g = r(li.querySelector('.hl-cgrip')), p = li.querySelector('.hl-cedit'), t = r(li.querySelector('.hl-gtools'));
+            return { id: li.id, card: [c.left, c.top, c.right, c.bottom], grip: g, pencil: p ? r(p) : null, tools: t, centre: (c.left + c.right) / 2 }; })""")
+        self.assertGreaterEqual(len(got), 4)
+        self.assertTrue(any(c["pencil"] for c in got), "the cards of the Home tab have a pencil")
+        for c in got:
+            self.assertLessEqual(abs((c["grip"][0] + c["grip"][2]) / 2 - c["centre"] - 8), 2, c)
+            row = [c["grip"]] + ([c["pencil"]] if c["pencil"] else []) + [c["tools"]]
+            for a, b in zip(row, row[1:]):
+                self.assertLessEqual(a[2], b[0] + 0.5, c)
+            self.assertGreaterEqual(row[0][0], c["card"][0], c)
+            self.assertLessEqual(row[-1][2], c["card"][2] - 4, c)
+
+    def test_no_text_is_picked_up_while_the_grid_is_open(self):
+        page = self.open(1440, "stats.html")
+        self.assertNotEqual(page.evaluate("getComputedStyle(document.getElementById('inner_wrapper')).userSelect"), "none")
+        self.grid(page)
+        self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('inner_wrapper')).userSelect"), "none")
+
+    def test_a_group_with_the_downloaders_row_stays_on_the_classic_editor(self):
+        page = self.open(1440, "index.html")
+        page.evaluate("document.getElementById('jellyfin-card').id = 'downloaders-card'")
+        self.grid(page)
+        self.assertEqual(page.locator("ul.grid-stack").count(), 2)
+        self.assertEqual(page.locator("#navidrome-card").evaluate("e => e.parentNode.classList.contains('grid-stack')"), False)
+        self.assertGreater(page.locator("#navidrome-card .hl-rz").count(), 0)
+
+    def test_the_arrow_keys_on_the_handle_move_a_card_and_shift_resizes_it(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        self.room(page)
+        a = self.node(page, "immich-card")
+        page.locator("#immich-card .hl-cgrip").focus()
+        page.keyboard.press("ArrowRight")
+        page.keyboard.press("ArrowDown")
+        b = self.node(page, "immich-card")
+        self.assertEqual((b[0], b[1]), (a[0] + 1, a[1] + 3))
+        page.keyboard.press("Shift+ArrowDown")
+        page.keyboard.press("Shift+ArrowRight")
+        c = self.node(page, "immich-card")
+        self.assertEqual((c[2], c[3]), (b[2] + 1, b[3] + 3))
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.press("ArrowLeft")
+        self.assertEqual(self.node(page, "immich-card")[0], 0)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.overlaps(page, ["immich-card", "nextcloud-card"]), [])
+        self.assertEqual(self.errors, [])
+
+    def chart_boxes(self, page):
+        return page.evaluate("""() => { const out = {}; for (const c of document.querySelectorAll('#hl-graphs [data-hl-graph]')) { const r = c.getBoundingClientRect(); out[c.getAttribute('data-hl-graph')] = [r.left, r.top, r.width, r.height].map(Math.round); } return out; }""")
+
+    def chart_page(self, width=1440):
+        page = self.open(width, "stats.html")
+        page.wait_for_function("() => document.querySelectorAll('#hl-graphs [data-hl-graph]').length === 4", timeout=15000)
+        return page
+
+    def test_the_charts_are_arranged_on_the_grid_where_they_are_and_go_back_when_it_stops(self):
+        page = self.chart_page()
+        order = page.evaluate("[...document.querySelectorAll('#hl-graphs [data-hl-graph]')].map(c => c.parentNode.id + ':' + c.getAttribute('data-hl-graph'))")
+        before = self.chart_boxes(page)
+        self.grid(page)
+        self.assertEqual(page.locator("#hl-graphs > ul.hl-gcharts.grid-stack > li").count(), 4)
+        self.assertEqual(page.locator("#hl-graphs li > .hl-cgrip").count(), 4)
+        self.assertEqual(page.locator("#hl-graphs li > .hl-cedit").count(), 4)
+        self.assertEqual(page.locator("#hl-graphs .hl-xgrip, #hl-graphs .hl-rz").count(), 0)
+        now = self.chart_boxes(page)
+        for k, b in before.items():
+            self.assertTrue(abs(now[k][0] - b[0]) <= 8 and abs(now[k][2] - b[2]) <= 12 and abs(now[k][1] - b[1]) <= 6, (k, b, now[k]))
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.btn(page, "Classic editor").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
+        page.wait_for_timeout(400)
+        self.assertEqual(page.locator("#hl-graphs .hl-gcharts, #hl-graphs .grid-stack-item-content, #hl-graphs [data-hl-reset]").count(), 0)
+        self.assertEqual(page.evaluate("[...document.querySelectorAll('#hl-graphs [data-hl-graph]')].map(c => c.parentNode.id + ':' + c.getAttribute('data-hl-graph'))"), order)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xgrip").count(), 4)
+        self.assertEqual(self.chart_boxes(page), before)
+        self.assertEqual(self.errors, [])
+
+    def test_a_chart_resized_and_moved_on_the_grid_is_saved_and_shown_again_without_the_script(self):
+        page = self.chart_page()
+        self.grid(page)
+        n0 = page.evaluate("(i) => { const n = document.getElementById(i).gridstackNode; return [n.x, n.y, n.w, n.h]; }", "gc-docker-mem")
+        self.pull_edge(page, "gc-docker-mem", "w", 200, 0)
+        n1 = page.evaluate("(i) => { const n = document.getElementById(i).gridstackNode; return [n.x, n.y, n.w, n.h]; }", "gc-docker-mem")
+        self.assertGreater(n1[0], n0[0])
+        self.assertLess(n1[2], n0[2])
+        self.move(page, "#gc-docker-cpu .hl-cgrip", 0, 40)
+        want = self.chart_boxes(page)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.save(page)
+        self.assertIn("@charts", self.grid_marks())
+        self.assertFalse([k for k in self.saved_sizes() if k.startswith("graph:")])
+        self.publish_css()
+        self.reload(page)
+        page.wait_for_function("() => document.querySelectorAll('#hl-graphs [data-hl-graph]').length === 4", timeout=15000)
+        got = self.chart_boxes(page)
+        top = min(b[1] for b in want.values())
+        self.assertEqual({k: [v[0], v[1] - top, v[2], v[3]] for k, v in want.items()}, {k: [v[0], v[1] - min(b[1] for b in got.values()), v[2], v[3]] for k, v in got.items()})
+        self.assertFalse(page.evaluate("!!window.GridStack"))
+        # Opened again, the charts start from the saved layout and nothing counts as a change.
+        self.grid(page)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.errors, [])
+
+    def test_the_charts_are_not_drawn_again_under_the_grid_and_a_color_can_still_be_set(self):
+        page = self.chart_page()
+        self.grid(page)
+        page.evaluate("() => { const b = document.getElementById('hl-docker'); b.setAttribute('data-key', 'x'); }")
+        page.wait_for_timeout(1500)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph]").count(), 4)
+        page.locator("#gc-temp").hover()
+        page.locator("#gc-temp .hl-cedit").click()
+        page.wait_for_selector("text=Edit Temperature")
+        self.assertEqual(self.errors, [])
 
 
 for _n in dir(base.EditMode):

@@ -295,6 +295,8 @@
     if (gw.parentNode !== lg.parentNode || gw.nextSibling !== lg) lg.parentNode.insertBefore(gw, lg);
     return gw;
   }
+  /* While the grid editor has the charts in its own list, they are not drawn again: the new cards would be put beside the ones being arranged. The next reading is drawn once Edit mode is closed. */
+  function chartsHeld() { return !!document.querySelector("#hl-graphs > .hl-gcharts"); }
   function dockerCharts() {
     var lg = document.getElementById("layout-groups"), box = document.getElementById("hl-docker");
     var on = lg && lg.parentNode && lg.querySelector("li[id^='stat-']");
@@ -306,7 +308,7 @@
     if (box.hidden) box.hidden = false;
     if (!DK.busy && Date.now() - DK.at > 60000) dockerLoad();
     var key = DK.data ? DK.data.updated + ":" + DK.data.t.length : DK.at ? "none" : "wait";
-    if (box.getAttribute("data-key") !== key) { box.setAttribute("data-key", key); dkDraw(box, DK.data); }
+    if (box.getAttribute("data-key") !== key && !chartsHeld()) { box.setAttribute("data-key", key); dkDraw(box, DK.data); }
   }
   /* Drive and processor temperature, and Jellyfin plays per day, drawn from history.json. homelab-stats writes it every 15 minutes: the temperature chart needs two readings; the plays come from Jellyfin's activity log. */
   var HX = { data: null, at: 0, busy: false }, HX_TEMP = ["#f08a4b", "#5b8def", "#4fd1b0", "#f2b84b", "#9b7bea", "#e27d8b", "#6ec1e4", "#b5d96b"];
@@ -441,7 +443,7 @@
     if (box.hidden) box.hidden = false;
     if (!HX.busy && Date.now() - HX.at > 60000) hxLoad();
     var key = HX.data ? HX.data.updated + ":" + HX.data.t.length : HX.at ? "none" : "wait";
-    if (box.getAttribute("data-key") !== key) { box.setAttribute("data-key", key); hxDraw(box, HX.data); }
+    if (box.getAttribute("data-key") !== key && !chartsHeld()) { box.setAttribute("data-key", key); hxDraw(box, HX.data); }
   }
   /* On the Stats tab, a tile alone (or with one other) in the last row of its group stretches over the empty places, so no hole is left at the end of a row. */
   function fillRows() {

@@ -294,9 +294,13 @@ class EditMode(unittest.TestCase):
         type(self).revalidate_delay = 0
         type(self).revalidate_status = 200
 
+    grid_pref = "0"  # the grid editor is the one that opens now; these tests are about the classic editor, which a browser keeps once it has been chosen (the grid tests choose the grid)
+
     def open(self, width=1200, name="index.html"):
         ctx = self.browser.new_context(viewport={"width": width, "height": 900})
         self.addCleanup(ctx.close)
+        if self.grid_pref is not None:
+            ctx.add_init_script("try { if (window.localStorage.getItem('hl-grid') === null) window.localStorage.setItem('hl-grid', '%s'); } catch (e) {}" % self.grid_pref)
         page = ctx.new_page()
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.goto("http://127.0.0.1:%d/%s" % (self.web_port, name))
@@ -453,7 +457,7 @@ class EditMode(unittest.TestCase):
     def test_logging_in_starts_edit_mode_and_only_cards_that_can_move_get_a_handle(self):
         page = self.open()
         self.edit(page)
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Cancel"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Grid editor", "Save", "Cancel"])
         self.assertEqual(page.locator("#hl-editbtn button:visible").all_inner_texts(), ["Editing", "Look"])
         self.assertTrue(page.locator("#hl-editbtn button").first.is_disabled())
         self.assertTrue(self.btn(page, "Save").is_disabled())
@@ -1279,7 +1283,7 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["AdGuard Home", "Tailscale"])
         self.assertTrue(self.btn(page, "Save").is_enabled())
         self.btn(page, "Cancel").click()
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Discard changes?"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Grid editor", "Save", "Discard changes?"])
         self.btn(page, "Discard changes?").click()
         self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
         self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])

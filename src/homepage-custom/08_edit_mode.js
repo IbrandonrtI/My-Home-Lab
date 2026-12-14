@@ -1029,6 +1029,7 @@
     if (e.target.closest(".hl-rz, .hl-grip") && /^Arrow/.test(e.key) && waiting()) { e.preventDefault(); return; }
     var zone = e.target.closest(".hl-rz");
     if (zone) { keySize(e, zone); return; }
+    if (gridArrow(e)) return;
     if (linkKey(e)) return;
     if (styleKey(e)) return;
     var gp = e.target.closest(".hl-grip");

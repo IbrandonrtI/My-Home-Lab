@@ -1,24 +1,41 @@
-  // ---- Grid editor (preview): the cards of every group on the Stats tab, laid out by GridStack ----
+  // ---- Grid editor: the cards of every group, and the row of charts on the Stats tab, laid out by GridStack ----
   // GridStack is loaded from the control panel while Edit mode is open, and is never part of the normal page. What it shows is saved by the panel as plain CSS Grid rules (24 columns, rows of 10 pixels), so the saved layout needs no script.
-  var GRID = { cols: 24, row: 10, gap: 4, min: 80 };
+  var GRID = { cols: 24, row: 10, gap: 4, min: 80 }, GRID_CHARTS = "@charts", GRID_CHART_IDS = ["docker-cpu", "docker-mem", "temp", "plays"];
+  var GRID_ICONS = {
+    lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
+    unlock: "M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2z",
+    reset: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"
+  };
   var HINT_GRID = "Drag a card by its handle at the top, and pull its edges or corners to resize. Save keeps it.";
   var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridBtn = null, gridMore = null;
 
-  function gridPref() { try { return window.localStorage.getItem("hl-grid") === "1"; } catch (e) { return true; } }
+  // The grid editor is the one that opens; the classic editor stays available from the bar and is remembered in this browser.
+  function gridPref() { try { return window.localStorage.getItem("hl-grid") !== "0"; } catch (e) { return true; } }
   function gridSetPref(on) { try { window.localStorage.setItem("hl-grid", on ? "1" : "0"); } catch (e) { /* the choice is only kept for this visit */ } }
-  function gridTab() { return !!document.querySelector('#layout-groups li.service[id^="stat-"]'); }
+  function gridTab() { return gridCandidates().length > 0; }
   function gridActive() { return gridLists.length > 0; }
   function gridWide() { return !window.matchMedia(NARROW).matches; }
 
-  // The groups whose cards the grid can take over: every card has an id (that is how the panel finds it), and none of them belongs to the panel itself.
+  // The charts of the Stats tab that can be arranged: the four that are drawn, once there is data for them.
+  function gridChartCards() {
+    var box = document.getElementById("hl-graphs");
+    if (!box || box.hidden || box.querySelector(".hl-dk-empty")) return [];
+    return Array.prototype.filter.call(box.querySelectorAll("[data-hl-graph]"), function (c) {
+      return GRID_CHART_IDS.indexOf(c.getAttribute("data-hl-graph")) >= 0 && c.getBoundingClientRect().width > 0;
+    });
+  }
+
+  // The groups whose cards the grid can take over: every card has an id (that is how the panel finds it), none of them belongs to the panel itself, and none is the Downloaders row, which opens and closes and so has no fixed height.
   function gridCandidates() {
     var out = [];
     groups().forEach(function (g) {
       var n = gname(g), gi = groupInfo(n), ul = listOf(g), cards = cardsOf(g);
       if (!n || !gi || gi.locked || !ul || !cards.length || ul.querySelectorAll(":scope > li").length !== cards.length) return;
-      if (!cards.every(function (c) { return c.id && /^[A-Za-z0-9_-]+$/.test(c.id) && !locked[c.getAttribute("data-name")]; })) return;
+      if (!cards.every(function (c) { return c.id && /^[A-Za-z0-9_-]+$/.test(c.id) && !NOSIZE[c.id] && !locked[c.getAttribute("data-name")]; })) return;
       out.push({ name: n, ul: ul, cards: cards });
     });
+    var charts = gridChartCards();
+    if (charts.length) out.push({ name: GRID_CHARTS, charts: true, box: document.getElementById("hl-graphs"), cards: charts });
     return out;
   }
 
@@ -50,13 +67,15 @@
 
   // Where every card is now, in cells of the grid. A list that already has a saved grid is measured from its own box; any other list is measured from the layout Homepage gave it, so the cards do not move when the grid takes over.
   function gridMeasure(L) {
-    var g = GRID, r = L.ul.getBoundingClientRect(), saved = window.getComputedStyle(L.ul).getPropertyValue("--hl-grid").trim() === "1";
+    var g = GRID, base = L.box || L.ul, r = base.getBoundingClientRect(), saved = window.getComputedStyle(base).getPropertyValue("--hl-grid").trim() === "1";
     var cw = (saved ? r.width : r.width + 2 * g.gap) / g.cols, ox = saved ? r.left + g.gap : r.left, oy = r.top;
     L.saved = saved;
-    return L.cards.map(function (li) {
-      var card = li.firstElementChild, b = card ? card.getBoundingClientRect() : li.getBoundingClientRect();
+    // A chart is measured where it is, before it is put into an item of its own; the lock of a chart is on the chart, the lock of a card on its list item.
+    var pairs = L.pairs || L.cards.map(function (li) { return { el: li, card: li.firstElementChild }; });
+    return pairs.map(function (p) {
+      var li = p.el, card = p.card, b = card ? card.getBoundingClientRect() : li.getBoundingClientRect();
       var minW = Math.max(1, Math.ceil((g.min + 2 * g.gap) / cw)), minH = Math.max(1, Math.ceil(((card ? gridNatural(card) : b.height) + 2 * g.gap) / g.row));
-      var it = { el: li, minW: minW, minH: minH, lock: window.getComputedStyle(li).getPropertyValue("--hl-lock").trim() === "1" };
+      var it = { el: li, minW: minW, minH: minH, lock: window.getComputedStyle(L.charts ? card : li).getPropertyValue("--hl-lock").trim() === "1" };
       if (!b.width || !b.height) { it.w = Math.min(g.cols, 12); it.h = minH; it.auto = true; return it; }
       it.w = Math.min(g.cols, Math.max(minW, Math.round((b.width + 2 * g.gap) / cw)));
       it.x = Math.min(g.cols - it.w, Math.max(0, Math.round((b.left - ox) / cw)));
@@ -66,17 +85,68 @@
     });
   }
 
-  function gridButton(cls, text, title, fn) {
-    var b = el("button", "hl-gtool " + cls, text);
+  // A small tool of a card: a picture, with its name written for screen readers and shown as a tip.
+  function gridButton(cls, text, title, fn, icon) {
+    var b = el("button", "hl-gtool " + cls);
     b.type = "button";
     b.title = title;
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor"></path></svg><span class="hl-glabel"></span>';
+    gridIcon(b, icon, text);
     b.addEventListener("pointerdown", function (e) { e.stopPropagation(); });
     b.addEventListener("click", function (e) { e.preventDefault(); e.stopPropagation(); fn(); });
     return b;
   }
 
+  function gridIcon(b, icon, text) {
+    b.querySelector("path").setAttribute("d", GRID_ICONS[icon]);
+    b.querySelector(".hl-glabel").textContent = text;
+    b.setAttribute("aria-label", text);
+  }
+
+  // The charts sit in two boxes that are not drawn, so for the grid they are put into a list of their own, one item each, and put back when the grid editor stops. Nothing is changed for good: the saved rules place them where they are.
+  function gridChartsPrepare(L) {
+    L.pairs = L.cards.map(function (c) {
+      var li = document.createElement("li");
+      li.id = "gc-" + c.getAttribute("data-hl-graph");
+      return { el: li, card: c };
+    });
+    L.measured = gridMeasure(L);
+    L.homes = L.cards.map(function (c) { return { card: c, parent: c.parentNode, next: c.nextSibling, reset: c.getAttribute("data-hl-reset") }; });
+    var ul = document.createElement("ul");
+    ul.className = "hl-gcharts";
+    L.pairs.forEach(function (p) {
+      var c = p.card;
+      Array.prototype.forEach.call(c.querySelectorAll(":scope > .hl-xgrip, :scope > .hl-xedit, :scope > .hl-rz"), function (n) { n.remove(); });
+      c.removeAttribute("data-hl-size");
+      c.setAttribute("data-hl-reset", "1");
+      p.el.appendChild(c);
+      ul.appendChild(p.el);
+    });
+    L.box.appendChild(ul);
+    L.ul = ul;
+    L.cards = L.pairs.map(function (p) { return p.el; });
+  }
+  function gridChartTools(li) {
+    var c = li.firstElementChild, id = c.getAttribute("data-hl-graph"), title = gtitle(c);
+    var gr = el("span", "hl-grip hl-cgrip");
+    gr.setAttribute("role", "button");
+    gr.tabIndex = 0;
+    gr.title = "Drag to move";
+    gr.setAttribute("aria-label", "Move " + title + ". Drag it, or press an arrow key.");
+    li.appendChild(gr);
+    var pen = el("button", "hl-cedit");
+    pen.type = "button";
+    pen.innerHTML = PENCIL_SVG;
+    pen.title = "Edit " + title;
+    pen.setAttribute("aria-label", "Edit " + title);
+    pen.addEventListener("click", function () { editGraph(id); });
+    li.appendChild(pen);
+  }
+  // The name a card has in the saved layout: its id, or for a chart the id of the chart.
+  function gridKey(li) { return li.id.replace(/^gc-/, ""); }
+
   function gridBuild(L) {
-    var g = GRID, items = gridMeasure(L);
+    var g = GRID, items = L.measured || gridMeasure(L);
     var panel = L.ul.parentElement;
     L.keep = { panel: panel.getAttribute("style"), ul: L.ul.getAttribute("style"), li: items.map(function (it) { return it.el.getAttribute("style"); }) };
     L.order = L.cards.map(function (c) { return c.getAttribute("data-name"); });
@@ -98,12 +168,13 @@
       if (it.lock) { li.setAttribute("gs-locked", "true"); li.setAttribute("gs-no-move", "true"); li.setAttribute("gs-no-resize", "true"); li.classList.add("hl-glocked"); }
       Array.prototype.forEach.call(li.querySelectorAll(":scope > .hl-rz"), function (z) { z.remove(); });
       li.removeAttribute("data-hl-size");
+      if (L.charts) gridChartTools(li);
       var tools = el("span", "hl-gtools");
-      tools.appendChild(gridButton("hl-glockbtn", it.lock ? "Unlock" : "Lock", "Lock this card so it cannot be moved or resized", function () { gridLock(L, li); }));
-      tools.appendChild(gridButton("hl-gresetbtn", "Reset", "Put this card back where it was when Edit mode was opened", function () { gridReset(L, li); }));
+      tools.appendChild(gridButton("hl-glockbtn", it.lock ? "Unlock" : "Lock", "Lock this card so it cannot be moved or resized", function () { gridLock(L, li); }, it.lock ? "unlock" : "lock"));
+      tools.appendChild(gridButton("hl-gresetbtn", "Reset", "Put this card back where it was when Edit mode was opened", function () { gridReset(L, li); }, "reset"));
       li.appendChild(tools);
     });
-    panel.style.setProperty("overflow", "clip", "important");
+    if (!L.charts) panel.style.setProperty("overflow", "clip", "important");
     L.gs = window.GridStack.init({
       column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
       handle: ".hl-cgrip", draggable: { handle: ".hl-cgrip", appendTo: "body", scroll: false }, resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
@@ -111,7 +182,7 @@
     L.gs.on("dragstart resizestart", function () { document.documentElement.classList.add("hl-dragmode"); });
     L.touched = {};
     L.gs.on("dragstop resizestop", function (e, el) {
-      if (el && el.id) L.touched[el.id] = true;
+      if (el && el.id) L.touched[gridKey(el)] = true;
       document.documentElement.classList.remove("hl-dragmode");
       refresh();
     });
@@ -124,7 +195,7 @@
   function gridLayout(L) {
     var out = gridNodes(L).map(function (li) {
       var n = li.gridstackNode;
-      return { id: li.id, x: n.x, y: n.y, w: n.w, h: n.h, lock: !!n.locked };
+      return { id: gridKey(li), x: n.x, y: n.y, w: n.w, h: n.h, lock: !!n.locked };
     });
     out.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
     return out;
@@ -145,30 +216,50 @@
     L.gs.update(li, { locked: on, noMove: on, noResize: on });
     li.classList.toggle("hl-glocked", on);
     var b = li.querySelector(".hl-glockbtn");
-    if (b) b.textContent = on ? "Unlock" : "Lock";
+    if (b) gridIcon(b, on ? "unlock" : "lock", on ? "Unlock" : "Lock");
     refresh();
   }
   // Puts one card back and then also the cards that were only pushed away by it, where their old place is free.
   function gridReset(L, li) {
-    var base = JSON.parse(L.start), was = base.filter(function (n) { return n.id === li.id; })[0];
+    var base = JSON.parse(L.start), key = gridKey(li), was = base.filter(function (n) { return n.id === key; })[0];
+    function elOf(id) { return document.getElementById(L.charts ? "gc-" + id : id); }
     if (!was || li.gridstackNode.locked) return;
-    delete L.touched[li.id];
+    delete L.touched[key];
     L.gs.update(li, { x: was.x, y: was.y, w: was.w, h: was.h });
     function free(a, id) {
       return !L.gs.engine.nodes.some(function (n) {
-        return n.el.id !== id && a.x < n.x + n.w && n.x < a.x + a.w && a.y < n.y + n.h && n.y < a.y + a.h;
+        return gridKey(n.el) !== id && a.x < n.x + n.w && n.x < a.x + a.w && a.y < n.y + n.h && n.y < a.y + a.h;
       });
     }
     for (var pass = 0; pass < base.length; pass++) {
       var moved = false;
       base.forEach(function (b) {
-        var el = document.getElementById(b.id), n = el && el.gridstackNode;
+        var el = elOf(b.id), n = el && el.gridstackNode;
         if (!n || n.locked || L.touched[b.id] || (n.x === b.x && n.y === b.y && n.w === b.w && n.h === b.h)) return;
         if (free(b, b.id)) { L.gs.update(el, { x: b.x, y: b.y, w: b.w, h: b.h }); moved = true; }
       });
       if (!moved) break;
     }
     refresh();
+  }
+
+  // The arrow keys on the handle of a card move it one column or three rows (30 pixels); with Shift they make it that much wider or taller.
+  function gridArrow(e) {
+    var gp = e.target.closest && e.target.closest(".hl-cgrip"), li = gp && gp.parentNode;
+    if (!gp || !gridActive() || !li || !li.gridstackNode || !gridOwns(li)) return false;
+    var step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[e.key];
+    if (!step) return true;
+    e.preventDefault();
+    var L = gridLists.filter(function (x) { return x.ul === li.parentNode; })[0], n = li.gridstackNode;
+    if (!L) return true;
+    if (n.locked) { say("This card is locked. Unlock it to move it.", true); return true; }
+    if (e.shiftKey) L.gs.update(li, { w: Math.min(GRID.cols - n.x, Math.max(n.minW || 1, n.w + step[0])), h: Math.max(n.minH || 1, n.h + step[1]) });
+    else L.gs.update(li, { x: Math.min(GRID.cols - n.w, Math.max(0, n.x + step[0])), y: Math.max(0, n.y + step[1]) });
+    L.touched[gridKey(li)] = true;
+    gp.focus();
+    say("Now at column " + (li.gridstackNode.x + 1) + ", row " + (li.gridstackNode.y + 1) + ", " + li.gridstackNode.w + " columns wide.");
+    refresh();
+    return true;
   }
 
   function gridOut() {
@@ -180,11 +271,23 @@
     return out;
   }
 
+  // The charts go back into the boxes they were drawn in, in their old order.
+  function gridChartsRestore(L) {
+    L.homes.slice().reverse().forEach(function (h) {
+      h.parent.insertBefore(h.card, h.next && h.next.parentNode === h.parent ? h.next : null);
+      h.card.classList.remove("grid-stack-item-content");
+      if (h.reset === null) h.card.removeAttribute("data-hl-reset"); else h.card.setAttribute("data-hl-reset", h.reset);
+    });
+    L.ul.remove();
+    if (L.keep.panel === null) L.box.removeAttribute("style"); else L.box.setAttribute("style", L.keep.panel);
+  }
+
   function gridStop() {
     gridTok++;
     gridLists.forEach(function (L) {
       try {
         L.gs.destroy(false);
+        if (L.charts) { gridChartsRestore(L); return; }
         L.ul.classList.remove("grid-stack");
         Array.prototype.slice.call(L.ul.classList).forEach(function (c) { if (/^gs-\d+$/.test(c)) L.ul.classList.remove(c); });
         if (L.keep.ul === null) L.ul.removeAttribute("style"); else L.ul.setAttribute("style", L.keep.ul);
@@ -223,6 +326,7 @@
       var lists = gridCandidates();
       if (!lists.length) return;
       document.documentElement.classList.add("hl-gridon");
+      lists.forEach(function (L) { if (L.charts) gridChartsPrepare(L); });
       lists.forEach(gridBuild);
       gridLists = lists;
       gridBase();
@@ -258,7 +362,7 @@
   }
 
   function gridBar() {
-    gridBtn = el("button", "hl-eb", "Grid editor (preview)");
+    gridBtn = el("button", "hl-eb", "Classic editor");
     gridBtn.type = "button";
     gridBtn.addEventListener("click", gridToggle);
     gridMore = { wipe: el("button", "hl-eb", "Reset grid") };
@@ -271,8 +375,8 @@
     if (!gridBtn) return;
     var here = mode && gridTab();
     gridBtn.hidden = !here;
-    gridBtn.textContent = gridPref() ? "Classic editor" : "Grid editor (preview)";
-    gridBtn.title = gridPref() ? "Go back to the classic editor on this tab" : "Arrange the cards of this tab on a grid (preview)";
+    gridBtn.textContent = gridPref() ? "Classic editor" : "Grid editor";
+    gridBtn.title = gridPref() ? "Use the classic editor on this browser" : "Arrange the cards of this tab on a grid";
     gridBtn.disabled = busy;
     var saved = gridLists.some(function (L) { return L.saved; });
     gridMore.wipe.hidden = !(here && gridActive() && saved);
