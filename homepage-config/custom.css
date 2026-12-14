@@ -1534,37 +1534,37 @@ html.hl-jf-side #hl-jf-slot { display: block; flex: 1 1 auto; min-height: 340px;
 /* The four charts sit in one box that wraps, so each can be moved and sized on its own (Edit mode). The two sections that draw them add no box of their own. */
 #hl-graphs { display: flex; flex-flow: row wrap; align-items: stretch; gap: 12px; margin: 14px var(--lk-side) 6px; }
 #hl-graphs[hidden], #hl-docker[hidden], #hl-history[hidden] { display: none; }
-#hl-graphs > :is(#hl-docker, #hl-history) { display: contents; }
+#hl-graphs > :is(#hl-docker, #hl-history, .hl-gcharts) { display: contents; }
 #hl-graphs .hl-dk-card { flex: 1 1 calc(50% - 6px); box-sizing: border-box; display: flex; flex-direction: column; }
-:is(#hl-docker, #hl-history) .hl-dk-empty { flex: 1 1 100%; margin: 0; padding: 18px; text-align: center; color: var(--lk-muted); font-size: 0.9rem; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a)); }
-:is(#hl-docker, #hl-history) .hl-dk-card { min-width: 0; padding: 12px 16px 10px; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a)); box-shadow: 0 16px 36px -22px rgba(var(--lk-shadow, 0, 0, 0), 0.75), var(--lk-rim, 0 0 0 0 transparent); -webkit-backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); font-variant-numeric: tabular-nums; }
-:is(#hl-docker, #hl-history) .hl-dk-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
-:is(#hl-docker, #hl-history) .hl-dk-head b { font-size: 0.95rem; font-weight: 650; color: var(--lk-text); }
-:is(#hl-docker, #hl-history) .hl-dk-now { font-size: 1.3rem; font-weight: 650; color: var(--lk-text); }
-:is(#hl-docker, #hl-history) .hl-dk-head small { margin-left: auto; font-size: 0.75rem; color: var(--lk-muted); }
-:is(#hl-docker, #hl-history) .hl-dk-plot { position: relative; flex: 1 1 120px; min-height: 120px; margin: 16px 0 0 46px; cursor: crosshair; }
-:is(#hl-docker, #hl-history) .hl-dk-plot svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-:is(#hl-docker, #hl-history) .hl-dk-grid { stroke: rgba(var(--lk-ink, 255, 255, 255), 0.14); stroke-dasharray: 3 4; }
-:is(#hl-docker, #hl-history) .hl-dk-y { position: absolute; left: -46px; width: 40px; text-align: right; transform: translateY(50%); font-size: 11px; line-height: 1; color: var(--lk-muted); pointer-events: none; }
-:is(#hl-docker, #hl-history) .hl-dk-line { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(var(--lk-ink, 255, 255, 255), 0.45); pointer-events: none; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-empty { flex: 1 1 100%; margin: 0; padding: 18px; text-align: center; color: var(--lk-muted); font-size: 0.9rem; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a)); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-card { min-width: 0; padding: 12px 16px 10px; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a)); box-shadow: 0 16px 36px -22px rgba(var(--lk-shadow, 0, 0, 0), 0.75), var(--lk-rim, 0 0 0 0 transparent); -webkit-backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); font-variant-numeric: tabular-nums; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-head b { font-size: 0.95rem; font-weight: 650; color: var(--lk-text); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-now { font-size: 1.3rem; font-weight: 650; color: var(--lk-text); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-head small { margin-left: auto; font-size: 0.75rem; color: var(--lk-muted); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-plot { position: relative; flex: 1 1 120px; min-height: 120px; margin: 16px 0 0 46px; cursor: crosshair; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-plot svg { display: block; position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-grid { stroke: rgba(var(--lk-ink, 255, 255, 255), 0.14); stroke-dasharray: 3 4; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-y { position: absolute; left: -46px; width: 40px; text-align: right; transform: translateY(50%); font-size: 11px; line-height: 1; color: var(--lk-muted); pointer-events: none; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-line { position: absolute; top: 0; bottom: 0; width: 1px; background: rgba(var(--lk-ink, 255, 255, 255), 0.45); pointer-events: none; }
 /* The hover box is solid and uses the pop-up colors (the same as the bell and the search box), so its text stays readable on a light or a dark theme. */
-:is(#hl-docker, #hl-history) .hl-dk-tip { position: absolute; top: 4px; z-index: 3; min-width: 170px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.18); background: color-mix(in srgb, rgb(var(--lk-accent, 138, 180, 255)) 11%, var(--lk-popbase, #0b101c)); box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.6); font-size: 12px; color: var(--lk-hi, #f3f6fb); pointer-events: none; }
-:is(#hl-docker, #hl-history) .hl-dk-tip .hl-dk-row span, :is(#hl-docker, #hl-history) .hl-dk-tip .hl-dk-sub { color: var(--lk-popmuted, #bcc6d6); }
-:is(#hl-docker, #hl-history) .hl-dk-tip b { display: block; margin-bottom: 5px; font-weight: 650; }
-:is(#hl-docker, #hl-history) .hl-dk-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; line-height: 1.5; }
-:is(#hl-docker, #hl-history) .hl-dk-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lk-muted); }
-:is(#hl-docker, #hl-history) .hl-dk-row em { font-style: normal; font-weight: 600; }
-:is(#hl-docker, #hl-history) .hl-dk-row i { display: inline-block; width: 8px; height: 8px; border-radius: 3px; }
-:is(#hl-docker, #hl-history) .hl-dk-x { display: flex; justify-content: space-between; margin: 5px 0 0 46px; font-size: 11px; color: var(--lk-muted); }
-:is(#hl-docker, #hl-history) .hl-dk-sub { display: flex; justify-content: space-between; gap: 12px; padding-left: 16px; font-size: 11.5px; line-height: 1.45; color: var(--lk-muted); }
-:is(#hl-docker, #hl-history) .hl-dk-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-:is(#hl-docker, #hl-history) .hl-dk-sub em { font-style: normal; flex: none; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-tip { position: absolute; top: 4px; z-index: 3; min-width: 170px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.18); background: color-mix(in srgb, rgb(var(--lk-accent, 138, 180, 255)) 11%, var(--lk-popbase, #0b101c)); box-shadow: 0 10px 28px -10px rgba(0, 0, 0, 0.6); font-size: 12px; color: var(--lk-hi, #f3f6fb); pointer-events: none; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-tip .hl-dk-row span, :is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-tip .hl-dk-sub { color: var(--lk-popmuted, #bcc6d6); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-tip b { display: block; margin-bottom: 5px; font-weight: 650; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-row { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; align-items: center; gap: 8px; line-height: 1.5; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--lk-muted); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-row em { font-style: normal; font-weight: 600; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-row i { display: inline-block; width: 8px; height: 8px; border-radius: 3px; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-x { display: flex; justify-content: space-between; margin: 5px 0 0 46px; font-size: 11px; color: var(--lk-muted); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-sub { display: flex; justify-content: space-between; gap: 12px; padding-left: 16px; font-size: 11.5px; line-height: 1.45; color: var(--lk-muted); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-sub span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-sub em { font-style: normal; flex: none; }
 @media (max-width: 1000px) { #hl-graphs .hl-dk-card { flex-basis: 100%; } }
-:is(#hl-docker, #hl-history) .hl-hx-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 0.75rem; color: var(--lk-muted); }
-:is(#hl-docker, #hl-history) .hl-hx-key span { display: inline-flex; align-items: center; gap: 6px; }
-:is(#hl-docker, #hl-history) .hl-hx-key i { display: inline-block; width: 8px; height: 8px; border-radius: 3px; }
-:is(#hl-docker, #hl-history) .hl-hx-wait { margin: 10px 0 6px; padding: 22px 8px; text-align: center; color: var(--lk-muted); font-size: 0.88rem; border-radius: 12px; border: 1px dashed var(--lk-line); }
-@media (max-width: 700px) { :is(#hl-docker, #hl-history) .hl-dk-plot { flex-basis: 100px; min-height: 100px; } }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-hx-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 0.75rem; color: var(--lk-muted); }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-hx-key span { display: inline-flex; align-items: center; gap: 6px; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-hx-key i { display: inline-block; width: 8px; height: 8px; border-radius: 3px; }
+:is(#hl-docker, #hl-history, .hl-gcharts) .hl-hx-wait { margin: 10px 0 6px; padding: 22px 8px; text-align: center; color: var(--lk-muted); font-size: 0.88rem; border-radius: 12px; border: 1px dashed var(--lk-line); }
+@media (max-width: 700px) { :is(#hl-docker, #hl-history, .hl-gcharts) .hl-dk-plot { flex-basis: 100px; min-height: 100px; } }
 
 html.hl-player-min #inner_wrapper #navidrome-card .service-title { cursor: pointer; }
 html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { content: "Open the player"; margin-left: 12px; font-size: 0.8rem; font-weight: 500; color: var(--lk-muted); }
@@ -1978,13 +1978,18 @@ html.hl-gridon li.grid-stack-item.hl-glocked > :first-child { outline-style: sol
 html.hl-gridon li.grid-stack-item.hl-glocked > .hl-cgrip { display: none; }
 .hl-gtools { position: absolute; top: 15px; left: calc(50% + 32px); z-index: 121; display: none; gap: 4px; }
 html.hl-gridon li.grid-stack-item:has(> .hl-cedit) > .hl-gtools { left: calc(50% + 70px); }
+/* On a card too narrow for the handle row, Lock and Reset go one row down, at the right, so they stay inside the card. */
+html.hl-gridon li.grid-stack-item { container-type: inline-size; }
+@container (max-width: 199px) { html.hl-gridon li.grid-stack-item > .hl-gtools { left: auto; right: 10px; top: 46px; } }
+@container (max-width: 279px) { html.hl-gridon li.grid-stack-item:has(> .hl-cedit) > .hl-gtools { left: auto; right: 10px; top: 46px; } }
 html.hl-gridon li.grid-stack-item:hover > .hl-gtools, html.hl-gridon li.grid-stack-item:focus-within > .hl-gtools, html.hl-gridon li.grid-stack-item.hl-glocked > .hl-gtools { display: flex; }
 .hl-gtool { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; padding: 0; border-radius: 9px; border: 1px solid var(--lk-line, rgba(255, 255, 255, 0.25)); background: rgba(var(--lk-glass, 20, 24, 36), 0.92); color: var(--lk-text, #fff); font: inherit; font-size: 0.7rem; cursor: pointer; }
 .hl-gtool svg { width: 14px; height: 14px; pointer-events: none; }
 .hl-gtool .hl-glabel { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hl-gtool:hover, .hl-gtool:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
 /* The charts are put in a list of their own while they are arranged; the box that holds them stops being a row that wraps, and keeps the negative margins of the list inside it. */
-html.hl-gridon #hl-graphs:has(> .hl-gcharts) { display: flow-root !important; }
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper #hl-graphs:has(> .hl-gcharts) { display: flow-root !important; height: auto !important; margin: 14px var(--lk-side) 6px !important; }
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper #hl-graphs .hl-gcharts > li > [data-hl-graph] { margin: 0 !important; }
 /* No text is picked up while a card is pulled over the page. */
 html.hl-gridon #inner_wrapper { -webkit-user-select: none; user-select: none; }
 .hl-editbar.hl-unsaved .hl-edit-msg::before { content: "\25CF  Unsaved changes. "; color: #fbbf24; font-weight: 600; }
