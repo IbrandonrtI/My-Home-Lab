@@ -1,6 +1,6 @@
   // ---- Grid editor: the cards of every group, and the row of charts on the Stats tab, laid out by GridStack ----
-  // GridStack is loaded from the control panel while Edit mode is open, and is never part of the normal page. What it shows is saved by the panel as plain CSS Grid rules (24 columns, rows of 10 pixels), so the saved layout needs no script.
-  var GRID = { cols: 24, row: 10, gap: 4, min: 80 }, GRID_CHARTS = "@charts", GRID_CHART_IDS = ["docker-cpu", "docker-mem", "temp", "plays"];
+  // GridStack is loaded from the control panel while Edit mode is open, and is never part of the normal page. What it shows is saved by the panel as plain CSS Grid rules (24 columns, rows of 5 pixels), so the saved layout needs no script.
+  var GRID = { cols: 24, row: 5, gap: 4, min: 80 }, GRID_CHARTS = "@charts", GRID_CHART_IDS = ["docker-cpu", "docker-mem", "temp", "plays"];
   var GRID_ICONS = {
     lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
     unlock: "M12 17c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm6-9h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6h1.9c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2z",
@@ -243,11 +243,11 @@
     refresh();
   }
 
-  // The arrow keys on the handle of a card move it one column or three rows (30 pixels); with Shift they make it that much wider or taller.
+  // The arrow keys on the handle of a card move it one column or six rows (30 pixels); with Shift they make it that much wider or taller.
   function gridArrow(e) {
     var gp = e.target.closest && e.target.closest(".hl-cgrip"), li = gp && gp.parentNode;
     if (!gp || !gridActive() || !li || !li.gridstackNode || !gridOwns(li)) return false;
-    var step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -3], ArrowDown: [0, 3] }[e.key];
+    var step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -6], ArrowDown: [0, 6] }[e.key];
     if (!step) return true;
     e.preventDefault();
     var L = gridLists.filter(function (x) { return x.ul === li.parentNode; })[0], n = li.gridstackNode;

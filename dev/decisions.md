@@ -295,8 +295,8 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 
 - The classic editor keeps hitting rules of the real page that the test pages do not have, because it changes the sizes of cards with CSS on top of a flowing layout. A dedicated layout engine, GridStack (MIT, 99 KB, 27 KB compressed), is tried instead, only on the Stats tab and only when the user switches it on (**Grid editor (preview)** in the Edit bar). The classic editor stays untouched for everything else, so there are never two engines on one page.
 - GridStack is used only while editing. It is served by the control panel (`ui/gridstack.js`, `ui/gridstack.css`) and loaded when the editor is switched on, so the normal page and `custom.js` do not carry it.
-- A group of cards is a grid of 24 columns with rows of 10 pixels and 4 pixels around each card. Cards move only inside their group, are moved by their existing handle, and are resized from 8 places. Gravity is off: a card stays where it is dropped and a freed place stays empty. Other cards only move when a card is dropped or resized onto them, and then they are pushed out of the way (edit-mode-63).
-- The start positions are measured from the layout the page has (or from the saved grid), so nothing moves when the editor opens, apart from the rounding of heights to 10 pixels. The least height of a card is the height its content needs; the least width is 80 px.
+- A group of cards is a grid of 24 columns with rows of 5 pixels (10 pixels until edit-mode-65) and 4 pixels around each card. Cards move only inside their group, are moved by their existing handle, and are resized from 8 places. Gravity is off: a card stays where it is dropped and a freed place stays empty. Other cards only move when a card is dropped or resized onto them, and then they are pushed out of the way (edit-mode-63).
+- The start positions are measured from the layout the page has (or from the saved grid), so nothing moves when the editor opens, apart from the rounding of heights to 5 pixels. The least height of a card is the height its content needs; the least width is 80 px.
 - Save writes plain CSS Grid rules in a block of its own in `custom.css` (`homelab grid`; four ids of weight so they win over the sizes block and the theme), with the position, size and lock of every card, by card id. Windows of 700 px and below keep the stacked layout. The sizes and flow rule that the classic editor saved for the cards of a group are removed with the same Undo step, because the grid replaces them.
 - A lock is saved as `--hl-lock: 1` on the card; the editor reads it back from the page.
 
@@ -339,4 +339,16 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 - The chart styles (`.hl-dk-card`, `.hl-dk-head`, `.hl-dk-plot` and the rest) apply in `.hl-gcharts` too, not only in `#hl-docker` and `#hl-history`. The grid editor moves the charts into that list, and without this they lost their card look, their legend and their axes while it was open.
 - While the grid editor holds the charts, `#hl-graphs` is a plain box again, with the height of its list and the margins it has without a saved layout. The rule is as heavy as the saved `homelab grid` rules (four ids), so a saved chart layout no longer turns the box into a 24-column grid under the editor; that had squeezed the charts to 15 px wide. The margin of a saved chart is set to 0 there for the same reason.
 - On a card narrower than the handle row (under 280 px with a pencil, under 200 px without), Lock and Reset sit one row lower at the right edge of the card. They had stuck out of a half-width card, where the resize zone of the group covered Reset so it could not be pressed. The card is a CSS container for this (`container-type: inline-size`), only while the grid editor is on.
-- Not changed: a card taller than a whole number of 10 px rows grows to the next row in the grid editor (117 px becomes 122 px), so the third card of a column sits up to about 15 px lower than in the classic editor. Rows of 5 px would remove this, but they change the saved format, the panel and the tests, so it is left for a separate change.
+- Left open in edit-mode-65 and done in edit-mode-67 (below): a card taller than a whole number of 10 px rows grew to the next row in the grid editor (117 px became 122 px), so the third card of a column sat up to about 15 px lower than in the classic editor.
+
+## The grid has rows of 5 pixels (edit-mode-67)
+
+**Decision.**
+
+- The rows of the grid are 5 pixels high, not 10. A card is now off by 3 pixels at most when the editor opens (it was 5), so the third card of a column no longer ends up 15 to 19 px lower than in the normal view (live test run 25, step AK1).
+- The saved layout counts rows, so the numbers change. A mark written by the panel now starts with `r5;`, as in `/* grid:Files & Photos|r5;immich-card:0,0,12,25,0 */`. A mark without it is read as rows of 10 pixels and its `y` and `h` are doubled, so a layout saved before this change opens the same way. It is rewritten in the new form the next time that tab is saved.
+- The most rows are now 400 (it was 200), the default height of a card is 14 rows and of a chart 24 rows, and the arrow keys on the handle move six rows (30 pixels) as before.
+
+**Why.** Rounding to whole rows is what moved the cards, and half the row size halves the error. The change to the saved format is small, and old layouts are converted when they are read, so nothing has to be saved again.
+
+**Not changed.** Heights still round to the nearest row, and a card is never made shorter than its content.

@@ -141,7 +141,7 @@ class GridEditor(base.EditMode):
         page.mouse.move(2, 2)
         page.wait_for_timeout(450)
         after = self.node(page, "immich-card")
-        self.assertLessEqual(abs((after[1] - before[1]) - 20), 3, (before, after))
+        self.assertLessEqual(abs((after[1] - before[1]) - 40), 6, (before, after))
         self.assertLessEqual(abs(page.evaluate("document.getElementById('inner_wrapper').scrollTop") - top), 30)
 
     def test_the_handle_and_the_buttons_of_every_card_are_on_top_and_the_top_edge_stays_free(self):
@@ -240,7 +240,7 @@ class GridEditor(base.EditMode):
         self.pull_edge(page, "immich-card", "s", 0, 80)
         a1, b1 = self.node(page, "immich-card"), self.node(page, "nextcloud-card")
         self.assertEqual(a1[2], a0[2])
-        self.assertEqual(a1[3], a0[3] + 8)
+        self.assertEqual(a1[3], a0[3] + 16)
         self.assertEqual(b1[3], b0[3])
         self.assertEqual(self.boxes(page, ["nextcloud-card"])["nextcloud-card"][2], w0)
         self.assertGreaterEqual(b1[1], a1[1] + a1[3])
@@ -409,6 +409,11 @@ class GridEditor(base.EditMode):
         for cid, b in before.items():
             now = self.boxes(page, [cid])[cid]
             self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10, (cid, b, now))
+            if cid != "jellyfin-card":
+                self.assertLessEqual(abs(now[3] - b[3]), 6, (cid, b, now))  # rows of 5 pixels: a card is off by 3 pixels at most, not 5
+        for top, low in (("tailscale-card", "adguard-card"), ("immich-card", "nextcloud-card")):
+            now = self.boxes(page, [top, low])
+            self.assertLessEqual(abs((now[low][1] - now[top][1]) - (before[low][1] - before[top][1])), 6, (top, low, before, now))
         self.pull_edge(page, "immich-card", "e", -300, 0)
         self.pull_edge(page, "nextcloud-card", "e", -300, 0)
         self.move(page, "#nextcloud-card .hl-cgrip", 200, -40)
@@ -463,11 +468,11 @@ class GridEditor(base.EditMode):
         page.keyboard.press("ArrowRight")
         page.keyboard.press("ArrowDown")
         b = self.node(page, "immich-card")
-        self.assertEqual((b[0], b[1]), (a[0] + 1, a[1] + 3))
+        self.assertEqual((b[0], b[1]), (a[0] + 1, a[1] + 6))
         page.keyboard.press("Shift+ArrowDown")
         page.keyboard.press("Shift+ArrowRight")
         c = self.node(page, "immich-card")
-        self.assertEqual((c[2], c[3]), (b[2] + 1, b[3] + 3))
+        self.assertEqual((c[2], c[3]), (b[2] + 1, b[3] + 6))
         page.keyboard.press("ArrowLeft")
         page.keyboard.press("ArrowLeft")
         page.keyboard.press("ArrowLeft")

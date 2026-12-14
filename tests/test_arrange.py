@@ -166,15 +166,24 @@ class Arrange(unittest.TestCase):
         self.assertFalse([k for k in self.p.sizes_get(css) if k.startswith("graph:")])
         self.assertIn('#hl-graphs [data-hl-graph="plays"] { grid-column: 13 / span 12 !important; grid-row: 1 / span 23 !important; --hl-lock: 1; }', css)
         self.assertIn("#hl-graphs { --hl-grid: 1; display: grid !important;", css)
-        self.assertIn("height: 440px !important", css)
+        self.assertIn("height: 220px !important", css)
         self.assertEqual(self.p.undo(), "Dashboard arranged")
         self.assertIn("graph:temp", self.p.sizes_get(self.p.read(self.p.CSS)))
 
     def test_the_layout_of_the_charts_is_read_back_and_can_be_taken_away(self):
         self.charts([self.chart("temp", 0, 0, 24, 20)])
+        time.sleep(0.01)
         self.assertEqual(self.p.grid_get(self.p.read(self.p.CSS))["@charts"][0]["w"], 24)
+        time.sleep(0.01)
         self.p.api_arrange({"tab": "Stats", "groups": [], "grids": {"@charts": None}})
         self.assertNotIn("homelab grid", self.p.read(self.p.CSS))
+
+    def test_a_layout_saved_with_rows_of_ten_pixels_is_read_as_rows_of_five(self):
+        old = "/* >>> homelab grid >>> written by the control panel; change it with Edit on the dashboard */\n/* grid:@charts|temp:0,2,12,10,0;plays:12,0,12,10,1 */\n/* <<< homelab grid <<< */\n"
+        got = self.p.grid_get(old)["@charts"]
+        self.assertEqual([(i["id"], i["x"], i["y"], i["w"], i["h"], i["lock"]) for i in got], [("temp", 0, 4, 12, 20, False), ("plays", 12, 0, 12, 20, True)])
+        new = self.p.grid_get(self.p.grid_put("", {"@charts": got}))["@charts"]
+        self.assertEqual(new, got)
 
     def test_a_chart_layout_with_an_unknown_chart_or_a_bad_place_is_refused(self):
         for bad in ([self.chart("nope", 0, 0, 12, 20)], [self.chart("temp", 20, 0, 12, 20)], [self.chart("temp", 0, 0, 12, 20), self.chart("plays", 6, 5, 12, 20)], [self.chart("temp", 0, 0, 12, 20), self.chart("temp", 12, 0, 12, 20)], [self.chart("temp", 0, 0, 0, 20)]):
