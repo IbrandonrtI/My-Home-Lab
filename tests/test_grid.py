@@ -175,37 +175,19 @@ class GridEditor(base.EditMode):
         self.assertGreaterEqual(after[3], -1, after)
         self.assertLessEqual(abs(after[4]), 1, after)
 
-    def test_the_grid_opens_by_default_the_classic_editor_comes_back_and_is_remembered(self):
+    def test_the_grid_opens_by_default_and_there_is_no_button_for_the_classic_editor(self):
         page = self.open(1440, "stats.html")
+        # A browser that chose the classic editor with the old button opens the grid too.
+        page.evaluate("localStorage.setItem('hl-grid', '0')")
+        page.reload()
+        page.wait_for_selector("#hl-editbtn", state="attached")
         self.edit(page)
         page.wait_for_selector("html.hl-gridon", timeout=15000)
         page.wait_for_timeout(500)
         self.assertEqual(page.locator("ul.grid-stack").count(), 3)  # two groups of cards and the charts
-        self.btn(page, "Classic editor").click()
-        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
-        self.assertGreater(page.locator(".hl-rz").count(), 0)
-        self.assertEqual(page.locator("ul.grid-stack, .ui-resizable-handle, .hl-gtools, .hl-gcharts").count(), 0)
+        self.assertEqual(self.btn(page, "Classic editor").count() + self.btn(page, "Grid editor").count(), 0)
+        self.assertIsNone(page.evaluate("localStorage.getItem('hl-grid')"))
         self.assertFalse(self.btn(page, "Save").is_enabled())
-        page.wait_for_timeout(500)
-        before = self.boxes(page)
-        self.btn(page, "Grid editor").click()
-        page.wait_for_selector("html.hl-gridon")
-        page.wait_for_timeout(500)
-        for cid, b in before.items():
-            now = self.boxes(page, [cid])[cid]
-            if cid != "stat-one":
-                # Cards below the charts move by the rounding of the chart rows to rows of 10 pixels.
-                self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10 and abs(now[1] - b[1]) <= 6, (cid, b, now))
-        self.btn(page, "Classic editor").click()
-        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
-        # The choice is kept in this browser: the next visit opens the classic editor.
-        self.btn(page, "Cancel").click()
-        page.reload()
-        page.wait_for_selector("#hl-editbtn", state="attached")
-        self.btn(page, "Edit").click()
-        page.wait_for_selector("html.hl-editing", timeout=15000)
-        page.wait_for_timeout(600)
-        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
         self.assertEqual(self.errors, [])
 
     def test_a_card_is_moved_by_its_handle_only_and_nothing_overlaps(self):
@@ -278,6 +260,14 @@ class GridEditor(base.EditMode):
         self.assertEqual(self.rel(want), self.rel(again))
         self.assertFalse(self.btn(page, "Save").is_enabled())
         self.assertEqual(self.errors, [])
+
+    def test_the_edge_of_a_group_is_not_covered_by_the_cards_of_the_group_beside_it(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        hits = page.evaluate("""() => [...document.querySelectorAll('.services-group[data-hl-size] > .hl-rz-e, .services-group[data-hl-size] > .hl-rz-se')].filter(z => z.getBoundingClientRect().width > 0).map(z => {
+            z.scrollIntoView({ block: 'center' }); const r = z.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return [z.parentNode.getAttribute('data-hl-group'), z.className, t === z]; })""")
+        self.assertGreater(len(hits), 0)
+        self.assertEqual([h for h in hits if not h[2]], [])
 
     def test_same_size_shares_the_row_and_gives_every_card_the_tallest_height(self):
         page = self.open(1440, "stats.html")
@@ -403,9 +393,13 @@ class GridEditor(base.EditMode):
 
     def test_cancel_saves_nothing_and_the_old_sizes_of_the_cards_are_replaced_by_the_grid(self):
         page = self.open(1440, "stats.html")
+        # A size saved by the classic editor, as an older page has it.
+        page.evaluate("localStorage.setItem('hl-classic', '1')")
+        page.reload()
+        page.wait_for_selector("#hl-editbtn", state="attached")
         self.edit(page)
-        self.btn(page, "Classic editor").click()
-        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
+        page.wait_for_timeout(500)
+        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
         x, y = self.centre(page, "#immich-card .hl-rz-s")
         page.mouse.move(x, y)
         page.mouse.down()
@@ -416,6 +410,7 @@ class GridEditor(base.EditMode):
         page.wait_for_function("!document.documentElement.classList.contains('hl-editing')", timeout=15000)
         self.assertIn("card:immich-card", self.saved_sizes())
         self.publish_css()
+        page.evaluate("localStorage.removeItem('hl-classic')")
         self.reload(page)
         page.wait_for_selector("#hl-editbtn", state="attached")
         self.grid(page)
@@ -553,12 +548,12 @@ class GridEditor(base.EditMode):
         for k, b in before.items():
             self.assertTrue(abs(now[k][0] - b[0]) <= 8 and abs(now[k][2] - b[2]) <= 12 and abs(now[k][1] - b[1]) <= 6, (k, b, now[k]))
         self.assertFalse(self.btn(page, "Save").is_enabled())
-        self.btn(page, "Classic editor").click()
-        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
+        self.btn(page, "Cancel").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-editing')", timeout=15000)
+        page.wait_for_function("() => document.querySelectorAll('#hl-graphs [data-hl-graph]').length === 4", timeout=15000)
         page.wait_for_timeout(400)
         self.assertEqual(page.locator("#hl-graphs .hl-gcharts, #hl-graphs .grid-stack-item-content, #hl-graphs [data-hl-reset]").count(), 0)
         self.assertEqual(page.evaluate("[...document.querySelectorAll('#hl-graphs [data-hl-graph]')].map(c => c.parentNode.id + ':' + c.getAttribute('data-hl-graph'))"), order)
-        self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xgrip").count(), 4)
         self.assertEqual(self.chart_boxes(page), before)
         self.assertEqual(self.errors, [])
 

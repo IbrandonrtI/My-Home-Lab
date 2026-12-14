@@ -2486,7 +2486,7 @@
       dirty = false;
       decorate();
       gridStart();
-      say(typeof note === "string" && note ? note : hintNow() + (window.matchMedia("(min-width: 1500px)").matches && document.getElementById("layout-groups") ? " The groups are shown in rows that wrap while you edit." : ""));
+      say(typeof note === "string" && note ? note : hintNow() + (window.matchMedia("(min-width: 1500px)").matches && document.getElementById("layout-groups") ? " Each group keeps its width while you edit; a group that no longer fits moves to the next row." : ""));
       draw();
     }).catch(function (err) {
       busy = false;
@@ -2543,6 +2543,7 @@
     });
     linkDecorate();
     graphDecorate();
+    keepGroups();
     westSync();
   }
   // The clock and the weather of the top bar, in a window from 1181 to 1479 px wide, where they sit in their own row. From 1480 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
@@ -2974,6 +2975,43 @@
   }
   function shareOf(n, w) { return Math.min(100, Math.max(SHARE_MIN, Math.round(w * 100 / rowRoom(n)))); }
   function shareKind(n) { var k = kindOf(n); return k === "group" || k === "bgroup"; }
+  // Edit mode shows the groups in rows that wrap, where a group without a width of its own stretches to fill its row. So that the groups stay where the normal page has them, and only the group that is pulled changes, every group keeps the width it has on the normal page (measured with the rows of Edit mode off for a moment). Such a width is not a change until a group is resized; then all of them are saved with it, so the page looks the same after Save.
+  var gkeep = {};
+  function keepGroups() {
+    var lg = document.getElementById("layout-groups");
+    if (!lg) return;
+    var todo = groups().filter(function (g) {
+      var key = g.getAttribute("data-hl-size");
+      return g.parentNode === lg && key && !gkeep[key] && !(key in sized) && !g.style.getPropertyValue("width") && g.offsetHeight > 0;
+    });
+    if (!todo.length) return;
+    var free = lg.classList.contains("hl-free");
+    if (free) lg.classList.remove("hl-free");
+    var widths = todo.map(function (g) { return cssBox(g).width; });
+    if (free) lg.classList.add("hl-free");
+    todo.forEach(function (g, i) { showSize(g, widths[i], 0); gkeep[g.getAttribute("data-hl-size")] = true; });
+  }
+  // After a group is resized, every kept width becomes a size to save, as a whole share of the row (the saved form). The nearest share is taken; if that would move a group to another row, the shares are rounded down instead, so the rows stay as they are.
+  function keepSnap() {
+    var todo = [];
+    Object.keys(gkeep).forEach(function (key) {
+      var g = null;
+      delete gkeep[key];
+      groups().some(function (n) { if (n.getAttribute("data-hl-size") === key) { g = n; return true; } return false; });
+      if (g && !(key in sized) && g.offsetHeight) todo.push({ key: key, g: g, room: rowRoom(g), w: cssBox(g).width });
+    });
+    function put(round) {
+      todo.forEach(function (t) {
+        var share = Math.max(SHARE_MIN, Math.min(100, round(t.w * 100 / t.room + (round === Math.floor ? 0.01 : 0))));
+        showSize(t.g, share * t.room / 100, 0);
+        sized[t.key] = { w: share * t.room / 100 };
+      });
+    }
+    var tops = todo.map(function (t) { return Math.round(cssBox(t.g).top); });
+    put(Math.round);
+    if (todo.some(function (t, i) { return Math.abs(Math.round(cssBox(t.g).top) - tops[i]) > 2; })) put(Math.floor);
+    rowFix();
+  }
   // After a pull, the group takes exactly the width that will be saved, so what is seen is what a reload shows.
   function shareFix(n) {
     var cur = sized[n.getAttribute("data-hl-size")];
@@ -3080,7 +3118,7 @@
     noteFlow(d.el);
     noteGroup(d.grp, d.put);
     if (d.grp) shareFix(d.grp.el);
-    if (kindOf(d.el) === "group") forgetGroup(d.el);
+    if (kindOf(d.el) === "group") { forgetGroup(d.el); if (d.el.getAttribute("data-hl-size") in sized) keepSnap(); }
     discard = 0;
     rowFix();
     refresh();
@@ -3234,10 +3272,10 @@
     noteFlow(n);
     noteGroup(grp, put);
     if (grp) shareFix(grp.el);
-    if (k === "group") forgetGroup(n);
+    if (k === "group") { forgetGroup(n); if (n.getAttribute("data-hl-size") in sized) keepSnap(); }
     discard = 0;
     refresh();
-    say(sizeText(put ? shownW(n, put.w, k) : Math.round(n.getBoundingClientRect().width), visibleH(n), k));
+    say(sizeText(put ? shownW(n, put.w, k) : Math.round(cssBox(n).width), visibleH(n), k));
   }
   function onKey(e) {
     if (mode && drag && drag.on && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endDrag(true); afterHold(); return; }
@@ -5299,11 +5337,12 @@
     reset: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"
   };
   var HINT_GRID = "Drag a card by its handle at the top, and pull its edges or corners to resize. Save keeps it.";
-  var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridBtn = null, gridMore = null;
+  var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridMore = null;
 
-  // The grid editor is the one that opens; the classic editor stays available from the bar and is remembered in this browser.
-  function gridPref() { try { return window.localStorage.getItem("hl-grid") !== "0"; } catch (e) { return true; } }
-  function gridSetPref(on) { try { window.localStorage.setItem("hl-grid", on ? "1" : "0"); } catch (e) { /* the choice is only kept for this visit */ } }
+  // The grid editor always holds the cards it can. The classic editor keeps the groups it cannot hold; for the other cards it is only used when this browser is set to hl-classic = 1, which the tests of that editor do (no button sets it). The old choice of the bar (hl-grid) no longer counts.
+  function gridPref() {
+    try { window.localStorage.removeItem("hl-grid"); return window.localStorage.getItem("hl-classic") !== "1"; } catch (e) { return true; }
+  }
   function gridTab() { return gridCandidates().length > 0; }
   function gridActive() { return gridLists.length > 0; }
   function gridWide() { return !window.matchMedia(NARROW).matches; }
@@ -5667,7 +5706,7 @@
     if (gridActive()) gridStop();
     gridDraw();
     if (!mode || !gridTab() || !gridPref()) return Promise.resolve();
-    if (!gridWide()) { say("The grid editor needs a wider window. Make the window wider, or use the classic editor."); return Promise.resolve(); }
+    if (!gridWide()) { say("The grid editor needs a wider window. Make the window wider to arrange the cards."); return Promise.resolve(); }
     var found = gridCandidates(), token = ++gridTok;
     if (!found.length) return Promise.resolve();
     say("Loading the grid editor...");
@@ -5689,14 +5728,6 @@
     }).then(function () { gridDraw(); refresh(); });
   }
 
-  function gridToggle() {
-    if (!mode || busy) return;
-    if (dirty) { say("There are changes that are not saved yet. Press Save or Cancel first.", true); return; }
-    gridSetPref(!gridPref());
-    if (gridPref()) gridStart();
-    else { gridStop(); say(hintNow()); }
-    gridDraw();
-  }
   function gridWipe() {
     if (!gridAsk) {
       gridAsk = window.setTimeout(function () { gridAsk = 0; gridDraw(); }, 4000);
@@ -5712,22 +5743,16 @@
   }
 
   function gridBar() {
-    gridBtn = el("button", "hl-eb", "Classic editor");
-    gridBtn.type = "button";
-    gridBtn.addEventListener("click", gridToggle);
     gridMore = { wipe: el("button", "hl-eb", "Reset grid") };
     gridMore.wipe.type = "button";
     gridMore.wipe.addEventListener("click", gridWipe);
-    [gridBtn, gridMore.wipe].forEach(function (b) { b.hidden = true; bar.insertBefore(b, parts.save); });
+    gridMore.wipe.hidden = true;
+    bar.insertBefore(gridMore.wipe, parts.save);
     window.addEventListener("resize", function () { if (mode && !gridActive() && gridPref() && gridTab() && gridWide() && !dirty && !busy) gridStart(); });
   }
   function gridDraw() {
-    if (!gridBtn) return;
+    if (!gridMore) return;
     var here = mode && gridTab();
-    gridBtn.hidden = !here;
-    gridBtn.textContent = gridPref() ? "Classic editor" : "Grid editor";
-    gridBtn.title = gridPref() ? "Use the classic editor on this browser" : "Arrange the cards of this tab on a grid";
-    gridBtn.disabled = busy;
     var saved = gridLists.some(function (L) { return L.saved; });
     gridMore.wipe.hidden = !(here && gridActive() && saved);
     gridMore.wipe.textContent = gridAsk ? "Reset all cards?" : "Reset grid";

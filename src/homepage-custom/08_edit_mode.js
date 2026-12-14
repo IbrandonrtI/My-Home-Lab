@@ -276,7 +276,7 @@
       dirty = false;
       decorate();
       gridStart();
-      say(typeof note === "string" && note ? note : hintNow() + (window.matchMedia("(min-width: 1500px)").matches && document.getElementById("layout-groups") ? " The groups are shown in rows that wrap while you edit." : ""));
+      say(typeof note === "string" && note ? note : hintNow() + (window.matchMedia("(min-width: 1500px)").matches && document.getElementById("layout-groups") ? " Each group keeps its width while you edit; a group that no longer fits moves to the next row." : ""));
       draw();
     }).catch(function (err) {
       busy = false;
@@ -333,6 +333,7 @@
     });
     linkDecorate();
     graphDecorate();
+    keepGroups();
     westSync();
   }
   // The clock and the weather of the top bar, in a window from 1181 to 1479 px wide, where they sit in their own row. From 1480 px they share one row with the numbers of the bar, which a fixed size could cut off. The numbers (CPU, memory and the others) share their row equally, so they keep their size.
@@ -764,6 +765,43 @@
   }
   function shareOf(n, w) { return Math.min(100, Math.max(SHARE_MIN, Math.round(w * 100 / rowRoom(n)))); }
   function shareKind(n) { var k = kindOf(n); return k === "group" || k === "bgroup"; }
+  // Edit mode shows the groups in rows that wrap, where a group without a width of its own stretches to fill its row. So that the groups stay where the normal page has them, and only the group that is pulled changes, every group keeps the width it has on the normal page (measured with the rows of Edit mode off for a moment). Such a width is not a change until a group is resized; then all of them are saved with it, so the page looks the same after Save.
+  var gkeep = {};
+  function keepGroups() {
+    var lg = document.getElementById("layout-groups");
+    if (!lg) return;
+    var todo = groups().filter(function (g) {
+      var key = g.getAttribute("data-hl-size");
+      return g.parentNode === lg && key && !gkeep[key] && !(key in sized) && !g.style.getPropertyValue("width") && g.offsetHeight > 0;
+    });
+    if (!todo.length) return;
+    var free = lg.classList.contains("hl-free");
+    if (free) lg.classList.remove("hl-free");
+    var widths = todo.map(function (g) { return cssBox(g).width; });
+    if (free) lg.classList.add("hl-free");
+    todo.forEach(function (g, i) { showSize(g, widths[i], 0); gkeep[g.getAttribute("data-hl-size")] = true; });
+  }
+  // After a group is resized, every kept width becomes a size to save, as a whole share of the row (the saved form). The nearest share is taken; if that would move a group to another row, the shares are rounded down instead, so the rows stay as they are.
+  function keepSnap() {
+    var todo = [];
+    Object.keys(gkeep).forEach(function (key) {
+      var g = null;
+      delete gkeep[key];
+      groups().some(function (n) { if (n.getAttribute("data-hl-size") === key) { g = n; return true; } return false; });
+      if (g && !(key in sized) && g.offsetHeight) todo.push({ key: key, g: g, room: rowRoom(g), w: cssBox(g).width });
+    });
+    function put(round) {
+      todo.forEach(function (t) {
+        var share = Math.max(SHARE_MIN, Math.min(100, round(t.w * 100 / t.room + (round === Math.floor ? 0.01 : 0))));
+        showSize(t.g, share * t.room / 100, 0);
+        sized[t.key] = { w: share * t.room / 100 };
+      });
+    }
+    var tops = todo.map(function (t) { return Math.round(cssBox(t.g).top); });
+    put(Math.round);
+    if (todo.some(function (t, i) { return Math.abs(Math.round(cssBox(t.g).top) - tops[i]) > 2; })) put(Math.floor);
+    rowFix();
+  }
   // After a pull, the group takes exactly the width that will be saved, so what is seen is what a reload shows.
   function shareFix(n) {
     var cur = sized[n.getAttribute("data-hl-size")];
@@ -870,7 +908,7 @@
     noteFlow(d.el);
     noteGroup(d.grp, d.put);
     if (d.grp) shareFix(d.grp.el);
-    if (kindOf(d.el) === "group") forgetGroup(d.el);
+    if (kindOf(d.el) === "group") { forgetGroup(d.el); if (d.el.getAttribute("data-hl-size") in sized) keepSnap(); }
     discard = 0;
     rowFix();
     refresh();
@@ -1024,10 +1062,10 @@
     noteFlow(n);
     noteGroup(grp, put);
     if (grp) shareFix(grp.el);
-    if (k === "group") forgetGroup(n);
+    if (k === "group") { forgetGroup(n); if (n.getAttribute("data-hl-size") in sized) keepSnap(); }
     discard = 0;
     refresh();
-    say(sizeText(put ? shownW(n, put.w, k) : Math.round(n.getBoundingClientRect().width), visibleH(n), k));
+    say(sizeText(put ? shownW(n, put.w, k) : Math.round(cssBox(n).width), visibleH(n), k));
   }
   function onKey(e) {
     if (mode && drag && drag.on && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); endDrag(true); afterHold(); return; }

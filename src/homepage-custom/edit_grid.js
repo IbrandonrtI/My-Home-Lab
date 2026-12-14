@@ -7,11 +7,12 @@
     reset: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"
   };
   var HINT_GRID = "Drag a card by its handle at the top, and pull its edges or corners to resize. Save keeps it.";
-  var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridBtn = null, gridMore = null;
+  var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridMore = null;
 
-  // The grid editor is the one that opens; the classic editor stays available from the bar and is remembered in this browser.
-  function gridPref() { try { return window.localStorage.getItem("hl-grid") !== "0"; } catch (e) { return true; } }
-  function gridSetPref(on) { try { window.localStorage.setItem("hl-grid", on ? "1" : "0"); } catch (e) { /* the choice is only kept for this visit */ } }
+  // The grid editor always holds the cards it can. The classic editor keeps the groups it cannot hold; for the other cards it is only used when this browser is set to hl-classic = 1, which the tests of that editor do (no button sets it). The old choice of the bar (hl-grid) no longer counts.
+  function gridPref() {
+    try { window.localStorage.removeItem("hl-grid"); return window.localStorage.getItem("hl-classic") !== "1"; } catch (e) { return true; }
+  }
   function gridTab() { return gridCandidates().length > 0; }
   function gridActive() { return gridLists.length > 0; }
   function gridWide() { return !window.matchMedia(NARROW).matches; }
@@ -375,7 +376,7 @@
     if (gridActive()) gridStop();
     gridDraw();
     if (!mode || !gridTab() || !gridPref()) return Promise.resolve();
-    if (!gridWide()) { say("The grid editor needs a wider window. Make the window wider, or use the classic editor."); return Promise.resolve(); }
+    if (!gridWide()) { say("The grid editor needs a wider window. Make the window wider to arrange the cards."); return Promise.resolve(); }
     var found = gridCandidates(), token = ++gridTok;
     if (!found.length) return Promise.resolve();
     say("Loading the grid editor...");
@@ -397,14 +398,6 @@
     }).then(function () { gridDraw(); refresh(); });
   }
 
-  function gridToggle() {
-    if (!mode || busy) return;
-    if (dirty) { say("There are changes that are not saved yet. Press Save or Cancel first.", true); return; }
-    gridSetPref(!gridPref());
-    if (gridPref()) gridStart();
-    else { gridStop(); say(hintNow()); }
-    gridDraw();
-  }
   function gridWipe() {
     if (!gridAsk) {
       gridAsk = window.setTimeout(function () { gridAsk = 0; gridDraw(); }, 4000);
@@ -420,22 +413,16 @@
   }
 
   function gridBar() {
-    gridBtn = el("button", "hl-eb", "Classic editor");
-    gridBtn.type = "button";
-    gridBtn.addEventListener("click", gridToggle);
     gridMore = { wipe: el("button", "hl-eb", "Reset grid") };
     gridMore.wipe.type = "button";
     gridMore.wipe.addEventListener("click", gridWipe);
-    [gridBtn, gridMore.wipe].forEach(function (b) { b.hidden = true; bar.insertBefore(b, parts.save); });
+    gridMore.wipe.hidden = true;
+    bar.insertBefore(gridMore.wipe, parts.save);
     window.addEventListener("resize", function () { if (mode && !gridActive() && gridPref() && gridTab() && gridWide() && !dirty && !busy) gridStart(); });
   }
   function gridDraw() {
-    if (!gridBtn) return;
+    if (!gridMore) return;
     var here = mode && gridTab();
-    gridBtn.hidden = !here;
-    gridBtn.textContent = gridPref() ? "Classic editor" : "Grid editor";
-    gridBtn.title = gridPref() ? "Use the classic editor on this browser" : "Arrange the cards of this tab on a grid";
-    gridBtn.disabled = busy;
     var saved = gridLists.some(function (L) { return L.saved; });
     gridMore.wipe.hidden = !(here && gridActive() && saved);
     gridMore.wipe.textContent = gridAsk ? "Reset all cards?" : "Reset grid";

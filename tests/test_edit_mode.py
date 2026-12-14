@@ -294,13 +294,13 @@ class EditMode(unittest.TestCase):
         type(self).revalidate_delay = 0
         type(self).revalidate_status = 200
 
-    grid_pref = "0"  # the grid editor is the one that opens now; these tests are about the classic editor, which a browser keeps once it has been chosen (the grid tests choose the grid)
+    grid_pref = "0"  # these tests are about the classic editor; the browser is set to it with hl-classic, as no button chooses it any more (the grid tests leave it unset)
 
     def open(self, width=1200, name="index.html"):
         ctx = self.browser.new_context(viewport={"width": width, "height": 900})
         self.addCleanup(ctx.close)
         if self.grid_pref is not None:
-            ctx.add_init_script("try { if (window.localStorage.getItem('hl-grid') === null) window.localStorage.setItem('hl-grid', '%s'); } catch (e) {}" % self.grid_pref)
+            ctx.add_init_script("try { if (window.localStorage.getItem('hl-classic') === null) window.localStorage.setItem('hl-classic', '%s'); } catch (e) {}" % ("1" if self.grid_pref == "0" else "0"))
         page = ctx.new_page()
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.goto("http://127.0.0.1:%d/%s" % (self.web_port, name))
@@ -457,7 +457,7 @@ class EditMode(unittest.TestCase):
     def test_logging_in_starts_edit_mode_and_only_cards_that_can_move_get_a_handle(self):
         page = self.open()
         self.edit(page)
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Grid editor", "Save", "Cancel"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Cancel"])
         self.assertEqual(page.locator("#hl-editbtn button:visible").all_inner_texts(), ["Editing", "Look"])
         self.assertTrue(page.locator("#hl-editbtn button").first.is_disabled())
         self.assertTrue(self.btn(page, "Save").is_disabled())
@@ -708,22 +708,46 @@ class EditMode(unittest.TestCase):
     def tops(self, page):
         return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#layout-groups > .services-group')].map(g => [g.getAttribute('data-hl-group'), Math.round(g.getBoundingClientRect().top)]))""")
 
-    def test_a_group_pushed_down_by_a_wider_group_has_its_row_and_the_group_after_it_stays_below(self):
+    def boxes_of_groups(self, page):
+        return page.evaluate("""() => Object.fromEntries([...document.querySelectorAll('#layout-groups > .services-group')].map(g => { const r = g.getBoundingClientRect(); return [g.getAttribute('data-hl-group'), [Math.round(r.left), Math.round(r.top), Math.round(r.width)]]; }))""")
+
+    def test_resizing_a_group_changes_only_that_group_and_a_wider_group_pushes_the_next_one_down(self):
         page = self.open(1400)
-        self.three_groups(page)
-        t = self.tops(page)
-        self.assertEqual(t["Network & DNS"], t["Monitoring"], "all three start side by side")
         self.edit(page)
-        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e", 600, 0)
-        t = self.tops(page)
-        self.assertGreater(t["Monitoring"], t["Network & DNS"], "pushed down")
-        self.assertGreater(t["Files & Photos"], t["Monitoring"], "the next group stays below it")
-        self.assertEqual(page.locator("[data-hl-row]").count(), 1)
+        a = self.boxes_of_groups(page)
+        self.assertEqual(a["Network & DNS"][1], a["Files & Photos"][1], "side by side at first")
+        room = self.row_room(page, ".services-group[data-hl-group='Network & DNS']")
+        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e", -80, 0)
+        b = self.boxes_of_groups(page)
+        self.assertLess(b["Network & DNS"][2], a["Network & DNS"][2] - 60)
+        # The others keep their width (a kept width is saved as a whole share of the row, so it can be up to 1 % off).
+        for g in ("Files & Photos", "Media & Entertainment"):
+            self.assertLessEqual(abs(a[g][2] - b[g][2]), room / 100 + 1, (g, a[g], b[g]))
         page.mouse.move(5, 5)
-        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e", -900, 0)
-        t = self.tops(page)
-        self.assertEqual(t["Network & DNS"], t["Monitoring"], "pulled back, they share the row again")
-        self.assertEqual(page.locator("[data-hl-row]").count(), 0)
+        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e", 600, 0)
+        c = self.boxes_of_groups(page)
+        self.assertGreater(c["Files & Photos"][1], c["Network & DNS"][1], "pushed down to the next row")
+        self.assertEqual(c["Files & Photos"][2], b["Files & Photos"][2], "and it keeps its width")
+        self.assertEqual(c["Media & Entertainment"][2], b["Media & Entertainment"][2])
+        # Every group is saved with its width, so the page looks the same after Save.
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        saved = self.saved_sizes()
+        for g in ("Network & DNS", "Files & Photos", "Media & Entertainment"):
+            self.assertEqual(saved["group:" + g].get("u"), "%", g)
+
+    def test_edit_mode_keeps_the_groups_where_the_wide_page_has_them(self):
+        for width in (1600, 2000):
+            page = self.open(width)
+            page.wait_for_timeout(400)
+            a = self.boxes_of_groups(page)
+            self.edit(page)
+            page.wait_for_timeout(400)
+            b = self.boxes_of_groups(page)
+            for g in a:
+                self.assertLessEqual(abs(a[g][0] - b[g][0]), 20, (width, g, a[g], b[g]))
+                self.assertLessEqual(abs(a[g][2] - b[g][2]), 2, (width, g, a[g], b[g]))
+            self.assertFalse(self.btn(page, "Save").is_enabled(), "kept widths are not a change")
 
     def test_the_rows_of_the_saved_page_are_kept_without_edit_mode(self):
         page = self.open(1400)
@@ -1083,7 +1107,10 @@ class EditMode(unittest.TestCase):
         self.btn(page, "Save").click()
         page.wait_for_event("load", timeout=20000)
         saved = self.saved_sizes()
-        self.assertEqual(sorted(saved), ["group:Network & DNS", "top:datetime"])
+        self.assertIn("group:Network & DNS", saved)
+        self.assertIn("top:datetime", saved)
+        # The other groups keep their widths, so they are saved with the group that was pulled.
+        self.assertEqual([k for k in saved if k not in ("group:Network & DNS", "top:datetime") and not (k.startswith("group:") and saved[k].get("u") == "%")], [])
         self.assertEqual(saved["top:datetime"]["h"], None, "the top bar is resized in width only")
         self.assertEqual(saved["group:Network & DNS"].get("u"), "%")
         self.assertLess(saved["group:Network & DNS"]["w"], group["w"] * 100 / self.row_room(page, ".services-group[data-hl-group='Network & DNS']") + 1)
@@ -1292,7 +1319,7 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["AdGuard Home", "Tailscale"])
         self.assertTrue(self.btn(page, "Save").is_enabled())
         self.btn(page, "Cancel").click()
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Grid editor", "Save", "Discard changes?"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Discard changes?"])
         self.btn(page, "Discard changes?").click()
         self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
         self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
