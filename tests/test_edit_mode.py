@@ -556,6 +556,17 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator("#downloaders-card[data-hl-size]").count(), 0)
         self.assertEqual(page.locator("#tailscale-card > .hl-rz").count(), 5)
 
+    def test_the_downloaders_row_and_continue_watching_show_their_move_handle(self):
+        # Both hide what Homepage puts in them and show their own box; the handles of Edit mode must stay visible.
+        page = self.open()
+        page.evaluate("""() => { const a = document.getElementById('jellyfin-card'), b = document.getElementById('navidrome-card');
+            a.id = 'downloaders-card'; b.id = 'watching-card';
+            a.insertAdjacentHTML('beforeend', '<div id="hl-downloaders">Downloads</div>'); b.insertAdjacentHTML('beforeend', '<div id="hl-watching">Continue watching</div>'); }""")
+        self.edit(page)
+        # (with nothing to show, the page hides the two cards in this test page, so the handle is checked by its style)
+        for cid in ("downloaders-card", "watching-card"):
+            self.assertNotEqual(page.locator("#%s > .hl-grip" % cid).evaluate("e => getComputedStyle(e).display"), "none", cid)
+
     def test_the_edge_handles_are_drawn_so_they_can_be_found(self):
         page = self.open()
         self.edit(page)

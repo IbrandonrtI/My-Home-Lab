@@ -297,6 +297,20 @@ class GridEditor(base.EditMode):
             self.assertEqual(self.overlaps(page, ids), [])
         self.assertEqual(self.errors, [])
 
+    def test_a_card_pulled_narrow_from_its_left_edge_keeps_its_right_edge_and_its_text(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        self.pull_edge(page, "gc-plays", "s", 0, -400)
+        a = self.node(page, "gc-plays")
+        self.pull_edge(page, "gc-plays", "w", 900, 0)
+        page.wait_for_timeout(500)
+        b = self.node(page, "gc-plays")
+        self.assertEqual(b[0] + b[2], a[0] + a[2], (a, b))
+        self.assertLess(b[2], a[2])
+        cut = page.evaluate("() => { const c = document.getElementById('gc-plays').firstElementChild; return [c.scrollHeight - c.clientHeight, c.scrollWidth - c.clientWidth]; }")
+        self.assertLessEqual(max(cut), 2, cut)
+        self.assertEqual(self.errors, [])
+
     def test_same_size_shares_the_row_and_gives_every_card_the_tallest_height(self):
         page = self.open(1440, "stats.html")
         self.grid(page)

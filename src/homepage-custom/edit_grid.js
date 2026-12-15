@@ -181,11 +181,16 @@
       column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
       handle: ".hl-cgrip", draggable: { handle: ".hl-cgrip", appendTo: "body", scroll: false }, resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
     }, L.ul);
-    L.gs.on("dragstart resizestart", function (e, el) { gridZoomFix(el); gridFollow(el); document.documentElement.classList.add("hl-dragmode"); });
+    L.gs.on("dragstart resizestart", function (e, el) {
+      gridZoomFix(el);
+      gridFollow(el);
+      if (el && el.gridstackNode) L.was = { x: el.gridstackNode.x, y: el.gridstackNode.y, w: el.gridstackNode.w, h: el.gridstackNode.h };
+      document.documentElement.classList.add("hl-dragmode");
+    });
     L.touched = {};
     L.gs.on("dragstop resizestop", function (e, el) {
       if (el && el.id) L.touched[gridKey(el)] = true;
-      if (e && e.type === "resizestop") gridFitSoon(L, [el]);
+      if (e && e.type === "resizestop") gridFitSoon(L, [el], L.was);
       gridFollow(null);
       document.documentElement.classList.remove("hl-dragmode");
       refresh();
@@ -236,8 +241,8 @@
     refresh();
   }
 
-  // A card made narrower wraps its text onto more lines, so the height it needs grows. Once the card has its new size (after the animation of GridStack), a card whose content does not fit any more is made as large as its content, so no text is cut.
-  function gridFitSoon(L, lis) {
+  // A card made narrower wraps its text onto more lines, so the height it needs grows. Once the card has its new size (after the animation of GridStack), a card whose content does not fit any more is made as large as its content, so no text is cut. It grows on the side that was pulled (`was` is the card before a pull), so the edge that was not touched stays where it is.
+  function gridFitSoon(L, lis, was) {
     window.setTimeout(function () {
       if (gridLists.indexOf(L) < 0) return;
       var g = GRID, z = parseFloat(window.getComputedStyle(document.documentElement).zoom) || 1, cw = L.ul.getBoundingClientRect().width / z / g.cols, changed = false;
@@ -245,9 +250,11 @@
         var card = li && li.firstElementChild, n = li && li.gridstackNode;
         if (!card || !n || n.locked) return;
         var frameW = card.offsetWidth - card.clientWidth, frameH = card.offsetHeight - card.clientHeight;
-        var w = Math.min(g.cols - n.x, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
+        var left = !!was && n.x !== was.x && n.x + n.w === was.x + was.w, up = !!was && n.y !== was.y && n.y + n.h === was.y + was.h;
+        var w = Math.min(left ? n.x + n.w : g.cols - n.x, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
         var h = Math.max(n.h, Math.ceil((card.scrollHeight + frameH + 2 * g.gap) / g.row - 0.05));
-        if (w !== n.w || h !== n.h) { L.gs.update(li, { w: w, h: h }); changed = true; }
+        if (up) h = Math.min(h, n.y + n.h);
+        if (w !== n.w || h !== n.h) { L.gs.update(li, { x: left ? n.x + n.w - w : n.x, y: up ? n.y + n.h - h : n.y, w: w, h: h }); changed = true; }
       });
       if (changed) refresh();
     }, 350);

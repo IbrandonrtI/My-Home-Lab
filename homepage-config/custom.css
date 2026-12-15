@@ -1598,7 +1598,7 @@ html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { conten
 #inner_wrapper .services-list > li#downloaders-card { list-style: none; display: block; box-sizing: border-box; grid-column: 1 / -1; flex: 0 0 100%; align-self: auto; min-width: 0;
   margin: 2px 0 14px !important; padding: 0; border-radius: 14px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a));
   -webkit-backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); }
-#inner_wrapper #downloaders-card > :not(#hl-downloaders) { display: none !important; }
+#inner_wrapper #downloaders-card > :not(#hl-downloaders):not(.hl-grip):not(.hl-cedit):not(.hl-rz):not(.hl-gtools):not(.ui-resizable-handle) { display: none !important; }
 #inner_wrapper .hl-dl-shut { display: none !important; }
 #hl-downloaders { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 10px 16px; margin: 0; border: 0; border-radius: inherit; background: transparent; color: var(--lk-text); font: inherit; text-align: left; cursor: pointer; }
 #hl-downloaders b { font-size: 15px; font-weight: 650; }
