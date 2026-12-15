@@ -311,6 +311,26 @@ class GridEditor(base.EditMode):
         self.assertLessEqual(max(cut), 2, cut)
         self.assertEqual(self.errors, [])
 
+    def test_a_card_at_the_top_pulled_in_from_its_top_left_corner_still_shows_all_its_text(self):
+        # It grows back upwards to fit; at the top of the group it grows downwards for the rest.
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        self.pull_edge(page, "gc-plays", "s", 0, 20)  # a little taller than its content, so its top can come down
+        page.wait_for_timeout(500)
+        x, y = self.edge(page, "gc-plays", "nw")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for i in range(1, 11):
+            page.mouse.move(x + 90 * i, y + 40 * i)
+            page.wait_for_timeout(15)
+        page.mouse.up()
+        page.wait_for_timeout(900)
+        cut = page.evaluate("() => { const c = document.getElementById('gc-plays').firstElementChild; return [c.scrollHeight - c.clientHeight, c.scrollWidth - c.clientWidth]; }")
+        self.assertLessEqual(max(cut), 2, cut)
+        ids = page.evaluate("() => [...document.getElementById('gc-plays').parentElement.children].filter(l => l.gridstackNode).map(l => l.id)")
+        self.assertEqual(self.overlaps(page, ids), [])
+        self.assertEqual(self.errors, [])
+
     def test_same_size_shares_the_row_and_gives_every_card_the_tallest_height(self):
         page = self.open(1440, "stats.html")
         self.grid(page)

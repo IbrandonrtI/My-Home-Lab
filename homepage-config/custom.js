@@ -5584,10 +5584,11 @@
         if (!card || !n || n.locked) return;
         var frameW = card.offsetWidth - card.clientWidth, frameH = card.offsetHeight - card.clientHeight;
         var left = !!was && n.x !== was.x && n.x + n.w === was.x + was.w, up = !!was && n.y !== was.y && n.y + n.h === was.y + was.h;
-        var w = Math.min(left ? n.x + n.w : g.cols - n.x, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
+        // past the edge of the group it grows on the other side as well
+        var w = Math.min(g.cols, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
         var h = Math.max(n.h, Math.ceil((card.scrollHeight + frameH + 2 * g.gap) / g.row - 0.05));
-        if (up) h = Math.min(h, n.y + n.h);
-        if (w !== n.w || h !== n.h) { L.gs.update(li, { x: left ? n.x + n.w - w : n.x, y: up ? n.y + n.h - h : n.y, w: w, h: h }); changed = true; }
+        var x = left ? Math.max(0, n.x + n.w - w) : Math.min(n.x, g.cols - w), y = up ? Math.max(0, n.y + n.h - h) : n.y;
+        if (w !== n.w || h !== n.h) { L.gs.update(li, { x: x, y: y, w: w, h: h }); changed = true; }
       });
       if (changed) refresh();
     }, 350);
