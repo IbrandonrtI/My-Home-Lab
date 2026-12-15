@@ -1036,6 +1036,27 @@ class EditMode(unittest.TestCase):
         page.mouse.up()
         self.assertTrue(self.btn(page, "Save").is_enabled(), "a card in a list of columns can have any width up to the row")
 
+    def test_a_saved_width_taken_back_with_a_double_click_stays_off_when_the_height_is_pulled(self):
+        page = self.open()
+        self.edit(page)
+        w0 = self.rect(page, "#tailscale-card")["w"]
+        self.pull(page, "#tailscale-card > .hl-rz-e", -60, 0)
+        self.btn(page, "Save").click()
+        page.wait_for_event("load", timeout=20000)
+        self.assertIn("card:tailscale-card", self.saved_sizes())
+        page = self.open()
+        page.add_style_tag(content=self.saved_css())
+        self.edit(page)
+        self.assertLess(self.rect(page, "#tailscale-card")["w"], w0 - 30)
+        page.locator("#tailscale-card > .hl-rz-e").dblclick()
+        auto = self.rect(page, "#tailscale-card")["w"]
+        self.assertAlmostEqual(auto, w0, delta=2)
+        h0 = self.rect(page, "#tailscale-card")["h"]
+        self.pull(page, "#tailscale-card > .hl-rz-s", 0, 40)
+        now = self.rect(page, "#tailscale-card")
+        self.assertAlmostEqual(now["w"], auto, delta=2, msg="the width stays as it was taken back")
+        self.assertGreater(now["h"], h0 + 20)
+
     def test_on_a_zoomed_page_a_pulled_card_follows_the_pointer(self):
         # The page fit zooms the page by 1.1 on some screens; the card must grow by what the pointer moved, not jump at the start of the pull.
         page = self.open()

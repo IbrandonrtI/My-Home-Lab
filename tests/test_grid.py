@@ -269,6 +269,34 @@ class GridEditor(base.EditMode):
         self.assertGreater(len(hits), 0)
         self.assertEqual([h for h in hits if not h[2]], [])
 
+    def test_the_bottom_handle_of_every_card_is_on_top(self):
+        # The bottom edge of a group lies over the bottom handle of its last card; the handle of the card must win there.
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        # (a card shorter than 80 px has its move handle over its bottom edge; no card of the dashboard is that short)
+        hits = page.evaluate("""() => [...document.querySelectorAll('ul.grid-stack > li.grid-stack-item > .ui-resizable-s')].filter(h => h.parentNode.getBoundingClientRect().height >= 80).map(h => {
+            h.scrollIntoView({ block: 'center' }); const r = h.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return [h.parentNode.id, t === h]; })""")
+        self.assertGreater(len(hits), 2)
+        self.assertEqual([h for h in hits if not h[1]], [])
+        # The bottom edge of a group is below the handles of the cards, also where a page has the two over each other.
+        z = page.evaluate("() => [...document.querySelectorAll('.services-group[data-hl-size] > .hl-rz-s')].map(e => parseInt(getComputedStyle(e).zIndex, 10))")
+        self.assertTrue(z and all(v < 110 for v in z), z)
+
+    def test_a_card_made_narrow_grows_so_its_text_is_not_cut(self):
+        for name, cid in (("index.html", "adguard-card"), ("stats.html", "gc-plays")):
+            page = self.open(1440, name)
+            self.grid(page)
+            # At its smallest height first, so the extra lines of a narrower card have no room left.
+            self.pull_edge(page, cid, "s", 0, -400)
+            self.pull_edge(page, cid, "e", -900, 0)
+            page.wait_for_timeout(500)
+            cut = page.evaluate("(i) => { const c = document.getElementById(i).firstElementChild; return [c.scrollHeight - c.clientHeight, c.scrollWidth - c.clientWidth]; }", cid)
+            self.assertLessEqual(cut[0], 2, (cid, cut))
+            self.assertLessEqual(cut[1], 2, (cid, cut))
+            ids = page.evaluate("(i) => [...document.getElementById(i).parentElement.children].filter(l => l.gridstackNode).map(l => l.id)", cid)
+            self.assertEqual(self.overlaps(page, ids), [])
+        self.assertEqual(self.errors, [])
+
     def test_same_size_shares_the_row_and_gives_every_card_the_tallest_height(self):
         page = self.open(1440, "stats.html")
         self.grid(page)
@@ -318,6 +346,42 @@ class GridEditor(base.EditMode):
         self.assertEqual(self.node(page, "immich-card")[2], w0)
         self.pull_edge(page, "immich-card", "e", -120, 0)
         self.assertLess(self.node(page, "immich-card")[2], w0)
+        self.assertEqual(self.errors, [])
+
+    def test_a_card_of_a_saved_layout_follows_the_pointer_when_it_is_dragged_or_resized(self):
+        # The saved rules give every card of a saved group a top, width and height of their own; they must not hold a card that is dragged or resized.
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        self.room(page)
+        self.save(page)
+        self.publish_css()
+        self.reload(page)
+        page.wait_for_selector("#hl-editbtn", state="attached")
+        self.grid(page)
+        a = self.node(page, "nextcloud-card")
+        x, y = self.centre(page, "#nextcloud-card .hl-cgrip")
+        page.mouse.move(x, y)
+        page.mouse.down()
+        for i in range(1, 11):
+            page.mouse.move(x, y + 8 * i)
+            page.wait_for_timeout(20)
+        grip = page.evaluate("() => { const r = document.querySelector('#nextcloud-card .hl-cgrip').getBoundingClientRect(); return r.top + r.height / 2; }")
+        self.assertLessEqual(abs(grip - (y + 80)), 12, "the card follows the pointer")
+        page.mouse.up()
+        page.mouse.move(2, 2)
+        page.wait_for_timeout(450)
+        b = self.node(page, "nextcloud-card")
+        self.assertLessEqual(abs((b[1] - a[1]) - 16), 3, (a, b))  # 80 px down is 16 rows of 5 px
+        # A resize follows the pointer too.
+        w0 = self.boxes(page, ["immich-card"])["immich-card"][2]
+        ex, ey = self.edge(page, "immich-card", "e")
+        page.mouse.move(ex, ey)
+        page.mouse.down()
+        page.mouse.move(ex + 30, ey, steps=4)
+        page.mouse.move(ex + 60, ey, steps=4)
+        mid = self.boxes(page, ["immich-card"])["immich-card"][2]
+        page.mouse.up()
+        self.assertLessEqual(abs(mid - (w0 + 60)), 12, (w0, mid))
         self.assertEqual(self.errors, [])
 
     def test_a_locked_card_cannot_be_moved_or_resized_and_stays_locked_after_saving(self):

@@ -1823,8 +1823,8 @@ html.hl-editing [data-hl-size] { position: relative; }
 .hl-rz:hover::after, .hl-rz:focus-visible::after { background: rgba(var(--lk-accent, 138, 180, 255), 0.95); }
 .services-group[data-hl-size] > .hl-rz { z-index: 8; }
 .services-group[data-hl-size] > .hl-rz-e { right: calc(-1 * min(7px, var(--hl-out, 7px))); width: 6px; }
-/* The edge of a group reaches a little into the group beside it, where the left handle of its first card in the grid editor would cover it. */
-html.hl-gridon .services-group[data-hl-size] > .hl-rz { z-index: 111; }
+/* The right edge of a group reaches a little into the group beside it, where the left handle of its first card in the grid editor would cover it. Its bottom edge stays below the handles of its own cards. */
+html.hl-gridon .services-group[data-hl-size] > :is(.hl-rz-e, .hl-rz-se) { z-index: 111; }
 .services-group[data-hl-size] > .hl-rz-w { left: calc(-1 * min(7px, var(--hl-out, 7px))); width: 6px; }
 /* The side handles of a card sit inside it, and those of a group just outside it, so two groups that touch do not put a card handle over a group handle. */
 li.service[data-hl-size] > .hl-rz-e { right: 1px; width: 7px; }
@@ -1948,6 +1948,9 @@ html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.
 }
 html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item.grid-stack-item.ui-draggable-dragging {
   position: fixed !important;
+}
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item.grid-stack-item:is(.ui-draggable-dragging, .ui-resizable-resizing) {
+  top: var(--hl-d-top, auto) !important; left: var(--hl-d-left, auto) !important; width: var(--hl-d-width, auto) !important; height: var(--hl-d-height, auto) !important;
 }
 html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item.grid-stack-item {
   display: block !important; float: none !important; flex: none !important; margin: 0 !important; padding: 0 !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important;

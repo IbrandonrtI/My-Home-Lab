@@ -561,10 +561,12 @@
   }
   function kindOf(n) { return (n.getAttribute("data-hl-size") || "").split(":")[0]; }
   function firstBox(n) { var k = kindOf(n); return k === "card" || k === "link" ? n.firstElementChild : null; }
+  // A size taken back with a double click in this visit keeps its saved size switched off while the item is pulled again, so only the side that is pulled changes.
+  var greset = {};
   // Sets a size on the page the same way the saved rules do (see the sizes block the control panel writes into custom.css).
   function showSize(n, w, h) {
     var s = n.style, k = kindOf(n), f = firstBox(n);
-    n.removeAttribute("data-hl-reset");
+    if (!greset[n.getAttribute("data-hl-size")]) n.removeAttribute("data-hl-reset");
     if (w) {
       s.setProperty("width", w + "px", "important");
       s.setProperty("max-width", "100%", "important");
@@ -608,7 +610,7 @@
   function rowTops() {
     var on = [];
     Array.prototype.forEach.call(document.querySelectorAll("[data-hl-size]"), function (n) {
-      var b = n.style.getPropertyValue("min-height") && !n.hasAttribute("data-hl-reset") ? rowBox(n) : null;
+      var b = n.style.getPropertyValue("min-height") && (!n.hasAttribute("data-hl-reset") || greset[n.getAttribute("data-hl-size")]) ? rowBox(n) : null;
       if (b && on.indexOf(b) < 0) { on.push(b); b.setAttribute("data-hl-top", "1"); }
     });
     Array.prototype.forEach.call(document.querySelectorAll("[data-hl-top]"), function (b) { if (on.indexOf(b) < 0) b.removeAttribute("data-hl-top"); });
@@ -924,7 +926,8 @@
     if (Math.abs(now.width - was.width) < 0.5 && Math.abs(now.height - was.height) < 0.5) {
       n.removeAttribute("data-hl-reset");
       delete sized[key];
-    } else sized[key] = null;
+      delete greset[key];
+    } else { sized[key] = null; greset[key] = true; }
     // A list that was turned into a row that wraps for this size goes back to its columns when no card in it has a width of its own any more.
     var list = n.parentNode;
     if (list && list.hasAttribute && list.hasAttribute("data-hl-flow") && !Array.prototype.some.call(list.children, function (c) { return c !== n && c.style && c.style.getPropertyValue("width"); })) {

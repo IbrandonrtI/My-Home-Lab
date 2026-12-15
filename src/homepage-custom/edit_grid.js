@@ -7,7 +7,7 @@
     reset: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"
   };
   var HINT_GRID = "Drag a card by its handle at the top, and pull its edges or corners to resize. Save keeps it.";
-  var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridMore = null;
+  var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridMore = null, gridFollowing = null;
 
   // The grid editor always holds the cards it can. The classic editor keeps the groups it cannot hold; for the other cards it is only used when this browser is set to hl-classic = 1, which the tests of that editor do (no button sets it). The old choice of the bar (hl-grid) no longer counts.
   function gridPref() {
@@ -181,10 +181,12 @@
       column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
       handle: ".hl-cgrip", draggable: { handle: ".hl-cgrip", appendTo: "body", scroll: false }, resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
     }, L.ul);
-    L.gs.on("dragstart resizestart", function (e, el) { gridZoomFix(el); document.documentElement.classList.add("hl-dragmode"); });
+    L.gs.on("dragstart resizestart", function (e, el) { gridZoomFix(el); gridFollow(el); document.documentElement.classList.add("hl-dragmode"); });
     L.touched = {};
     L.gs.on("dragstop resizestop", function (e, el) {
       if (el && el.id) L.touched[gridKey(el)] = true;
+      if (e && e.type === "resizestop") gridFitSoon(L, [el]);
+      gridFollow(null);
       document.documentElement.classList.remove("hl-dragmode");
       refresh();
     });
@@ -230,7 +232,51 @@
       });
       y += h;
     });
+    gridFitSoon(L, nodes.map(function (n) { return n.el; }));
     refresh();
+  }
+
+  // A card made narrower wraps its text onto more lines, so the height it needs grows. Once the card has its new size (after the animation of GridStack), a card whose content does not fit any more is made as large as its content, so no text is cut.
+  function gridFitSoon(L, lis) {
+    window.setTimeout(function () {
+      if (gridLists.indexOf(L) < 0) return;
+      var g = GRID, z = parseFloat(window.getComputedStyle(document.documentElement).zoom) || 1, cw = L.ul.getBoundingClientRect().width / z / g.cols, changed = false;
+      lis.forEach(function (li) {
+        var card = li && li.firstElementChild, n = li && li.gridstackNode;
+        if (!card || !n || n.locked) return;
+        var frameW = card.offsetWidth - card.clientWidth, frameH = card.offsetHeight - card.clientHeight;
+        var w = Math.min(g.cols - n.x, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
+        var h = Math.max(n.h, Math.ceil((card.scrollHeight + frameH + 2 * g.gap) / g.row - 0.05));
+        if (w !== n.w || h !== n.h) { L.gs.update(li, { w: w, h: h }); changed = true; }
+      });
+      if (changed) refresh();
+    }, 350);
+  }
+
+  // A group with a saved layout gives its cards a top, a width and a height of their own (the saved rules, which work without the script). While a card is dragged or resized GridStack moves it with its inline style and reads its place back at once, so right after GridStack sets that style it is copied into variables that the rules of the grid editor put first; otherwise a dragged card stayed at the top of its group.
+  var GRID_FOLLOW = ["top", "left", "width", "height"];
+  function gridCopy(el) {
+    GRID_FOLLOW.forEach(function (p) {
+      var v = el.style.getPropertyValue(p);
+      if (v) el.style.setProperty("--hl-d-" + p, v); else el.style.removeProperty("--hl-d-" + p);
+    });
+  }
+  function gridFollow(li) {
+    if (gridFollowing) { GRID_FOLLOW.forEach(function (p) { gridFollowing.style.removeProperty("--hl-d-" + p); }); gridFollowing = null; }
+    if (!li || !li.ddElement) return;
+    [[li.ddElement.ddDraggable, "_dragFollow", "helper"], [li.ddElement.ddResizable, "_applyChange", "el"]].forEach(function (w) {
+      var p = w[0] && Object.getPrototypeOf(w[0]), name = w[1], key = w[2];
+      if (!p || typeof p[name] !== "function" || p["hl" + name]) return;
+      var orig = p[name];
+      p[name] = function () {
+        var out = orig.apply(this, arguments), el = this[key];
+        if (el && el.classList && el.classList.contains("grid-stack-item")) gridCopy(el);
+        return out;
+      };
+      p["hl" + name] = true;
+    });
+    gridCopy(li);
+    gridFollowing = li;
   }
 
   // GridStack scales the smallest size of a card for a zoomed page, but not the largest, so on a page zoomed above 1 (see the page fit of the extras) a wide card was cut to about 91 % of its group as soon as a pull started. The largest sizes are scaled the same way, once for all cards.
@@ -310,7 +356,7 @@
     var L = gridLists.filter(function (x) { return x.ul === li.parentNode; })[0], n = li.gridstackNode;
     if (!L) return true;
     if (n.locked) { say("This card is locked. Unlock it to move it.", true); return true; }
-    if (e.shiftKey) L.gs.update(li, { w: Math.min(GRID.cols - n.x, Math.max(n.minW || 1, n.w + step[0])), h: Math.max(n.minH || 1, n.h + step[1]) });
+    if (e.shiftKey) { L.gs.update(li, { w: Math.min(GRID.cols - n.x, Math.max(n.minW || 1, n.w + step[0])), h: Math.max(n.minH || 1, n.h + step[1]) }); gridFitSoon(L, [li]); }
     else L.gs.update(li, { x: Math.min(GRID.cols - n.w, Math.max(0, n.x + step[0])), y: Math.max(0, n.y + step[1]) });
     L.touched[gridKey(li)] = true;
     gp.focus();
