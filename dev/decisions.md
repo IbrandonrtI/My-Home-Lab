@@ -384,3 +384,17 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** The user saw the other groups change size when one was resized, a wider group not pushing the next one down, the groups move to another layout when Edit was pressed, and no handles on Continue Watching. The user chose to fix the group editor rather than move the groups onto the grid, and to remove the classic editor button.
 
 **Not changed.** On a wide window the normal page has a gap of about 18 px between columns of groups that the rows of Edit mode do not have, so a group further right sits up to 18 px (per column) further left in Edit mode and after a group is saved. Groups cannot sit beside the Media group in a column.
+
+## Every card on every tab, live test run 27 (edit-mode-70)
+
+**Decision.**
+
+- **A card of a saved layout follows a drag or a resize.** The saved rules give every card of the group a top, a width and a height (`!important`, so they also work without the script). While a card is dragged or resized, the inline position and size that GridStack sets are copied into variables (`--hl-d-top` and the others) right after GridStack's own steps set them, and one rule of the grid editor puts them first. The saved rules and the saved format are not changed. (A copy by a `MutationObserver` was tried first; it came a step late, because GridStack reads the place of the card back at once.)
+- **Only the right edge and the bottom-right corner of a group are above the grid handles.** All edges had been raised in edit-mode-69; the bottom edge then covered the bottom handle of the last card of the group.
+- **After a resize, a card is made as large as its content.** Once GridStack has finished (350 ms), a card whose content does not fit (in height or in width) grows to fit, on the side that was pulled, and past the edge of the group on the other side. This holds for a pull, for Shift and the arrow keys, and for Same size. The smallest size of GridStack is still the one measured when Edit mode opens; the fit is what keeps a narrower card from cutting its text.
+- **Classic editor: a size taken back with a double click stays off** while the item is pulled again, so only the pulled side changes (the saved width had come back when the height was pulled).
+- **Downloaders shows its handle in Edit mode**, like Continue Watching: its rule hid everything but its own box, also the handles of Edit mode.
+
+**Why.** Run 27 tested every card on every tab on the live page, and these were the failures.
+
+**Not changed (for the user to decide).** Continue Watching has a width handle that does nothing, because it always takes its own row. At 900 px the saved grid layouts still apply (from 701 px), so cards do not stack and two cards of Network & DNS cut their text.
