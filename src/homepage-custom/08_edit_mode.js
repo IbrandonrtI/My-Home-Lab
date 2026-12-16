@@ -1,12 +1,14 @@
 /* >>> homelab edit >>> */
 (function () {
   if (window.parent !== window) return;
-  var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 700px)";
+  var FRAME_ID = "hl-edit-bridge", NARROW = "(max-width: 999px)";  // Edit mode is offered from 1000 pixels, where the saved grid layouts start (GRID_MIN of the panel)
   var HINT = "Drag cards or pull their edges. Save keeps it.";
   var SNAP = 12, SNAP_OVER = 40;
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { card: [160, 40], group: [240, 80], top: [80, 0], link: [80, 32], bgroup: [240, 80], graph: [240, 120] };
   // The Downloaders row is a closed dropdown, not a box, so it has nothing to resize.
   var NOSIZE = { "downloaders-card": 1 };
+  // Cards that the stylesheet always gives a full row (Continue watching, see custom.css): a width pulled on them would change nothing, so they only get the bottom handle.
+  var FULLROW = { "watching-card": 1 };
   // The tabs that only hold links: their groups sit in a grid of columns (see custom.css), and become a row that wraps once one of them has a width of its own.
   var LINK_TAB = '#layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))';
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
@@ -357,7 +359,9 @@
       return;
     }
     if (have !== key) n.setAttribute("data-hl-size", key);
-    (SIDES[key.split(":")[0]] || SIDES.top).forEach(function (side) {
+    var sides = FULLROW[n.id] ? ["s"] : (SIDES[key.split(":")[0]] || SIDES.top);
+    Array.prototype.forEach.call(n.querySelectorAll(":scope > .hl-rz"), function (z) { if (sides.indexOf(z.getAttribute("data-hl-side")) < 0) z.remove(); });
+    sides.forEach(function (side) {
       var z = n.querySelector(":scope > .hl-rz-" + side);
       if (!z) {
         z = el("span", "hl-rz hl-rz-" + side);

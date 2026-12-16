@@ -294,13 +294,13 @@ class EditMode(unittest.TestCase):
         type(self).revalidate_delay = 0
         type(self).revalidate_status = 200
 
-    grid_pref = "0"  # these tests are about the classic editor; the browser is set to it with hl-classic, as no button chooses it any more (the grid tests leave it unset)
+    grid_pref = "0"  # the grid editor is the one that opens now; these tests are about the classic editor, which a browser keeps once it has been chosen (the grid tests choose the grid)
 
     def open(self, width=1200, name="index.html"):
         ctx = self.browser.new_context(viewport={"width": width, "height": 900})
         self.addCleanup(ctx.close)
         if self.grid_pref is not None:
-            ctx.add_init_script("try { if (window.localStorage.getItem('hl-classic') === null) window.localStorage.setItem('hl-classic', '%s'); } catch (e) {}" % ("1" if self.grid_pref == "0" else "0"))
+            ctx.add_init_script("try { if (window.localStorage.getItem('hl-grid') === null) window.localStorage.setItem('hl-grid', '%s'); } catch (e) {}" % self.grid_pref)
         page = ctx.new_page()
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.goto("http://127.0.0.1:%d/%s" % (self.web_port, name))
@@ -367,7 +367,8 @@ class EditMode(unittest.TestCase):
         self.assertTrue(at["width"] - 40 < at["right"] <= at["width"], "%s: %s" % (note, at))
 
     def test_the_tab_bar_with_the_edit_button_never_makes_the_page_wider_than_the_window(self):
-        for width in (701, 768, 800, 860):
+        # Edit mode is offered from 1000 pixels (edit-mode-71); below that the bar has no Edit button and is checked without it.
+        for width in (701, 768, 800, 860, 1000, 1024):
             page = self.open(width)
             # The real bar also holds two more tabs, the search and the app icons. Their width is added here so the bar is as wide as on the dashboard.
             page.evaluate("""() => {
@@ -376,13 +377,21 @@ class EditMode(unittest.TestCase):
                 const f = document.createElement('div'); f.style.cssText = 'flex:0 0 auto;width:150px;height:36px';
                 document.getElementById('tabs').insertBefore(f, document.getElementById('hl-editbtn'));
             }""")
-            for editing in (False, True):
+            for editing in ((False, True) if width >= 1000 else (False,)):
                 if editing:
                     self.edit(page)
                 got = page.evaluate("() => { const w = document.getElementById('inner_wrapper'), e = document.querySelector('#hl-editbtn > button').getBoundingClientRect(); return [w.scrollWidth - w.clientWidth, e.left, e.right, window.innerWidth]; }")
                 self.assertEqual(got[0], 0, "sideways scroll at %d px, editing=%s" % (width, editing))
                 self.assertGreaterEqual(got[1], 0)
                 self.assertLessEqual(got[2], got[3])
+
+    def test_edit_mode_is_offered_from_1000_pixels_where_the_saved_layouts_start(self):
+        for width, shown in ((999, False), (1000, True)):
+            page = self.open(width)
+            page.wait_for_timeout(300)
+            self.assertEqual(page.locator("#hl-editbtn > button").first.is_visible(), shown, width)
+            self.assertFalse(page.locator("#hl-editbar").is_visible(), width)
+        self.assertEqual(self.errors, [])
 
     def test_the_edit_button_sits_in_the_tab_bar_and_the_status_pill_is_gone(self):
         page = self.open()
@@ -457,7 +466,7 @@ class EditMode(unittest.TestCase):
     def test_logging_in_starts_edit_mode_and_only_cards_that_can_move_get_a_handle(self):
         page = self.open()
         self.edit(page)
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Cancel"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Grid editor", "Save", "Cancel"])
         self.assertEqual(page.locator("#hl-editbtn button:visible").all_inner_texts(), ["Editing", "Look"])
         self.assertTrue(page.locator("#hl-editbtn button").first.is_disabled())
         self.assertTrue(self.btn(page, "Save").is_disabled())
@@ -566,6 +575,23 @@ class EditMode(unittest.TestCase):
         # (with nothing to show, the page hides the two cards in this test page, so the handle is checked by its style)
         for cid in ("downloaders-card", "watching-card"):
             self.assertNotEqual(page.locator("#%s > .hl-grip" % cid).evaluate("e => getComputedStyle(e).display"), "none", cid)
+
+    def test_a_card_that_always_takes_a_full_row_gets_only_the_height_handle(self):
+        # Continue watching always fills its row, so a width pulled on it would do nothing: only the bottom handle is offered.
+        page = self.open()
+        page.evaluate("""() => { const b = document.getElementById('navidrome-card'); b.id = 'watching-card';
+            b.insertAdjacentHTML('beforeend', '<div id="hl-watching" style="height: 60px">Continue watching</div>'); }""")
+        self.edit(page)
+        sides = page.locator("#watching-card > .hl-rz").evaluate_all("l => l.map(e => e.getAttribute('data-hl-side'))")
+        self.assertEqual(sides, ["s"])
+        self.assertEqual(page.locator("#tailscale-card > .hl-rz").count(), 5, "other cards keep all their handles")
+        page.evaluate("document.querySelector('#watching-card').style.setProperty('display', 'block', 'important')")
+        before = self.rect(page, "#watching-card")
+        self.pull(page, "#watching-card > .hl-rz-s", 0, 40)
+        after = self.rect(page, "#watching-card")
+        self.assertAlmostEqual(after["h"] - before["h"], 40, delta=3)
+        self.assertEqual(after["w"], before["w"])
+        self.assertEqual(self.errors, [])
 
     def test_the_edge_handles_are_drawn_so_they_can_be_found(self):
         page = self.open()
@@ -1351,7 +1377,7 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["AdGuard Home", "Tailscale"])
         self.assertTrue(self.btn(page, "Save").is_enabled())
         self.btn(page, "Cancel").click()
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Discard changes?"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Grid editor", "Save", "Discard changes?"])
         self.btn(page, "Discard changes?").click()
         self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
         self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
@@ -1753,8 +1779,11 @@ class EditMode(unittest.TestCase):
 
     def test_the_buttons_of_a_group_of_links_stay_clear_of_its_name_and_get_shorter_when_the_group_is_narrow(self):
         seen = set()
-        for width in (701, 760, 900, 1200):
+        for width in (1000, 1100, 1200):  # Edit mode starts at 1000 pixels (edit-mode-71); it was 701, 760 and 900
             page = self.open(width, "links.html")
+            if width == 1000:
+                # The narrow windows that made the groups narrow have no Edit mode any more, so here the groups themselves are made as narrow as they were at 701 pixels (327 pixels).
+                page.add_style_tag(content=".bookmark-group { flex: 0 0 327px !important; width: 327px !important; max-width: 327px !important; }")
             self.edit(page)
             got = page.evaluate("""() => [...document.querySelectorAll('.bookmark-group')].map(g => {
                 g.scrollIntoView({ block: 'center' });
@@ -1779,7 +1808,7 @@ class EditMode(unittest.TestCase):
             text = f.read()
         with open(self.bookmarks, "w", encoding="utf-8") as f:
             f.write(text.replace("- Entertainment:", "- %s:" % long))
-        for width, trimmed in ((701, True), (1200, False)):
+        for width, trimmed in ((1000, True), (1200, False)):  # the narrowest window with Edit mode (edit-mode-71); it was 701
             page = self.open(width, "links.html")
             page.evaluate("n => { document.querySelector('.bookmark-group-name').textContent = n; }", long)
             self.edit(page)
@@ -2793,7 +2822,7 @@ class EditMode(unittest.TestCase):
         self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-editing')"), "the page stays in Edit mode")
 
     def test_the_group_handle_sits_inside_the_group_clear_of_the_name_and_the_buttons_and_gets_the_pointer(self):
-        for width in (701, 1200):
+        for width in (1000, 1200):  # the narrowest window with Edit mode (edit-mode-71); it was 701
             page = self.open(width, "links.html")
             self.edit_links(page)
             got = page.evaluate("""() => [...document.querySelectorAll('.bookmark-group')].map(g => {

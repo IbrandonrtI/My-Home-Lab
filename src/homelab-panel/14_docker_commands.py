@@ -88,6 +88,7 @@ def cmd_serve():
     srv.daemon_threads = True
     threading.Thread(target=job_status_loop, daemon=True).start()
     threading.Thread(target=look_regen_safe, daemon=True).start()
+    threading.Thread(target=grid_regen_safe, daemon=True).start()
     threading.Thread(target=trends_loop, daemon=True).start()
     if not NO_DOCKER:
         threading.Thread(target=docker_loop, daemon=True).start()

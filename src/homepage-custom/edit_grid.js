@@ -7,12 +7,11 @@
     reset: "M12.5 8c-2.65 0-5.05.99-6.9 2.6L2 7v9h9l-3.62-3.62c1.39-1.16 3.16-1.88 5.12-1.88 3.54 0 6.55 2.31 7.6 5.5l2.37-.78C21.08 11.03 17.15 8 12.5 8z"
   };
   var HINT_GRID = "Drag a card by its handle at the top, and pull its edges or corners to resize. Save keeps it.";
-  var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridMore = null, gridFollowing = null;
+  var gridLists = [], gridLoad = null, gridTok = 0, gridRemove = false, gridAsk = 0, gridBtn = null, gridMore = null, gridFollowing = null;
 
-  // The grid editor always holds the cards it can. The classic editor keeps the groups it cannot hold; for the other cards it is only used when this browser is set to hl-classic = 1, which the tests of that editor do (no button sets it). The old choice of the bar (hl-grid) no longer counts.
-  function gridPref() {
-    try { window.localStorage.removeItem("hl-grid"); return window.localStorage.getItem("hl-classic") !== "1"; } catch (e) { return true; }
-  }
+  // The grid editor is the one that opens; the classic editor stays available from the bar and is remembered in this browser.
+  function gridPref() { try { return window.localStorage.getItem("hl-grid") !== "0"; } catch (e) { return true; } }
+  function gridSetPref(on) { try { window.localStorage.setItem("hl-grid", on ? "1" : "0"); } catch (e) { /* the choice is only kept for this visit */ } }
   function gridTab() { return gridCandidates().length > 0; }
   function gridActive() { return gridLists.length > 0; }
   function gridWide() { return !window.matchMedia(NARROW).matches; }
@@ -253,9 +252,14 @@
         var left = !!was && n.x !== was.x && n.x + n.w === was.x + was.w, up = !!was && n.y !== was.y && n.y + n.h === was.y + was.h;
         // past the edge of the group it grows on the other side as well
         var w = Math.min(g.cols, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
-        var h = Math.max(n.h, Math.ceil((card.scrollHeight + frameH + 2 * g.gap) / g.row - 0.05));
-        var x = left ? Math.max(0, n.x + n.w - w) : Math.min(n.x, g.cols - w), y = up ? Math.max(0, n.y + n.h - h) : n.y;
-        if (w !== n.w || h !== n.h) { L.gs.update(li, { x: x, y: y, w: w, h: h }); changed = true; }
+        var x = left ? Math.max(0, n.x + n.w - w) : Math.min(n.x, g.cols - w), y0 = n.y, h0 = n.h;
+        // The width is given back first, so the height is measured with the text at that width (at the narrow width it wraps more and asks for more height than it needs). GridStack animates the width, so the animation is off while it is measured.
+        var tr = li.style.getPropertyValue("transition"), trp = li.style.getPropertyPriority("transition"), wide = w !== n.w;
+        if (wide) { li.style.setProperty("transition", "none", "important"); L.gs.update(li, { x: x, w: w }); changed = true; }
+        var h = Math.max(h0, Math.ceil((card.scrollHeight + frameH + 2 * g.gap) / g.row - 0.05));
+        if (wide) { if (tr) li.style.setProperty("transition", tr, trp); else li.style.removeProperty("transition"); }
+        var y = up ? Math.max(0, y0 + h0 - h) : y0;
+        if (h !== n.h || y !== n.y) { L.gs.update(li, { y: y, h: h }); changed = true; }
       });
       if (changed) refresh();
     }, 350);
@@ -430,7 +434,7 @@
     if (gridActive()) gridStop();
     gridDraw();
     if (!mode || !gridTab() || !gridPref()) return Promise.resolve();
-    if (!gridWide()) { say("The grid editor needs a wider window. Make the window wider to arrange the cards."); return Promise.resolve(); }
+    if (!gridWide()) { say("The grid editor needs a wider window. Make the window wider, or use the classic editor."); return Promise.resolve(); }
     var found = gridCandidates(), token = ++gridTok;
     if (!found.length) return Promise.resolve();
     say("Loading the grid editor...");
@@ -452,6 +456,14 @@
     }).then(function () { gridDraw(); refresh(); });
   }
 
+  function gridToggle() {
+    if (!mode || busy) return;
+    if (dirty) { say("There are changes that are not saved yet. Press Save or Cancel first.", true); return; }
+    gridSetPref(!gridPref());
+    if (gridPref()) gridStart();
+    else { gridStop(); say(hintNow()); }
+    gridDraw();
+  }
   function gridWipe() {
     if (!gridAsk) {
       gridAsk = window.setTimeout(function () { gridAsk = 0; gridDraw(); }, 4000);
@@ -467,16 +479,22 @@
   }
 
   function gridBar() {
+    gridBtn = el("button", "hl-eb", "Classic editor");
+    gridBtn.type = "button";
+    gridBtn.addEventListener("click", gridToggle);
     gridMore = { wipe: el("button", "hl-eb", "Reset grid") };
     gridMore.wipe.type = "button";
     gridMore.wipe.addEventListener("click", gridWipe);
-    gridMore.wipe.hidden = true;
-    bar.insertBefore(gridMore.wipe, parts.save);
+    [gridBtn, gridMore.wipe].forEach(function (b) { b.hidden = true; bar.insertBefore(b, parts.save); });
     window.addEventListener("resize", function () { if (mode && !gridActive() && gridPref() && gridTab() && gridWide() && !dirty && !busy) gridStart(); });
   }
   function gridDraw() {
-    if (!gridMore) return;
+    if (!gridBtn) return;
     var here = mode && gridTab();
+    gridBtn.hidden = !here;
+    gridBtn.textContent = gridPref() ? "Classic editor" : "Grid editor";
+    gridBtn.title = gridPref() ? "Use the classic editor on this browser" : "Arrange the cards of this tab on a grid";
+    gridBtn.disabled = busy;
     var saved = gridLists.some(function (L) { return L.saved; });
     gridMore.wipe.hidden = !(here && gridActive() && saved);
     gridMore.wipe.textContent = gridAsk ? "Reset all cards?" : "Reset grid";

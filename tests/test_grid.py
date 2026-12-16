@@ -175,19 +175,37 @@ class GridEditor(base.EditMode):
         self.assertGreaterEqual(after[3], -1, after)
         self.assertLessEqual(abs(after[4]), 1, after)
 
-    def test_the_grid_opens_by_default_and_there_is_no_button_for_the_classic_editor(self):
+    def test_the_grid_opens_by_default_the_classic_editor_comes_back_and_is_remembered(self):
         page = self.open(1440, "stats.html")
-        # A browser that chose the classic editor with the old button opens the grid too.
-        page.evaluate("localStorage.setItem('hl-grid', '0')")
-        page.reload()
-        page.wait_for_selector("#hl-editbtn", state="attached")
         self.edit(page)
         page.wait_for_selector("html.hl-gridon", timeout=15000)
         page.wait_for_timeout(500)
         self.assertEqual(page.locator("ul.grid-stack").count(), 3)  # two groups of cards and the charts
-        self.assertEqual(self.btn(page, "Classic editor").count() + self.btn(page, "Grid editor").count(), 0)
-        self.assertIsNone(page.evaluate("localStorage.getItem('hl-grid')"))
+        self.btn(page, "Classic editor").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
+        self.assertGreater(page.locator(".hl-rz").count(), 0)
+        self.assertEqual(page.locator("ul.grid-stack, .ui-resizable-handle, .hl-gtools, .hl-gcharts").count(), 0)
         self.assertFalse(self.btn(page, "Save").is_enabled())
+        page.wait_for_timeout(500)
+        before = self.boxes(page)
+        self.btn(page, "Grid editor").click()
+        page.wait_for_selector("html.hl-gridon")
+        page.wait_for_timeout(500)
+        for cid, b in before.items():
+            now = self.boxes(page, [cid])[cid]
+            if cid != "stat-one":
+                # Cards below the charts move by the rounding of the chart rows to rows of 10 pixels.
+                self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10 and abs(now[1] - b[1]) <= 6, (cid, b, now))
+        self.btn(page, "Classic editor").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
+        # The choice is kept in this browser: the next visit opens the classic editor.
+        self.btn(page, "Cancel").click()
+        page.reload()
+        page.wait_for_selector("#hl-editbtn", state="attached")
+        self.btn(page, "Edit").click()
+        page.wait_for_selector("html.hl-editing", timeout=15000)
+        page.wait_for_timeout(600)
+        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
         self.assertEqual(self.errors, [])
 
     def test_a_card_is_moved_by_its_handle_only_and_nothing_overlaps(self):
@@ -331,6 +349,26 @@ class GridEditor(base.EditMode):
         self.assertEqual(self.overlaps(page, ids), [])
         self.assertEqual(self.errors, [])
 
+    def test_a_card_pulled_in_by_a_top_corner_that_keeps_its_width_is_not_taller_than_its_content(self):
+        # Like Folder Sizes: a table that needs its width, and text that wraps. The card grows back to the width of the table; its height must be what the text needs at that width, not at the narrow width it was pulled to.
+        page = self.open(1440, "stats.html")
+        page.wait_for_selector("[data-hl-graph='plays']", state="attached")
+        page.evaluate("""() => { const c = document.querySelector("[data-hl-graph='plays']");
+            c.insertAdjacentHTML('beforeend', '<div style="min-width: 520px; height: 24px"></div><p style="margin: 0">' + 'Folder sizes of every share on the pool. '.repeat(12) + '</p>'); }""")
+        self.grid(page)
+        self.pull_edge(page, "gc-plays", "s", 0, -400)
+        a = self.node(page, "gc-plays")
+        self.pull_edge(page, "gc-plays", "ne", -900, 20)
+        page.wait_for_timeout(500)
+        b = self.node(page, "gc-plays")
+        self.assertEqual(b[1] + b[3], a[1] + a[3], "the bottom edge, which was not pulled, stays")
+        cut = page.evaluate("() => { const c = document.getElementById('gc-plays').firstElementChild; return [c.scrollHeight - c.clientHeight, c.scrollWidth - c.clientWidth]; }")
+        self.assertLessEqual(max(cut), 2, cut)
+        # It was at the smallest height its text needs at its width, and it got its width back (within a column), so it needs no more height than before.
+        self.assertGreaterEqual(b[2], a[2] - 1, (a, b))
+        self.assertEqual(b[3], a[3], (a, b))
+        self.assertEqual(self.errors, [])
+
     def test_same_size_shares_the_row_and_gives_every_card_the_tallest_height(self):
         page = self.open(1440, "stats.html")
         self.grid(page)
@@ -393,6 +431,9 @@ class GridEditor(base.EditMode):
         page.wait_for_selector("#hl-editbtn", state="attached")
         self.grid(page)
         a = self.node(page, "nextcloud-card")
+        # The card is put in the middle of the window first: at the bottom the Edit bar (wider again with the Classic editor button) covered its handle.
+        page.evaluate("document.getElementById('nextcloud-card').scrollIntoView({ block: 'center' })")
+        page.wait_for_timeout(100)
         x, y = self.centre(page, "#nextcloud-card .hl-cgrip")
         page.mouse.move(x, y)
         page.mouse.down()
@@ -491,13 +532,9 @@ class GridEditor(base.EditMode):
 
     def test_cancel_saves_nothing_and_the_old_sizes_of_the_cards_are_replaced_by_the_grid(self):
         page = self.open(1440, "stats.html")
-        # A size saved by the classic editor, as an older page has it.
-        page.evaluate("localStorage.setItem('hl-classic', '1')")
-        page.reload()
-        page.wait_for_selector("#hl-editbtn", state="attached")
         self.edit(page)
-        page.wait_for_timeout(500)
-        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
+        self.btn(page, "Classic editor").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
         x, y = self.centre(page, "#immich-card .hl-rz-s")
         page.mouse.move(x, y)
         page.mouse.down()
@@ -508,7 +545,6 @@ class GridEditor(base.EditMode):
         page.wait_for_function("!document.documentElement.classList.contains('hl-editing')", timeout=15000)
         self.assertIn("card:immich-card", self.saved_sizes())
         self.publish_css()
-        page.evaluate("localStorage.removeItem('hl-classic')")
         self.reload(page)
         page.wait_for_selector("#hl-editbtn", state="attached")
         self.grid(page)
@@ -535,12 +571,33 @@ class GridEditor(base.EditMode):
         p2 = phone.new_page()
         p2.goto("http://127.0.0.1:%d/stats.html" % self.web_port)
         p2.wait_for_selector("#hl-editbtn", state="attached")
-        p2.wait_for_timeout(300)
+        # Wait for the list of the group to be drawn (it had been read after a fixed 300 ms, before it was there now and then).
+        p2.wait_for_selector('[data-hl-group="Files & Photos"] .services-list li.service', state="attached")
         self.assertFalse(p2.evaluate("document.documentElement.scrollWidth > innerWidth"))
         w = p2.evaluate("[...document.querySelectorAll('li.service')].map(e => Math.round(e.getBoundingClientRect().width))")
         self.assertTrue(all(x > 300 for x in w), w)
         self.assertEqual(p2.evaluate("getComputedStyle(document.querySelector('[data-hl-group=\"Files & Photos\"] .services-list')).display"), "block")
 
+
+    def test_a_saved_layout_starts_at_1000_pixels_and_a_narrower_window_keeps_the_layout_of_homepage(self):
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        self.room(page)
+        self.save(page)
+        self.publish_css()
+        self.assertIn("@media (min-width: 1000px) {", self.saved_css())
+        got = {}
+        for width in (999, 1000):
+            ctx = self.browser.new_context(viewport={"width": width, "height": 800})
+            self.addCleanup(ctx.close)
+            p2 = ctx.new_page()
+            p2.goto("http://127.0.0.1:%d/stats.html" % self.web_port)
+            p2.wait_for_selector('[data-hl-group="Files & Photos"] .services-list li.service', state="attached")
+            got[width] = p2.evaluate("""() => { const ul = document.querySelector('[data-hl-group="Files & Photos"] .services-list'), g = ul.getBoundingClientRect().width;
+                return { grid: getComputedStyle(ul).getPropertyValue('--hl-grid').trim(), share: document.getElementById('immich-card').getBoundingClientRect().width / g }; }""")
+        self.assertEqual(got[999]["grid"], "", got)
+        self.assertEqual(got[1000]["grid"], "1", got)
+        self.assertLess(got[1000]["share"], got[999]["share"] - 0.1, "at 1000 pixels the card has the narrower width it was saved with: %s" % got)
 
     # ---- Every tab with cards, and the row of charts ----
 

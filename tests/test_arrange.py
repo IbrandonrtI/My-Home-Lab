@@ -185,6 +185,65 @@ class Arrange(unittest.TestCase):
         new = self.p.grid_get(self.p.grid_put("", {"@charts": got}))["@charts"]
         self.assertEqual(new, got)
 
+    def test_the_saved_layouts_start_at_1000_pixels(self):
+        self.charts([self.chart("temp", 0, 0, 24, 20)])
+        css = self.p.read(self.p.CSS)
+        block = css[css.index(self.p.GRID_B1):]
+        self.assertIn("@media (min-width: 1000px) {", block)
+        self.assertNotIn("701px", block)
+
+    def old_block(self, grids):
+        """The grid block as the version before edit-mode-71 wrote it: the same rules, from 701 pixels."""
+        return self.p.grid_put("", grids).replace("@media (min-width: 1000px) {", "@media (min-width: 701px) {")
+
+    def test_an_old_grid_block_is_written_again_from_its_marks_once_and_every_layout_is_kept(self):
+        grids = {"@charts": [self.chart("temp", 0, 0, 12, 20), self.chart("plays", 12, 0, 12, 20, 1)],
+                 "Network & DNS": [{"id": "tailscale-card", "x": 0, "y": 0, "w": 12, "h": 30, "lock": False}, {"id": "adguard-card", "x": 12, "y": 0, "w": 12, "h": 41, "lock": True}]}
+        before = "/* the user's own rules */\nbody { color: red; }\n\n" + self.old_block(grids)
+        with open(self.p.CSS, "w") as f:
+            f.write(before)
+        self.assertIn("701px", before)
+        self.assertTrue(self.p.grid_regen())
+        css = self.p.read(self.p.CSS)
+        self.assertEqual(self.p.grid_get(css), self.p.grid_get(before))
+        self.assertEqual(css, self.p.grid_put(before, self.p.grid_get(before)))
+        self.assertNotIn("701px", css)
+        self.assertEqual(css.count("@media (min-width: 1000px) {"), 2)
+        self.assertTrue(css.startswith("/* the user's own rules */\nbody { color: red; }\n"))
+        # The second start finds the new form and writes nothing.
+        time.sleep(0.01)
+        self.assertFalse(self.p.grid_regen())
+        self.assertEqual(self.p.read(self.p.CSS), css)
+        self.assertIn("written again", self.p.undo())
+        self.assertEqual(self.p.read(self.p.CSS), before)
+
+    def test_a_layout_saved_with_rows_of_ten_pixels_is_written_again_in_rows_of_five(self):
+        old = "/* >>> homelab grid >>> written by the control panel; change it with Edit on the dashboard */\n@media (min-width: 701px) { }\n/* grid:@charts|temp:0,2,12,10,0;plays:12,0,12,10,1 */\n/* <<< homelab grid <<< */\n"
+        with open(self.p.CSS, "w") as f:
+            f.write(old)
+        self.assertTrue(self.p.grid_regen())
+        css = self.p.read(self.p.CSS)
+        self.assertEqual(self.p.grid_get(css), self.p.grid_get(old))
+        self.assertIn("|r5;temp:0,4,12,20,0;plays:12,0,12,20,1 */", css)
+
+    def test_an_old_block_that_would_not_read_back_the_same_is_left_as_it_is(self):
+        # A mark with no cards cannot be written again (an empty layout is not written), so the block stays and nothing is lost.
+        old = self.old_block({"@charts": [self.chart("temp", 0, 0, 12, 20)]}).replace("/* <<< homelab grid", "/* grid:Files & Photos|r5; */\n/* <<< homelab grid")
+        with open(self.p.CSS, "w") as f:
+            f.write(old)
+        self.assertFalse(self.p.grid_regen())
+        self.assertEqual(self.p.read(self.p.CSS), old)
+
+    def test_nothing_is_written_when_there_is_no_grid_block(self):
+        with open(self.p.CSS, "w") as f:
+            f.write("body { color: red; }\n")
+        self.assertFalse(self.p.grid_regen())
+        self.assertEqual(self.p.read(self.p.CSS), "body { color: red; }\n")
+
+    def test_the_panel_writes_the_grid_block_again_when_it_starts(self):
+        with open(os.path.join(helpers.ROOT, "src", "homelab-panel", "14_docker_commands.py"), encoding="utf-8") as f:
+            self.assertIn("threading.Thread(target=grid_regen_safe, daemon=True).start()", f.read())
+
     def test_a_chart_layout_with_an_unknown_chart_or_a_bad_place_is_refused(self):
         for bad in ([self.chart("nope", 0, 0, 12, 20)], [self.chart("temp", 20, 0, 12, 20)], [self.chart("temp", 0, 0, 12, 20), self.chart("plays", 6, 5, 12, 20)], [self.chart("temp", 0, 0, 12, 20), self.chart("temp", 12, 0, 12, 20)], [self.chart("temp", 0, 0, 0, 20)]):
             with self.assertRaises(self.p.Fail):

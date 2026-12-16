@@ -1626,7 +1626,7 @@ html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { conten
 #hl-editbtn { order: 99; }
 #hl-editbtn > button { min-width: 0; padding: 0 14px; font-size: 13px; font-weight: 650; white-space: nowrap; color: var(--lk-text); }
 #hl-editbtn > button:disabled { cursor: default; }
-@media (max-width: 700px) { #hl-editbtn { display: none !important; } }
+@media (max-width: 999px) { #hl-editbtn { display: none !important; } }
 #hl-editbar .hl-edit-msg { flex: 1 1 auto; min-width: 0; max-width: 380px; color: var(--lk-muted, #a9b4c7); font-weight: 400; font-size: 13px; }
 #hl-editbar .hl-edit-msg.bad { color: #fca5a5; }
 #hl-editbar .hl-eb {
@@ -1638,7 +1638,7 @@ html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { conten
 #hl-editbar .hl-eb-main:hover:not(:disabled) { background: rgb(var(--lk-accent, 138, 180, 255)); }
 #hl-editbar .hl-eb:disabled { opacity: 0.45; cursor: default; }
 #hl-editbar .hl-eb:focus-visible { outline: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.9); outline-offset: 2px; }
-@media (max-width: 700px) { #hl-editbar { display: none !important; } }
+@media (max-width: 999px) { #hl-editbar { display: none !important; } }
 
 html.hl-editing #inner_wrapper { padding-bottom: 90px; }
 /* The Add card and Edit group buttons of a group sit just above it, so every group leaves room for them: under the tabs, and between it and the group above, where they would cover the bottom handles of its cards. */
