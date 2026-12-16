@@ -103,6 +103,7 @@ SHARE_LIMITS = (5, 100)  # a group or a group of links can be given a share of i
 SHARE_KINDS = ("group", "bgroup")
 SHARE_GAP = 18  # the gap between the groups of links in a row, in pixels; the groups of cards have none
 SHARE_REF = 1300  # the width of a row of groups in a window of 1440 pixels, used once to turn an older size in pixels into a share
+SIZE_MIN = 1000  # the saved sizes of the classic editor start at the same width as the saved grid layouts (GRID_MIN); below it the page keeps the layout of Homepage (701 pixels before edit-mode-72)
 SIZE_LIVE = ":not([data-hl-reset])"  # the dashboard sets this while a size is being reset in Edit mode, so the page can show the unsized look before Save
 TOP_RANGE = "(min-width: 1181px) and (max-width: 1479px)"  # must match topCells() in the page script
 TOP_WIDGETS = {"datetime": '[class*="information-widget-datetime"]', "weather": '[class*="information-widget-openmeteo"]'}
@@ -115,12 +116,12 @@ def flow_rule(base, key, cols, box=None):
     """The rule that turns a list of cards or links, which is a grid of equal columns, into a row that wraps: every item keeps its own width, an item that does not fit drops to the next row, and an item without a size keeps the width of a column (the header of the Downloaders row and the Continue watching row keep the whole row; `cols` columns from 1024 px, two from 768 px if there were more than one, one below). The dashboard shows the same thing while an item is being resized (the `data-hl-flow` rules in custom.css), so the two must stay alike."""
     def column(c):
         return "100%" if c <= 1 else "calc((100%% - %d * 0.5rem) / %d)" % (c - 1, c)
-    return ("@media (min-width: 701px) { %s { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; } "
+    return ("@media (min-width: %dpx) { %s { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; } "
             "%s > li { flex: 0 0 100%% !important; min-width: 0 !important; } "
             "%s > li#watching-card, %s > li#downloaders-card { flex: 0 0 100%% !important; } } "
             "@media (min-width: 768px) { %s > li { flex-basis: %s !important; } } "
             "@media (min-width: 1024px) { %s > li { flex-basis: %s !important; } } /* %s|%d|| */"
-            % (box or base, base, base, base, base, column(1 if cols <= 1 else 2), base, column(cols), key, cols))
+            % (SIZE_MIN, box or base, base, base, base, base, column(1 if cols <= 1 else 2), base, column(cols), key, cols))
 
 
 def key_target(key):
@@ -128,17 +129,17 @@ def key_target(key):
     kind, _, name = key.partition(":")
     pre = "html body #inner_wrapper "
     if kind == "card":
-        return pre + "#" + name, pre + "#%s > div:first-child" % name, 701
+        return pre + "#" + name, pre + "#%s > div:first-child" % name, SIZE_MIN
     if kind == "group":
-        return pre + '[data-hl-group="%s"]' % name, "", 701
+        return pre + '[data-hl-group="%s"]' % name, "", SIZE_MIN
     if kind == "bgroup":
-        return pre + LINK_TAB + ' > .bookmark-group[data-group="%s"][data-group="%s"]' % (name, name), "", 701
+        return pre + LINK_TAB + ' > .bookmark-group[data-group="%s"][data-group="%s"]' % (name, name), "", SIZE_MIN
     if kind == "link":
         gs, _, bs = name.partition("/")
         el = pre + '.bookmark-group[data-group="%s"] li.bookmark:has(> a[data-bm="%s"])' % (gs, bs)
-        return el, el + " > a", 701
+        return el, el + " > a", SIZE_MIN
     if kind == "graph":
-        return pre + '#hl-graphs [data-hl-graph="%s"]' % name, "", 701
+        return pre + '#hl-graphs [data-hl-graph="%s"]' % name, "", SIZE_MIN
     return pre + TOP_WIDGETS[name], "", TOP_RANGE
 
 
@@ -200,8 +201,8 @@ def bflow_rule(names):
     """The tab of links that holds a sized group becomes a row that wraps, like the list of cards above: a group that does not fit drops to the next row, and a group without a size keeps the width of a column of the tab."""
     has = ", ".join('> .bookmark-group[data-group="%s"]' % n for n in names)
     box = "html body #inner_wrapper %s:has(%s)" % (LINK_TAB, has)
-    return ("@media (min-width: 701px) { %s { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important; align-items: flex-start !important; column-gap: 18px !important; row-gap: 8px !important; } "
-            "%s > .bookmark-group { flex: 0 0 max(260px, calc((100%% - (var(--hl-cols, 2) - 1) * 18px) / var(--hl-cols, 2) - 1px)) !important; width: auto !important; } } /* bflow */" % (box, box))
+    return ("@media (min-width: %dpx) { %s { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important; align-items: flex-start !important; column-gap: 18px !important; row-gap: 8px !important; } "
+            "%s > .bookmark-group { flex: 0 0 max(260px, calc((100%% - (var(--hl-cols, 2) - 1) * 18px) / var(--hl-cols, 2) - 1px)) !important; width: auto !important; } } /* bflow */" % (SIZE_MIN, box, box))
 
 
 def sizes_get(css):
@@ -427,6 +428,16 @@ def grid_put(css, grids):
     return css.rstrip("\n") + "\n\n" + block
 
 
+def block_again(css, b1, b2, put, data):
+    """The text of css with the block between b1 and b2 written again by put (grid_put or sizes_put) from data, in the place where it is now. A Save puts a block at the end of the file; a rewrite at start-up leaves it where it is, so the grid block and the sizes block do not change places at every start."""
+    a = css.find(b1)
+    z = css.find(b2, a) if a >= 0 else -1
+    if a < 0 or z < 0:
+        return css
+    block = put("", data).strip("\n")
+    return css[:a] + block + css[z + len(b2):]
+
+
 def grid_regen():
     """A grid block written by an older version can start at another width (701 pixels before edit-mode-71) or have older rules. The first time the panel starts after an update, it writes the block again from its marks, so the saved layouts keep working without being saved again. Nothing is written when the block is already in the new form, or when a layout would not read back exactly the same (then the old block stays)."""
     with LOCK:
@@ -434,7 +445,7 @@ def grid_regen():
         old = grid_get(css)
         if not old:
             return False
-        new = grid_put(css, old)
+        new = block_again(css, GRID_B1, GRID_B2, grid_put, old)
         if new == css:
             return False
         if grid_get(new) != old:
@@ -445,11 +456,33 @@ def grid_regen():
         return tx.commit()
 
 
+def sizes_regen():
+    """The sizes block, the same way as the grid block (grid_regen): a block written by an older version (from 701 pixels before edit-mode-72) is written again from its marks the first time the panel starts after an update, only when every size reads back exactly the same, as its own Undo step. Nothing is written when it is already in the new form."""
+    with LOCK:
+        css = read(CSS)
+        old = sizes_get(css)
+        if not old:
+            return False
+        new = block_again(css, SIZES_B1, SIZES_B2, sizes_put, old)
+        if new == css:
+            return False
+        if sizes_get(new) != old:
+            sys.stderr.write("sizes: the saved sizes could not be written again without a change; the old block is kept\n")
+            return False
+        tx = Tx("Saved sizes written again by a new version (they start at %d pixels)" % SIZE_MIN)
+        tx.put(CSS, new)
+        return tx.commit()
+
+
 def grid_regen_safe():
     try:
         grid_regen()
     except Exception as e:
         sys.stderr.write("grid: %r\n" % (e,))
+    try:
+        sizes_regen()
+    except Exception as e:
+        sys.stderr.write("sizes: %r\n" % (e,))
 
 
 def grid_items(group, items, ids):

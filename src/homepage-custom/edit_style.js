@@ -163,7 +163,7 @@
   }
   // The handle, the pencil and the resize zones of every chart. A chart is drawn again when new data arrives, so what was moved or sized and is not saved yet is put back on the new one.
   function graphDecorate() {
-    var cards = gcards();
+    var cards = gcards(), kept = gridKept();
     cards.forEach(function (c) {
       // A chart that the grid editor has taken over has its own handle and pencil, and no resize zones of the classic editor.
       if (c.parentNode && gridHas(c.parentNode)) return;
@@ -188,6 +188,12 @@
       }
       pen.title = "Edit " + title;
       pen.setAttribute("aria-label", "Edit " + title);
+      if (kept.indexOf(c) >= 0) {
+        // The grid editor holds the charts: with the classic editor chosen they keep their pencil only.
+        gr.remove();
+        sizable(c, "", "", false);
+        return;
+      }
       sizable(c, key, "Resize " + title, true);
       // The charts are drawn again when new readings arrive. A card that is being pulled at that moment is a new element, and it takes over the size that is held.
       if (rz && rz.on && rz.el !== c && !rz.el.isConnected && rz.el.getAttribute("data-hl-size") === key) {

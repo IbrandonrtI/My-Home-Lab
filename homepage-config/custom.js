@@ -2500,10 +2500,11 @@
   function decorate() {
     queued = false;
     if (!mode) return;
+    var kept = gridKept();
     groups().forEach(function (g) {
       var n = gname(g), gi = groupInfo(n), open = !!gi && !gi.locked;
-      var pin = isPinned("group:" + n), moves = open && !pin;
-      g.setAttribute("data-hl-drop", open ? "1" : "0");
+      var pin = isPinned("group:" + n), moves = open && !pin, held = cardsOf(g).some(function (c) { return kept.indexOf(c) >= 0; });
+      g.setAttribute("data-hl-drop", open && !held ? "1" : "0");
       g.setAttribute("data-hl-move", moves ? "1" : "0");
       groupButton(g, n, open, moves);
       var gg = g.querySelector(":scope > .hl-ggrip");
@@ -2518,7 +2519,7 @@
       if (gg) gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
       sizable(g, moves ? "group:" + n : "", "Resize the group " + n, true);
       cardsOf(g).forEach(function (c) {
-        var name = c.getAttribute("data-name"), can = open && !locked[name];
+        var name = c.getAttribute("data-name"), can = open && !locked[name] && !held;
         c.setAttribute("data-hl-move", can ? "1" : "0");
         var cg = c.querySelector(":scope > .hl-cgrip");
         if (can && !cg) {
@@ -4046,8 +4047,13 @@
   }
   // The two buttons of a group stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add" and "Edit", then "+" and "Edit". The full words stay in the label for screen readers.
   var TIERS = [["+ Add link", "Edit group"], ["+ Add", "Edit"], ["+", "Edit"]];
+  var NAME_MIN = 100;  // a name cut shorter than this shows only a few letters, so the buttons go to a line of their own instead
   function fit(g, a, e, grip) {
     var h = g.querySelector(".bookmark-group-name"), r = document.createRange(), end = 0, i;
+    g.classList.remove("hl-lwrap");
+    if (h) h.classList.remove("hl-nocount");
+    a.style.removeProperty("top");
+    e.style.removeProperty("top");
     if (h) {
       h.classList.remove("hl-trim");
       r.selectNodeContents(h);
@@ -4060,6 +4066,32 @@
       a.style.right = base + "px";
       e.style.right = (base + a.offsetWidth + 8) + "px";
       if (e.getBoundingClientRect().left >= end + 40) break;
+    }
+    // In a group so narrow that even the shortest buttons would leave the name less than NAME_MIN, the buttons go on a line of their own under the name, so the name shows in full (edit-mode-72; at 260 pixels it had been cut to a few letters).
+    if (h && e.getBoundingClientRect().left < end + 40 && e.getBoundingClientRect().left - h.getBoundingClientRect().left - 12 < NAME_MIN * pageZoom()) {
+      g.classList.add("hl-lwrap");
+      var z = pageZoom(), gr = g.getBoundingClientRect(), top = Math.ceil((h.getBoundingClientRect().bottom - gr.top) / z) + 6;
+      a.style.setProperty("top", top + "px");
+      e.style.setProperty("top", top + "px");
+      for (i = 0; i < TIERS.length; i++) {
+        if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
+        if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
+        a.style.right = "14px";
+        e.style.right = (14 + a.offsetWidth + 8) + "px";
+        if (e.getBoundingClientRect().left >= g.getBoundingClientRect().left + 8 * z) break;
+      }
+      r.selectNodeContents(h);
+      // On its own line the name is only cut when it is wider than the group, left of the handle. When the name fits but not the number of links shown after it, the number is left out instead (the cut with dots hid it too).
+      var room = ((grip ? grip.getBoundingClientRect().left : gr.right - 44 * z) - h.getBoundingClientRect().left) / z - 12;
+      if (h.scrollWidth > room && r.getBoundingClientRect().width <= room * z) {
+        h.classList.add("hl-nocount");
+        if (h.title) h.removeAttribute("title");
+      } else if (h.scrollWidth > room) {
+        g.style.setProperty("--hl-name-max", Math.max(60, room) + "px");
+        h.classList.add("hl-trim");
+        h.title = bname(g);
+      } else if (h.title) h.removeAttribute("title");
+      return;
     }
     // A name that is still too long is cut with "..." before the buttons. The full name is the tooltip.
     if (h && e.getBoundingClientRect().left < end + 40) {
@@ -5050,7 +5082,7 @@
   }
   // The handle, the pencil and the resize zones of every chart. A chart is drawn again when new data arrives, so what was moved or sized and is not saved yet is put back on the new one.
   function graphDecorate() {
-    var cards = gcards();
+    var cards = gcards(), kept = gridKept();
     cards.forEach(function (c) {
       // A chart that the grid editor has taken over has its own handle and pencil, and no resize zones of the classic editor.
       if (c.parentNode && gridHas(c.parentNode)) return;
@@ -5075,6 +5107,12 @@
       }
       pen.title = "Edit " + title;
       pen.setAttribute("aria-label", "Edit " + title);
+      if (kept.indexOf(c) >= 0) {
+        // The grid editor holds the charts: with the classic editor chosen they keep their pencil only.
+        gr.remove();
+        sizable(c, "", "", false);
+        return;
+      }
       sizable(c, key, "Resize " + title, true);
       // The charts are drawn again when new readings arrive. A card that is being pulled at that moment is a new element, and it takes over the size that is held.
       if (rz && rz.on && rz.el !== c && !rz.el.isConnected && rz.el.getAttribute("data-hl-size") === key) {
@@ -5662,6 +5700,13 @@
   }
   function gridOwns(t) { return gridActive() && !!t.closest && !!t.closest("ul.grid-stack > li.grid-stack-item"); }
   function gridHas(li) { return gridActive() && li.classList.contains("grid-stack-item"); }
+  // With the classic editor chosen, the cards and charts that the grid editor would hold get no move handle, no resize zones and no drops of the classic editor, and so no sizes from it: it cannot lay out what the grid lays out (a saved grid places every card, and its sizes made cards narrower or shorter in Homepage's lists). The classic editor keeps the groups that the grid cannot hold (the one with the Downloaders row) and the links (edit-mode-72).
+  function gridKept() {
+    if (gridActive() || gridPref()) return [];
+    var out = [];
+    gridCandidates().forEach(function (L) { out.push.apply(out, L.cards); });
+    return out;
+  }
 
   function gridLock(L, li) {
     var on = !li.gridstackNode.locked;
@@ -5779,6 +5824,7 @@
       if (!mode || token !== gridTok) return;
       var lists = gridCandidates();
       if (!lists.length) return;
+      decorate();  // the move handles that the classic editor did not give the cards of these groups (gridKept), which the grid uses as its own
       document.documentElement.classList.add("hl-gridon");
       lists.forEach(function (L) { if (L.charts) gridChartsPrepare(L); });
       lists.forEach(gridBuild);

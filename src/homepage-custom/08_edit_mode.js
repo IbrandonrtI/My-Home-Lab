@@ -290,10 +290,11 @@
   function decorate() {
     queued = false;
     if (!mode) return;
+    var kept = gridKept();
     groups().forEach(function (g) {
       var n = gname(g), gi = groupInfo(n), open = !!gi && !gi.locked;
-      var pin = isPinned("group:" + n), moves = open && !pin;
-      g.setAttribute("data-hl-drop", open ? "1" : "0");
+      var pin = isPinned("group:" + n), moves = open && !pin, held = cardsOf(g).some(function (c) { return kept.indexOf(c) >= 0; });
+      g.setAttribute("data-hl-drop", open && !held ? "1" : "0");
       g.setAttribute("data-hl-move", moves ? "1" : "0");
       groupButton(g, n, open, moves);
       var gg = g.querySelector(":scope > .hl-ggrip");
@@ -308,7 +309,7 @@
       if (gg) gg.setAttribute("aria-label", "Move the group " + n + ". Drag it, or press an arrow key.");
       sizable(g, moves ? "group:" + n : "", "Resize the group " + n, true);
       cardsOf(g).forEach(function (c) {
-        var name = c.getAttribute("data-name"), can = open && !locked[name];
+        var name = c.getAttribute("data-name"), can = open && !locked[name] && !held;
         c.setAttribute("data-hl-move", can ? "1" : "0");
         var cg = c.querySelector(":scope > .hl-cgrip");
         if (can && !cg) {

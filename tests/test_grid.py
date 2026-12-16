@@ -532,6 +532,8 @@ class GridEditor(base.EditMode):
 
     def test_cancel_saves_nothing_and_the_old_sizes_of_the_cards_are_replaced_by_the_grid(self):
         page = self.open(1440, "stats.html")
+        # Since edit-mode-72 the classic editor only sizes cards in groups that the grid cannot hold, so the size of an older page is made in such a group: an item that is not a card keeps the grid from holding Files & Photos until the reload below.
+        page.evaluate("document.querySelector('.services-group:has(#immich-card) .services-list').insertAdjacentHTML('beforeend', '<li class=\\'hl-test-extra\\' style=\\'display:none\\'></li>')")
         self.edit(page)
         self.btn(page, "Classic editor").click()
         page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")

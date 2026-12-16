@@ -146,10 +146,14 @@ def history_data():
             "plays": [{"day": "2026-11-%02d" % (12 + i), "movies": i % 3, "shows": (i * 2) % 5} for i in range(14)]}
 
 
-def page_html(links=False, linktab=False, stats=False):
+# Since edit-mode-72 the classic editor only works on the groups that the grid editor cannot hold (on the dashboard: the one with the Downloaders row). Its tests are given such groups: every list has a hidden item that is not a card, which keeps the grid from holding it. The grid tests (classic=False) and the tests of what the classic editor keeps away from take it out.
+EXTRA_LI = '<li class="hl-test-extra" style="display:none"></li>'
+
+
+def page_html(links=False, linktab=False, stats=False, classic=False):
     out = []
     for name, cards in GROUPS:
-        lis = "".join('<li id="%s-card" class="service" data-name="%s"><div class="service-card"><a class="service-title-text" href="http://x.test/%s">%s</a></div></li>' % (i, n, i, n) for i, n in cards)
+        lis = "".join('<li id="%s-card" class="service" data-name="%s"><div class="service-card"><a class="service-title-text" href="http://x.test/%s">%s</a></div></li>' % (i, n, i, n) for i, n in cards) + (EXTRA_LI if classic else "")
         out.append('<div class="services-group"><button><h2 class="service-group-name">%s</h2></button><div><ul class="services-list">%s</ul></div></div>' % (name.replace("&", "&amp;"), lis))
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="custom.css"><style>'
             '*{box-sizing:border-box}html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group,.bookmark-group{flex:1 1 30%;min-width:260px;padding:4px}.bookmark-group{overflow:hidden}'
@@ -176,7 +180,7 @@ class EditMode(unittest.TestCase):
             shutil.copy(os.path.join(helpers.ROOT, "homepage-config", n), cls.web)
         for name, kw in (("index.html", {}), ("links.html", {"links": True}), ("linktab.html", {"linktab": True}), ("stats.html", {"stats": True})):
             with open(os.path.join(cls.web, name), "w", encoding="utf-8") as f:
-                f.write(page_html(**kw))
+                f.write(page_html(classic=cls.grid_pref == "0", **kw))
         os.makedirs(os.path.join(cls.web, "images"))
         for name, data in (("docker-trends.json", docker_trends()), ("history.json", history_data())):
             with open(os.path.join(cls.web, "images", name), "w", encoding="utf-8") as f:
@@ -466,7 +470,8 @@ class EditMode(unittest.TestCase):
     def test_logging_in_starts_edit_mode_and_only_cards_that_can_move_get_a_handle(self):
         page = self.open()
         self.edit(page)
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Grid editor", "Save", "Cancel"])
+        # No group of this page can be held by the grid (EXTRA_LI), so the Grid editor button is not offered here; test_grid checks the button.
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Cancel"])
         self.assertEqual(page.locator("#hl-editbtn button:visible").all_inner_texts(), ["Editing", "Look"])
         self.assertTrue(page.locator("#hl-editbtn button").first.is_disabled())
         self.assertTrue(self.btn(page, "Save").is_disabled())
@@ -591,6 +596,75 @@ class EditMode(unittest.TestCase):
         after = self.rect(page, "#watching-card")
         self.assertAlmostEqual(after["h"] - before["h"], 40, delta=3)
         self.assertEqual(after["w"], before["w"])
+        self.assertEqual(self.errors, [])
+
+    # ---- The classic editor keeps away from the groups that the grid editor holds (edit-mode-72) ----
+
+    def classic_live(self, two_columns=False):
+        """The test page as the live page has it for the classic editor: the media group holds the Downloaders row, so the grid cannot hold it and the classic editor keeps it; every other group is one that the grid editor holds."""
+        page = self.open(1440)
+        page.evaluate("document.querySelectorAll('.hl-test-extra').forEach(e => e.remove())")
+        page.evaluate("""(two) => { const a = document.getElementById('jellyfin-card'); a.id = 'downloaders-card'; a.insertAdjacentHTML('beforeend', '<div id="hl-downloaders">Downloads</div>');
+            if (two) { const u = document.querySelector('.services-group:has(#immich-card) .services-list'); u.style.setProperty('display', 'grid', 'important'); u.style.setProperty('grid-template-columns', '1fr 1fr', 'important'); } }""", two_columns)
+        self.edit(page)
+        page.wait_for_timeout(400)
+        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"), "the classic editor is the one chosen")
+        return page
+
+    def edges(self, page, cid, pulls):
+        """Pull where the classic zones of a card would be (s: the bottom edge, e: the right edge); return its box before and after. Only the sides that are inside the group are pulled: the edges of the group itself can still be pulled, as with the grid editor."""
+        before = self.rect(page, "#" + cid)
+        for dx, dy, fx, fy in [{"s": (0, 40, 0.25, 1), "e": (40, 0, 1, 0.5)}[k] for k in pulls]:
+            b = page.locator("#" + cid).bounding_box()
+            x, y = b["x"] + b["width"] * fx - (2 if fx == 1 else 0), b["y"] + b["height"] * fy - 2
+            page.mouse.move(x, y)
+            page.mouse.down()
+            page.mouse.move(x + dx / 2 + 3, y + dy / 2 + 3, steps=4)
+            page.mouse.move(x + dx + 3, y + dy + 3, steps=4)
+            page.mouse.up()
+            page.mouse.move(2, 2)
+            page.wait_for_timeout(200)
+        return before, self.rect(page, "#" + cid)
+
+    def test_with_the_classic_editor_the_groups_of_the_grid_get_no_card_handles_and_the_downloaders_group_keeps_them(self):
+        page = self.classic_live()
+        for cid in ("tailscale-card", "adguard-card", "immich-card", "nextcloud-card"):
+            self.assertEqual(page.locator("#%s > .hl-rz, #%s > .hl-cgrip" % (cid, cid)).count(), 0, cid)
+            self.assertEqual(page.locator("#" + cid).get_attribute("data-hl-move"), "0", cid)
+            self.assertIsNone(page.locator("#" + cid).get_attribute("data-hl-size"), cid)
+        for g in ("Network & DNS", "Files & Photos"):
+            self.assertEqual(page.locator(".services-group[data-hl-group='%s']" % g).get_attribute("data-hl-drop"), "0", "no card can be dropped into %s" % g)
+            self.assertEqual(page.locator(".services-group[data-hl-group='%s'] > .hl-ggrip" % g).count(), 1, "the group itself still moves")
+        self.assertGreater(page.locator("#navidrome-card > .hl-rz").count(), 0, "the group with the Downloaders row keeps the classic editor")
+        self.assertEqual(page.locator("#navidrome-card > .hl-cgrip").count(), 1)
+        self.assertEqual(page.locator("#downloaders-card > .hl-cgrip").count(), 1)
+        self.assertEqual(self.errors, [])
+
+    def test_the_classic_editor_cannot_make_immich_narrower_by_pulling_its_height(self):
+        page = self.classic_live()
+        before, after = self.edges(page, "immich-card", "s")
+        self.assertEqual((round(after["w"]), round(after["h"])), (round(before["w"]), round(before["h"])), (before, after))
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.errors, [])
+
+    def test_the_classic_editor_cannot_make_a_card_of_a_two_column_list_shorter_by_pulling_its_width(self):
+        # Stats Music on the live page: a list of two columns that became a row that wraps when a width was pulled.
+        page = self.classic_live(two_columns=True)
+        before, after = self.edges(page, "immich-card", "e")
+        self.assertEqual((round(after["w"]), round(after["h"])), (round(before["w"]), round(before["h"])), (before, after))
+        self.assertIsNone(page.locator(".services-group:has(#immich-card) .services-list").get_attribute("data-hl-flow"))
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.errors, [])
+
+    def test_the_classic_editor_cannot_make_tailscale_taller_over_adguard(self):
+        page = self.classic_live()
+        before, after = self.edges(page, "tailscale-card", "s")
+        self.assertEqual(round(after["h"]), round(before["h"]), (before, after))
+        t, a = page.locator("#tailscale-card").bounding_box(), page.locator("#adguard-card").bounding_box()
+        self.assertFalse(min(t["x"] + t["width"], a["x"] + a["width"]) - max(t["x"], a["x"]) > 0.5 and min(t["y"] + t["height"], a["y"] + a["height"]) - max(t["y"], a["y"]) > 0.5, ("Tailscale does not reach over AdGuard Home", t, a))
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        # Nor with the keyboard: there is no handle to focus.
+        self.assertEqual(page.locator("#tailscale-card [tabindex]").count(), 0)
         self.assertEqual(self.errors, [])
 
     def test_the_edge_handles_are_drawn_so_they_can_be_found(self):
@@ -1377,7 +1451,7 @@ class EditMode(unittest.TestCase):
         self.assertEqual(page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["AdGuard Home", "Tailscale"])
         self.assertTrue(self.btn(page, "Save").is_enabled())
         self.btn(page, "Cancel").click()
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Grid editor", "Save", "Discard changes?"])
+        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Discard changes?"])
         self.btn(page, "Discard changes?").click()
         self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
         self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
@@ -1801,6 +1875,41 @@ class EditMode(unittest.TestCase):
                 self.assertIn("hl-ladd", g["hit"][0])
         self.assertIn("+ Add link", seen, "the full words show when there is room")
         self.assertTrue(seen - {"+ Add link"}, "and shorter ones when there is not")
+
+    def test_in_a_group_of_links_260_pixels_wide_the_buttons_go_under_the_name_and_cover_nothing(self):
+        page = self.open(1000, "links.html")
+        page.add_style_tag(content=".bookmark-group { flex: 0 0 260px !important; width: 260px !important; max-width: 260px !important; }")
+        # As on the live Links tab (run 29, round 1): a name with the number of links after it, which together do not fit left of the handle while the name alone does (the live font is larger than this page's, so the size is set here).
+        page.evaluate("() => document.querySelector('.bookmark-group-name').style.setProperty('font-size', '1.4rem', 'important')")
+        self.edit(page)
+        got = page.evaluate("""() => [...document.querySelectorAll('.bookmark-group')].map(g => {
+            g.scrollIntoView({ block: 'center' });
+            const R = e => { const r = e.getBoundingClientRect(); return [r.left, r.top, r.right, r.bottom]; };
+            const h = g.querySelector('.bookmark-group-name'), rg = document.createRange(); rg.selectNodeContents(h);
+            // The name as it shows: the box of the name when it is cut with dots (the text inside runs on, hidden), else the text itself.
+            const n = h.classList.contains('hl-trim') ? h.getBoundingClientRect() : rg.getBoundingClientRect(), a = g.querySelector('.hl-ladd'), e = g.querySelector('.hl-gedit'), gp = g.querySelector('.hl-ggrip'), l = g.querySelector('li.bookmark');
+            const at = x => { const r = x.getBoundingClientRect(), t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return t && (t === x || x.contains(t)); };
+            return { text: h.textContent, count: h.getAttribute('data-count'), badge: getComputedStyle(h, '::after').display, name: [n.left, n.top, n.right, n.bottom], add: R(a), edit: R(e), grip: R(gp), link: l ? R(l) : null, group: R(g), wrap: g.classList.contains('hl-lwrap'), trim: h.classList.contains('hl-trim'),
+                     addHit: at(a), editHit: at(e), nameHit: (t => !!t && h.contains(t))(document.elementFromPoint(n.left + 4, (n.top + n.bottom) / 2)) };
+        })""")
+        def over(a, b):
+            return min(a[2], b[2]) - max(a[0], b[0]) > 0.5 and min(a[3], b[3]) - max(a[1], b[1]) > 0.5
+        self.assertTrue(got)
+        for g in got:
+            self.assertTrue(g["wrap"], g)
+            self.assertFalse(g["trim"], "on its own line the short name shows in full: %s" % g)
+            self.assertLess(g["name"][2], g["grip"][0], "the name ends before the handle: %s" % g)
+            for k in ("add", "edit"):
+                self.assertFalse(over(g[k], g["name"]), "%s covers the name: %s" % (k, g))
+                self.assertFalse(over(g[k], g["grip"]), "%s covers the handle: %s" % (k, g))
+                if g["link"]:
+                    self.assertFalse(over(g[k], g["link"]), "%s covers the first link: %s" % (k, g))
+                self.assertTrue(g["group"][0] <= g[k][0] and g[k][2] <= g["group"][2], "%s inside the group: %s" % (k, g))
+            self.assertFalse(over(g["add"], g["edit"]))
+            self.assertTrue(g["addHit"] and g["editHit"] and g["nameHit"], g)
+        # The number after the long name is left out (the name fits only without it); the short name keeps its number.
+        self.assertEqual([(g["text"], g["badge"]) for g in got], [("Entertainment", "none"), ("Productivity", "none" if got[1]["count"] is None else "inline")], got)
+        self.assertEqual(self.errors, [])
 
     def test_a_long_group_name_is_cut_with_dots_before_the_buttons_and_a_short_one_is_left_alone(self):
         long = "Online Shopping and Price Tracking Sites"
@@ -3367,81 +3476,28 @@ class EditMode(unittest.TestCase):
         tops = narrow.evaluate("() => [...document.querySelectorAll('#hl-graphs [data-hl-graph]')].map(c => Math.round(c.getBoundingClientRect().top))")
         self.assertEqual(len(set(tops)), 4, "one to a row in a narrow window")
 
-    def test_every_chart_has_a_handle_a_pencil_and_resize_handles_in_edit_mode_only(self):
+    def test_with_the_classic_editor_the_charts_keep_their_pencil_and_get_no_handle_or_resize_zones(self):
+        # The grid editor holds the charts (edit-mode-72). The classic editor used to move and size them (six tests of it were taken out); it now leaves them alone and only their pencil (the color) is there.
         page = self.stats_page()
         self.assertEqual(page.locator("#hl-graphs .hl-rz, #hl-graphs .hl-xgrip, #hl-graphs .hl-xedit").count(), 0)
         self.edit(page)
-        self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xgrip").count(), 4)
+        page.wait_for_timeout(400)
+        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
         self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xedit").count(), 4)
-        self.assertEqual(page.locator("#hl-graphs [data-hl-graph^='temp'] > .hl-rz").count(), 3)
-        self.assertEqual(page.locator("#hl-graphs [data-hl-graph][data-hl-size^='graph:']").count(), 4)
-        self.assertEqual(self.errors, [])
-
-    def test_a_chart_dragged_by_its_handle_changes_places_and_the_new_order_is_saved_for_all_four(self):
-        page = self.stats_page()
-        self.edit(page)
-        self.drag(page, "[data-hl-graph=temp] > .hl-xgrip", "[data-hl-graph=docker-mem]", dy=40)
-        self.assertEqual(self.graph_ids(page), ["plays", "docker-cpu", "docker-mem", "temp"])
-        self.assertTrue(self.btn(page, "Save").is_enabled())
-        self.save_and_reload(page)
-        saved = self.saved_sizes()
-        self.assertEqual({k: v.get("o") for k, v in saved.items() if k.startswith("graph:")}, {"graph:plays": 1, "graph:docker-cpu": 2, "graph:docker-mem": 3, "graph:temp": 4})
-        fresh = self.stats_page()
-        fresh.add_style_tag(content=self.saved_css())
-        self.assertEqual(self.graph_ids(fresh), ["plays", "docker-cpu", "docker-mem", "temp"])
-        self.assertEqual(self.errors, [])
-
-    def test_a_chart_moved_back_to_where_it_was_is_no_change(self):
-        page = self.stats_page()
-        self.edit(page)
-        self.drag(page, "[data-hl-graph=temp] > .hl-xgrip", "[data-hl-graph=docker-mem]", dy=40)
-        self.assertTrue(self.btn(page, "Save").is_enabled())
-        x, y = self.centre(page, "[data-hl-graph=temp] > .hl-xgrip")
-        box = page.locator("[data-hl-graph=plays]").bounding_box()
-        page.mouse.move(x, y)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xgrip, #hl-graphs [data-hl-graph] > .hl-rz").count(), 0)
+        self.assertEqual(page.locator("#hl-graphs [data-hl-graph][data-hl-size]").count(), 0)
+        before = self.graph_ids(page)
+        w = self.rect(page, "[data-hl-graph=docker-cpu]")
+        b = page.locator("[data-hl-graph=docker-cpu]").bounding_box()
+        page.mouse.move(b["x"] + b["width"] - 2, b["y"] + b["height"] - 2)
         page.mouse.down()
-        page.mouse.move(x + 8, y + 8, steps=3)
-        page.mouse.move(box["x"] + 30, box["y"] + box["height"] / 2, steps=14)
+        page.mouse.move(b["x"] + b["width"] - 200, b["y"] + b["height"] + 60, steps=6)
         page.mouse.up()
-        self.assertEqual(self.graph_ids(page), ["temp", "plays", "docker-cpu", "docker-mem"])
+        page.wait_for_timeout(200)
+        self.assertEqual(self.graph_ids(page), before)
+        self.assertEqual(self.rect(page, "[data-hl-graph=docker-cpu]"), w)
         self.assertFalse(self.btn(page, "Save").is_enabled())
-
-    def test_the_arrow_keys_on_a_chart_handle_move_it_one_place(self):
-        page = self.stats_page()
-        self.edit(page)
-        page.locator("[data-hl-graph=temp] > .hl-xgrip").focus()
-        page.keyboard.press("ArrowRight")
-        self.assertEqual(self.graph_ids(page), ["plays", "temp", "docker-cpu", "docker-mem"])
-        page.keyboard.press("ArrowLeft")
-        self.assertEqual(self.graph_ids(page), ["temp", "plays", "docker-cpu", "docker-mem"])
-
-    def test_a_chart_resized_on_all_sides_keeps_its_size_and_saves_it(self):
-        page = self.stats_page()
-        self.edit(page)
-        w = self.rect(page, "[data-hl-graph=docker-cpu]")["w"]
-        self.pull(page, "[data-hl-graph=docker-cpu] > .hl-rz-e", -200, 0)
-        self.assertLess(self.rect(page, "[data-hl-graph=docker-cpu]")["w"], w - 150)
-        h = self.rect(page, "[data-hl-graph=docker-cpu]")["h"]
-        self.pull(page, "[data-hl-graph=docker-cpu] > .hl-rz-s", 0, 100)
-        self.assertGreater(self.rect(page, "[data-hl-graph=docker-cpu]")["h"], h + 60)
-        self.assertGreater(self.rect(page, "[data-hl-graph=docker-cpu] .hl-dk-plot")["h"], 150, "the plot grows with the chart")
-        shown = self.rect(page, "[data-hl-graph=docker-cpu]")
-        self.save_and_reload(page)
-        saved = self.saved_sizes()["graph:docker-cpu"]
-        self.assertIsNotNone(saved["w"])
-        self.assertIsNotNone(saved["h"])
-        fresh = self.stats_page()
-        fresh.add_style_tag(content=self.saved_css())
-        got = self.rect(fresh, "[data-hl-graph=docker-cpu]")
-        self.assertAlmostEqual(got["w"], shown["w"], delta=2)
-        self.assertAlmostEqual(got["h"], shown["h"], delta=2)
-
-    def test_a_chart_made_wider_than_half_pushes_the_next_one_down(self):
-        page = self.stats_page()
-        self.edit(page)
-        self.pull(page, "[data-hl-graph=temp] > .hl-rz-e", 300, 0)
-        tops = page.evaluate("() => ['temp', 'plays'].map(c => Math.round(document.querySelector('[data-hl-graph=' + c + ']').getBoundingClientRect().top))")
-        self.assertGreater(tops[1], tops[0], "no room beside it any more")
+        self.assertEqual(self.errors, [])
 
     def test_a_chart_pencil_has_a_color_field_only_and_the_color_is_saved_and_shown(self):
         page = self.stats_page()
@@ -3456,16 +3512,6 @@ class EditMode(unittest.TestCase):
         fresh = self.stats_page()
         fresh.add_style_tag(content=self.saved_css())
         self.assertEqual(fresh.locator("[data-hl-graph=temp]").evaluate("e => getComputedStyle(e).getPropertyValue('--lk-accent').trim()"), "142, 78, 198")
-
-    def test_a_chart_that_is_drawn_again_while_editing_keeps_its_unsaved_size_and_place(self):
-        page = self.stats_page()
-        self.edit(page)
-        self.pull(page, "[data-hl-graph=docker-cpu] > .hl-rz-e", -200, 0)
-        w = self.rect(page, "[data-hl-graph=docker-cpu]")["w"]
-        page.evaluate("() => { const d = document.getElementById('hl-docker'); const n = d.children[0].cloneNode(true); d.replaceChildren(...[...d.children].map(c => c.cloneNode(true))); }")
-        page.wait_for_timeout(400)
-        self.assertEqual(page.locator("[data-hl-graph=docker-cpu] > .hl-rz").count(), 3, "the handles are on the new chart")
-        self.assertAlmostEqual(self.rect(page, "[data-hl-graph=docker-cpu]")["w"], w, delta=2)
 
     def test_the_charts_box_is_hidden_when_the_page_has_no_stats(self):
         page = self.stats_page()

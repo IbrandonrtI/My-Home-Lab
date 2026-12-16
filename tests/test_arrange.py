@@ -206,7 +206,7 @@ class Arrange(unittest.TestCase):
         self.assertTrue(self.p.grid_regen())
         css = self.p.read(self.p.CSS)
         self.assertEqual(self.p.grid_get(css), self.p.grid_get(before))
-        self.assertEqual(css, self.p.grid_put(before, self.p.grid_get(before)))
+        self.assertEqual(css, before.replace("@media (min-width: 701px) {", "@media (min-width: 1000px) {"), "written again in its place: only the width changes")
         self.assertNotIn("701px", css)
         self.assertEqual(css.count("@media (min-width: 1000px) {"), 2)
         self.assertTrue(css.startswith("/* the user's own rules */\nbody { color: red; }\n"))
@@ -374,6 +374,66 @@ class Sizes(unittest.TestCase):
     def saved(self):
         return self.p.sizes_get(self.p.read(self.p.CSS))
 
+    def old_sizes(self):
+        """A sizes block as the version before edit-mode-72 wrote it (from 701 pixels), with a card, a group share, a row that wraps, a chart, a group of links and the clock."""
+        sizes = {"card:metube-card": {"w": 726, "h": None}, "card:jellyfin-card": {"w": 758, "h": 413}, "group:Files & Photos": {"w": 49, "h": None, "u": "%"},
+                 "flow:Media & Entertainment": {"w": 2, "h": None}, "graph:temp": {"w": None, "h": 301}, "bgroup:work": {"w": 40, "h": None, "u": "%"}, "top:datetime": {"w": 180, "h": None}}
+        css = self.p.sizes_put("/* the user's own rules */\nbody { color: red; }\n", sizes)
+        return css.replace("(min-width: 1000px)", "(min-width: 701px)")
+
+    def test_an_old_sizes_block_is_written_again_from_its_marks_once_and_every_size_is_kept(self):
+        before = self.old_sizes()
+        self.assertIn("701px", before)
+        with open(self.p.CSS, "w") as f:
+            f.write(before)
+        self.assertTrue(self.p.sizes_regen())
+        css = self.p.read(self.p.CSS)
+        self.assertEqual(self.p.sizes_get(css), self.p.sizes_get(before))
+        self.assertNotIn("701px", css)
+        self.assertIn("@media (min-width: 1000px) { html body #inner_wrapper #metube-card", css)
+        self.assertIn("@media (min-width: 1181px) and (max-width: 1479px)", css, "the clock keeps its own range")
+        self.assertTrue(css.startswith("/* the user's own rules */\nbody { color: red; }\n"))
+        time.sleep(0.01)
+        self.assertFalse(self.p.sizes_regen(), "the second start writes nothing")
+        self.assertEqual(self.p.read(self.p.CSS), css)
+        self.assertIn("Saved sizes written again", self.p.undo())
+        self.assertEqual(self.p.read(self.p.CSS), before)
+
+    def test_an_old_sizes_block_that_would_not_read_back_the_same_is_left_as_it_is(self):
+        # A mark with no size at all is not written again (an empty size is dropped), so the block stays and nothing is lost.
+        old = self.old_sizes().replace("/* <<< homelab sizes", "/* card:nextcloud-card||| */\n/* <<< homelab sizes")
+        with open(self.p.CSS, "w") as f:
+            f.write(old)
+        self.assertFalse(self.p.sizes_regen())
+        self.assertEqual(self.p.read(self.p.CSS), old)
+
+    def test_a_start_with_both_blocks_written_again_leaves_them_in_place_and_the_next_start_writes_nothing(self):
+        # The grid block before the sizes block, as on the dashboard after run 28, both from 701 pixels.
+        grids = {"Network & DNS": [{"id": "tailscale-card", "x": 0, "y": 0, "w": 12, "h": 30, "lock": False}]}
+        grid = self.p.grid_put("", grids).replace("(min-width: 1000px)", "(min-width: 701px)").strip("\n")
+        sizes = self.old_sizes()
+        a = sizes.index(self.p.SIZES_B1)
+        before = sizes[:a] + grid + "\n\n" + sizes[a:] + "\n/* the user's rules after the blocks */\n"
+        with open(self.p.CSS, "w") as f:
+            f.write(before)
+        self.p.grid_regen_safe()
+        css = self.p.read(self.p.CSS)
+        self.assertNotIn("701px", css)
+        self.assertLess(css.index(self.p.GRID_B1), css.index(self.p.SIZES_B1), "the blocks stay where they were")
+        self.assertTrue(css.endswith("/* the user's rules after the blocks */\n"))
+        self.assertEqual((self.p.grid_get(css), self.p.sizes_get(css)), (self.p.grid_get(before), self.p.sizes_get(before)))
+        time.sleep(0.01)
+        self.assertEqual((self.p.grid_regen(), self.p.sizes_regen()), (False, False), "the next start writes nothing")
+        self.assertEqual(self.p.read(self.p.CSS), css)
+
+    def test_the_panel_writes_the_sizes_block_again_when_it_starts(self):
+        before = self.old_sizes()
+        with open(self.p.CSS, "w") as f:
+            f.write(before)
+        self.p.grid_regen_safe()
+        self.assertNotIn("701px", self.p.read(self.p.CSS))
+        self.assertEqual(self.p.sizes_get(self.p.read(self.p.CSS)), self.p.sizes_get(before))
+
     def test_a_size_in_any_whole_number_of_pixels_is_kept_and_a_height_also_writes_the_row_rule(self):
         self.size({"card:tailscale-card": {"w": 447, "h": 133}, "graph:temp": {"h": 301}})
         got = self.saved()
@@ -397,12 +457,14 @@ class Sizes(unittest.TestCase):
         self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 46, "u": "%"}, "top:datetime": {"w": 180}})
         self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 46, "h": None, "u": "%"}, "top:datetime": {"w": 180, "h": None}})
 
-    def test_the_rules_only_apply_to_a_window_wider_than_a_phone(self):
+    def test_the_rules_only_apply_from_1000_pixels_like_the_saved_grids(self):
+        # They started at 701 pixels (wider than a phone) before edit-mode-72; now they start where the saved grid layouts and Edit mode start.
         self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:datetime": {"w": 180}})
         css = self.p.read(self.p.CSS)
+        self.assertNotIn("701px", css)
         for line in css.split("\n"):
             if line.endswith("*/") and "|" in line:
-                self.assertTrue(line.startswith("@media (min-width: 701px)") or line.startswith("@media (min-width: 1181px)"), line)
+                self.assertTrue(line.startswith("@media (min-width: 1000px)") or line.startswith("@media (min-width: 1181px)"), line)
             if "datetime" in line:
                 self.assertTrue(line.startswith("@media (min-width: 1181px) and (max-width: 1479px)"), "the clock and the weather only change size where they have their own row")
         self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; flex: 0 0 auto !important; min-height: 120px !important; }", css)
@@ -443,7 +505,7 @@ class Sizes(unittest.TestCase):
         line = [l for l in self.p.read(self.p.CSS).split("\n") if "flow:Network & DNS|3|" in l][0]
         base = 'html body #inner_wrapper [data-hl-group="Network & DNS"] .services-list'
         box = 'html body #inner_wrapper#inner_wrapper [data-hl-group="Network & DNS"][data-hl-group="Network & DNS"][data-hl-group="Network & DNS"] .services-list'
-        self.assertTrue(line.startswith("@media (min-width: 701px) { " + box + " { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important;"), line)
+        self.assertTrue(line.startswith("@media (min-width: 1000px) { " + box + " { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important;"), line)
         self.assertIn("@media (min-width: 768px) { " + base + " > li { flex-basis: calc((100% - 1 * 0.5rem) / 2) !important; } }", line)
         self.assertIn("@media (min-width: 1024px) { " + base + " > li { flex-basis: calc((100% - 2 * 0.5rem) / 3) !important; } }", line)
         self.size({"flow:Files & Photos": {"w": 1}, "card:immich-card": {"w": 300}})

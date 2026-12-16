@@ -325,6 +325,13 @@
   }
   function gridOwns(t) { return gridActive() && !!t.closest && !!t.closest("ul.grid-stack > li.grid-stack-item"); }
   function gridHas(li) { return gridActive() && li.classList.contains("grid-stack-item"); }
+  // With the classic editor chosen, the cards and charts that the grid editor would hold get no move handle, no resize zones and no drops of the classic editor, and so no sizes from it: it cannot lay out what the grid lays out (a saved grid places every card, and its sizes made cards narrower or shorter in Homepage's lists). The classic editor keeps the groups that the grid cannot hold (the one with the Downloaders row) and the links (edit-mode-72).
+  function gridKept() {
+    if (gridActive() || gridPref()) return [];
+    var out = [];
+    gridCandidates().forEach(function (L) { out.push.apply(out, L.cards); });
+    return out;
+  }
 
   function gridLock(L, li) {
     var on = !li.gridstackNode.locked;
@@ -442,6 +449,7 @@
       if (!mode || token !== gridTok) return;
       var lists = gridCandidates();
       if (!lists.length) return;
+      decorate();  // the move handles that the classic editor did not give the cards of these groups (gridKept), which the grid uses as its own
       document.documentElement.classList.add("hl-gridon");
       lists.forEach(function (L) { if (L.charts) gridChartsPrepare(L); });
       lists.forEach(gridBuild);

@@ -1682,6 +1682,9 @@ html.hl-editing li.bookmark, html.hl-editing li.bookmark a, html.hl-editing li.b
 html.hl-editing li.bookmark[data-hl-move="1"], html.hl-editing li.bookmark[data-hl-move="1"] > a, html.hl-editing li.bookmark[data-hl-move="1"] > a * { cursor: grab; }
 html.hl-editing .bookmark-group[data-hl-move="1"] { outline: 1.5px dashed rgba(var(--lk-accent, 138, 180, 255), 0.35); outline-offset: 3px; border-radius: 14px; }
 html.hl-editing .bookmark-group-name.hl-trim { max-width: var(--hl-name-max); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* A group of links too narrow for its name and its two buttons on one line: the buttons go on a line under the name, and the name keeps room for them below it (edit-mode-72). */
+html.hl-editing .bookmark-group.hl-lwrap .bookmark-group-name { margin-bottom: 30px !important; }
+html.hl-editing .bookmark-group-name.hl-nocount::after { display: none !important; }
 .hl-dlg-back { position: fixed; inset: 0; z-index: 2300; display: flex; align-items: center; justify-content: center; padding: 16px; box-sizing: border-box; background: rgba(0, 0, 0, 0.6); }
 .hl-dlg {
   box-sizing: border-box; width: min(520px, 100%); max-height: min(720px, 100%); overflow: auto; padding: 18px 20px; border-radius: var(--lk-radius, 16px);
