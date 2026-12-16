@@ -481,5 +481,16 @@ Test this on the live page in Edit mode, with the same rules as AK and AL.
 - **AN1.** Home tab at 1440, 1920 and 2560 pixels. Say the rectangles of every group in the normal view and in Edit mode. The groups must be in the same rows, in the same order, with the same widths (within 2 px). Save must be disabled.
 - **AN2.** At 1440 and 2560 pixels, make Network & DNS 80 px narrower by its right edge: only that group changes (the others by at most 1 % of the row, the rounding of a saved share). Cancel. Make Monitoring & Management 300 px wider: the group to its right moves to the next row, and no other group changes its width. Cancel.
 - **AN3.** Continue Watching shows the handle, the pencil and the resize zones of the other cards of its group. Make it 40 px taller by its bottom edge: it grows by 40 px. The pencil opens its card window. Cancel.
-- **AN4.** There is no *Classic editor* or *Grid editor* button on any tab, also in a browser that chose the classic editor before. The grid editor opens on the Home and Stats tabs.
+- **AN4.** (Changed in edit-mode-71: the *Classic editor* button is back, see AO.) The grid editor opens on the Home and Stats tabs.
 - **AN5.** Make Network & DNS narrower, Save, reload: every group has the same place and width as in the editor (within 3 px). Open Edit mode again: nothing moves and Save is disabled. Then Undo in the panel and compare the files with the backup.
+
+## AO. Start at 1000 px, Folder Sizes, Continue Watching, the Classic editor button (edit-mode-71)
+
+Test this on the live page, with the same rules as AK and AL.
+
+- **AO1.** At 999 and 900 pixels: no Edit button and no Edit bar; the groups with a saved grid layout show the layout of Homepage (no `--hl-grid`), no card cuts its text, no sideways scroll. At 1000 pixels: the Edit button shows and the saved layouts apply.
+- **AO2.** At 1440 and 1000 pixels the page has every card, group, chart and group of links at the same place and size as before the grid block was written again (within 0.5 px).
+- **AO3.** Stats tab, grid editor: pull Folder Sizes in by its top-right and its top-left corner. It keeps the width its table needs and is no taller than its text needs at that width (it is not cut either). Cancel.
+- **AO4.** Home tab: Continue Watching has only the bottom handle (no e, se, w or sw). Pull it 40 px down: it grows by 40 px and keeps its width. Cancel.
+- **AO5.** The *Classic editor* button is in the Edit bar on the Home and Stats tabs. It switches to the classic editor (resize zones, no grid) and *Grid editor* switches back; the choice is kept after a reload. In the classic editor every card can be resized and moved. The Downloaders row has its move handle and no resize zones, and can be moved. Cancel; Save stays disabled.
+

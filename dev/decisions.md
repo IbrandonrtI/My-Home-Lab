@@ -398,3 +398,18 @@ Choices that are costly to undo, or easy to undo by mistake, and the reason for 
 **Why.** Run 27 tested every card on every tab on the live page, and these were the failures.
 
 **Not changed (for the user to decide).** Continue Watching has a width handle that does nothing, because it always takes its own row. At 900 px the saved grid layouts still apply (from 701 px), so cards do not stack and two cards of Network & DNS cut their text.
+
+## Saved grid layouts start at 1000 pixels; the Classic editor button is back (edit-mode-71)
+
+**Decision.**
+
+- **The saved grid layouts start at 1000 pixels** (they started at 701). Below 1000 pixels the page keeps the layout of Homepage, and Edit mode is not offered (the Edit button and the Edit bar are hidden, as on a phone). The width was measured on the live page as the user asked: at 900 pixels the saved layout of Network & DNS cut the text of Tailscale and Speedtest Tracker; at 1000, 1100 and 1200 pixels no card of a saved layout cut its text. The user chose 1000 pixels without measuring between 900 and 1000. In the panel it is `GRID_MIN`, in the page script `NARROW` of `08_edit_mode.js`, and in the "homelab tabs" block of `custom.css` the two rules that hide the Edit button and the Edit bar.
+- **Layouts saved before keep working without being saved again.** When the panel starts, `grid_regen` writes the grid block again from its marks (the same way a Save writes it), if that changes the block. It writes nothing when the block is already in the new form, and it keeps the old block when any layout would not read back exactly the same. The rewrite is an Undo step of its own ("Saved layouts written again by a new version"). On the live page the rewrite changed only the three `@media` lines, and the page at 1440 and 1000 pixels has every card, group, chart and group of links at the same place and size as before (Home, Stats and Links; within 0.5 px).
+- **Not changed:** the sizes that the classic editor saves (the "homelab sizes" block, and the rows of the flow layout) still start at 701 pixels, because the request was about the grid layouts. Between 701 and 999 pixels they still apply although Edit mode is not offered there. Whether they should start at 1000 pixels too is for the user to decide.
+- **Cards that always take a full row get only the bottom handle** (Continue Watching): a width pulled on them changed nothing. Their saved width and layout are left as they are.
+- **A card pulled in by a top corner is no taller than its content needs at the width it gets back.** The fit to the content gives the width back first and measures the height after it; GridStack animates the width for 0.3 s, so the animation is off while the height is measured (Folder Sizes got 289 rows instead of 73 in the unit test).
+- **The *Classic editor* button is back**, as it was before edit-mode-69. It was removed in commit `4778d76` (edit-mode-69) after the question "is the classic editor button needed if not remove it" was answered with "Yes, remove it" in a question dialog; the user did not mean to remove it, and the step of the migration that removes the classic editor has not started. It must not be removed again until the user says so.
+- **The unit test of the phone layout waits for the list** of Files & Photos instead of a fixed 300 ms (a timing fix: the checks are the same).
+
+**Why.** The user's answers to the questions of run 27 (edit-mode-70).
+
