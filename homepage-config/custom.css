@@ -1569,11 +1569,12 @@ html.hl-jf-side #hl-jf-slot { display: block; flex: 1 1 auto; min-height: 340px;
 html.hl-player-min #inner_wrapper #navidrome-card .service-title { cursor: pointer; }
 html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { content: "Open the player"; margin-left: 12px; font-size: 0.8rem; font-weight: 500; color: var(--lk-muted); }
 /* Continue watching: half-watched Jellyfin titles as a row of posters. It is a card (watching-card) you can move on the Cards screen; the script fills it and hides it when there is nothing to show. */
-#inner_wrapper .services-list > li#watching-card { list-style: none; display: block; box-sizing: border-box; grid-column: 1 / -1; flex: 0 0 100%; align-self: auto; min-width: 0;
-  margin: 2px 0 14px !important; padding: 12px 16px 10px; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a));
+/* The list item is only the place of the card; its look is on #hl-watching, its first child (the script puts it there), so a saved grid and the grid editor size it like the box of any other card (edit-mode-74). */
+#inner_wrapper .services-list > li#watching-card { list-style: none; display: block; box-sizing: border-box; grid-column: 1 / -1; flex: 0 0 100%; align-self: auto; min-width: 0; margin: 2px 0 14px !important; padding: 0; }
+#inner_wrapper #hl-watching { box-sizing: border-box; padding: 12px 16px 10px; border-radius: 18px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a));
   box-shadow: 0 16px 36px -22px rgba(var(--lk-shadow, 0, 0, 0), 0.75), var(--lk-rim, 0 0 0 0 transparent);
   -webkit-backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); }
-#inner_wrapper #watching-card > :not(#hl-watching):not(.hl-grip):not(.hl-cedit):not(.hl-rz):not(.hl-gtools):not(.ui-resizable-handle) { display: none !important; }
+#inner_wrapper #watching-card > :not(#hl-watching):not(.hl-grip):not(.hl-cedit):not(.hl-gtools):not(.ui-resizable-handle) { display: none !important; }
 #hl-watching .hl-wt-head { display: flex; align-items: baseline; gap: 4px 10px; margin-bottom: 10px; }
 #hl-watching .hl-wt-head b { font-size: 15px; font-weight: 650; color: var(--lk-text); }
 #hl-watching .hl-wt-user { font-size: 12px; color: var(--lk-muted); }
@@ -1589,23 +1590,25 @@ html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { conten
 #hl-watching .hl-wt-bar i { display: block; height: 100%; background: rgb(var(--lk-accent)); }
 #hl-watching .hl-wt-title { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font-size: 13px; font-weight: 600; line-height: 1.25; color: var(--lk-text); }
 #hl-watching .hl-wt-sub, #hl-watching .hl-wt-left { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; line-height: 1.3; color: var(--lk-muted); }
+#hl-watching .hl-wt-none .hl-wt-sub { white-space: normal; }
 @media (max-width: 700px) {
-  #inner_wrapper .services-list > li#watching-card { padding: 10px 12px 6px; margin: 0 0 12px !important; }
+  #inner_wrapper .services-list > li#watching-card { margin: 0 0 12px !important; }
+  #inner_wrapper #hl-watching { padding: 10px 12px 6px; }
   #hl-watching .hl-wt-card { flex-basis: 96px; }
   #hl-watching .hl-wt-sub { display: none; }
 }
 /* Downloaders: one slim row that opens and closes the download apps under it (the script hides the apps while it is closed). */
-#inner_wrapper .services-list > li#downloaders-card { list-style: none; display: block; box-sizing: border-box; grid-column: 1 / -1; flex: 0 0 100%; align-self: auto; min-width: 0;
-  margin: 2px 0 14px !important; padding: 0; border-radius: 14px; border: 1px solid var(--lk-line); background: rgba(var(--lk-glass), var(--lk-glass-a));
-  -webkit-backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); }
-#inner_wrapper #downloaders-card > :not(#hl-downloaders):not(.hl-grip):not(.hl-cedit):not(.hl-rz):not(.hl-gtools):not(.ui-resizable-handle) { display: none !important; }
+/* As for Continue watching, the look is on the row itself (#hl-downloaders, the first child of the list item). */
+#inner_wrapper .services-list > li#downloaders-card { list-style: none; display: block; box-sizing: border-box; grid-column: 1 / -1; flex: 0 0 100%; align-self: auto; min-width: 0; margin: 2px 0 14px !important; padding: 0; }
+#inner_wrapper #downloaders-card > :not(#hl-downloaders):not(.hl-grip):not(.hl-cedit):not(.hl-gtools):not(.ui-resizable-handle) { display: none !important; }
 #inner_wrapper .hl-dl-shut { display: none !important; }
-#hl-downloaders { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 10px 16px; margin: 0; border: 0; border-radius: inherit; background: transparent; color: var(--lk-text); font: inherit; text-align: left; cursor: pointer; }
+#hl-downloaders { display: flex; align-items: center; gap: 10px; width: 100%; box-sizing: border-box; padding: 10px 16px; margin: 0; border: 1px solid var(--lk-line); border-radius: 14px; background: rgba(var(--lk-glass), var(--lk-glass-a));
+  -webkit-backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); backdrop-filter: blur(var(--lk-blur, 14px)) saturate(var(--lk-sat, 125%)); color: var(--lk-text); font: inherit; text-align: left; cursor: pointer; }
 #hl-downloaders b { font-size: 15px; font-weight: 650; }
 #hl-downloaders .hl-dl-count { margin-left: auto; font-size: 12px; color: var(--lk-muted); }
 #hl-downloaders .hl-dl-chev { flex: 0 0 auto; width: 8px; height: 8px; margin: 0 4px 2px 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform calc(0.2s * var(--lk-mo, 1)) ease; opacity: 0.8; }
 #hl-downloaders[aria-expanded="true"] .hl-dl-chev { transform: rotate(45deg); }
-#hl-downloaders:hover { background: rgba(var(--lk-ink, 255, 255, 255), 0.06); }
+#hl-downloaders:hover { background-image: linear-gradient(rgba(var(--lk-ink, 255, 255, 255), 0.06), rgba(var(--lk-ink, 255, 255, 255), 0.06)); }
 #hl-downloaders:focus-visible { outline: 2px solid rgba(var(--lk-accent), 0.8); outline-offset: -2px; }
 @media (max-width: 700px) {
   #inner_wrapper .services-list > li#downloaders-card { margin: 0 0 12px !important; }
@@ -1643,6 +1646,8 @@ html.hl-player-min #inner_wrapper #navidrome-card .service-title::after { conten
 html.hl-editing #inner_wrapper { padding-bottom: 90px; }
 /* The Add card and Edit group buttons of a group sit just above it, so every group leaves room for them: under the tabs, and between it and the group above, where they would cover the bottom handles of its cards. */
 html.hl-editing #inner_wrapper #layout-groups > .services-group { margin-top: 30px; }
+/* In Edit mode the cards and links do not play their entrance animation: a card put back in its list (when the grid editor stops or Reset grid builds it again) would start it again and be measured 8 px too low (edit-mode-74). */
+html.hl-editing #inner_wrapper .services-list > li, html.hl-editing #inner_wrapper .bookmark-list > li { animation: none !important; }
 html.hl-editing iframe:not(#hl-edit-bridge) { pointer-events: none; }
 html.hl-editing li.service, html.hl-editing li.service a, html.hl-editing li.service img { -webkit-user-select: none; user-select: none; -webkit-user-drag: none; }
 html.hl-editing li.service[data-hl-move="1"] { position: relative; cursor: grab; }
@@ -1657,7 +1662,7 @@ html.hl-editing .services-group[data-hl-move="1"] { outline: 1.5px dashed rgba(v
   border: 1px solid rgba(255, 255, 255, 0.28);
 }
 .hl-grip:hover, .hl-grip:focus-visible { border-color: rgba(var(--lk-accent, 138, 180, 255), 0.95); outline: none; }
-.hl-cgrip, .hl-xgrip { top: -10px; left: 50%; transform: translateX(-50%); z-index: 8; }
+.hl-cgrip { top: -10px; left: 50%; transform: translateX(-50%); z-index: 8; }
 .hl-ggrip { top: -12px; right: 14px; height: 6px; padding: 3px 8px; }
 /* The pencil and Add card are above the resize handles (z-index 7), so a card that touches the one above does not cover them. The pencil sits right of the middle, where the visible line of the resize handle above is not. */
 /* Card editing: a pencil beside the handle of a card, an Add card button beside the handle of a group, and the windows they open. */
@@ -1830,8 +1835,6 @@ html.hl-editing [data-hl-size] { position: relative; }
 html.hl-gridon .services-group[data-hl-size] > :is(.hl-rz-e, .hl-rz-se) { z-index: 111; }
 .services-group[data-hl-size] > .hl-rz-w { left: calc(-1 * min(7px, var(--hl-out, 7px))); width: 6px; }
 /* The side handles of a card sit inside it, and those of a group just outside it, so two groups that touch do not put a card handle over a group handle. */
-li.service[data-hl-size] > .hl-rz-e { right: 1px; width: 7px; }
-li.service[data-hl-size] > .hl-rz-w { left: 1px; width: 7px; }
 .services-group[data-hl-size] > .hl-rz-s { bottom: -11px; }
 .services-group[data-hl-size] > .hl-rz-n { top: -2px; height: 6px; }
 /* Corner handles use the same 6 px strip as the side handles, so the handles of two touching groups interleave and never cover each other. */
@@ -1866,12 +1869,6 @@ li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { lef
 @media (min-width: 768px) { html body #inner_wrapper .bookmark-group ul[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-m, 1) - 1) * 0.5rem) / var(--hl-m, 1)) !important; } }
 @media (min-width: 1024px) { html body #inner_wrapper .bookmark-group ul[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-n, 1) - 1) * 0.5rem) / var(--hl-n, 1)) !important; } }
 /* Handles of cards, charts, links and groups of links sit inside the box, never over a neighbour. Cards of a column touch each other, so a handle that reaches outside would lie under the next card's handles and its move handle. The top handle of a card is its left part and the bottom handle its right part, so the move handle in the middle of the top edge covers neither (live test 37, 122, 124). */
-[data-hl-size^="card:"] > .hl-rz-n, [data-hl-size^="graph:"] > .hl-rz-n { top: 0; left: 14px; right: calc(50% + 30px); }
-[data-hl-size^="card:"] > .hl-rz-s, [data-hl-size^="graph:"] > .hl-rz-s { bottom: 0; left: calc(50% + 30px); right: 14px; }
-[data-hl-size^="card:"] > .hl-rz-ne, [data-hl-size^="graph:"] > .hl-rz-ne { top: 0; right: 0; }
-[data-hl-size^="card:"] > .hl-rz-nw, [data-hl-size^="graph:"] > .hl-rz-nw { top: 0; left: 0; }
-[data-hl-size^="card:"] > .hl-rz-se, [data-hl-size^="graph:"] > .hl-rz-se { bottom: 0; right: 0; }
-[data-hl-size^="card:"] > .hl-rz-sw, [data-hl-size^="graph:"] > .hl-rz-sw { bottom: 0; left: 0; }
 [data-hl-size^="link:"] > .hl-rz-n, .bookmark-group[data-hl-size] > .hl-rz-n { top: 0; }
 [data-hl-size^="link:"] > .hl-rz-s, .bookmark-group[data-hl-size] > .hl-rz-s { bottom: 0; }
 .bookmark-group[data-hl-size] > .hl-rz-ne { top: 0; right: calc(-1 * min(9px, var(--hl-out, 9px))); }
@@ -1905,14 +1902,6 @@ li.bookmark[data-hl-size] > .hl-rz-n, li.bookmark[data-hl-size] > .hl-rz-s { lef
 .hl-dlg .hl-clr-sw[aria-pressed="true"] { border-color: var(--lk-text, #fff); box-shadow: 0 0 0 2px var(--c); }
 .hl-dlg .hl-clr-sw:focus-visible, .hl-dlg .hl-clr-pick:focus-visible { outline: 2px solid rgba(var(--lk-accent, 138, 180, 255), 0.95); outline-offset: 2px; }
 .hl-dlg .hl-clr-pick { width: 34px; height: 28px; padding: 0; border: 1px solid rgba(var(--lk-ink, 255, 255, 255), 0.25); border-radius: 8px; background: transparent; cursor: pointer; }
-/* While a card is resized, its list is a row that wraps (see flow_rule in the control panel, which writes the same thing after Save). The attribute and the id are repeated so that it wins over the special rules of single groups (the media group and the calendar are grids with ids in their selectors). */
-@media (min-width: 701px) {
-  html body #inner_wrapper#inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] { display: flex !important; flex-flow: row wrap !important; align-items: stretch !important; column-gap: 0.5rem !important; }
-  html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex: 0 0 100% !important; min-width: 0 !important; }
-}
-@media (min-width: 701px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li#watching-card, html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li#downloaders-card { flex: 0 0 100% !important; } }
-@media (min-width: 768px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-m, 1) - 1) * 0.5rem) / var(--hl-m, 1)) !important; } }
-@media (min-width: 1024px) { html body #inner_wrapper .services-list[data-hl-flow][data-hl-flow][data-hl-flow] > li { flex-basis: calc((100% - (var(--hl-n, 1) - 1) * 0.5rem) / var(--hl-n, 1)) !important; } }
 /* An item with a height of its own does not stretch the other items of its row, and they do not stretch it. The page marks the row while a height is pulled; the control panel writes the same rule (with :has) for a height that is saved. */
 @media (min-width: 701px) { html body #inner_wrapper#inner_wrapper [data-hl-top][data-hl-top][data-hl-top][data-hl-top][data-hl-top] { align-items: flex-start !important; }
   html body #inner_wrapper#inner_wrapper [data-hl-top][data-hl-top][data-hl-top][data-hl-top][data-hl-top] > * { align-self: flex-start !important; } }
@@ -1945,6 +1934,7 @@ html.hl-edit-login #hl-edit-bridge {
 /* Grid editor: while Edit mode is open, GridStack lays out the cards of each group, and the charts of the Stats tab. These rules make the cards follow it and give it the look of the rest of Edit mode. They only apply while html has the class hl-gridon. */
 html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack {
   display: block !important; position: relative !important; flex: none !important; width: auto !important; max-width: none !important; margin: var(--hl-gmt, -4px) -4px var(--hl-gmb, -4px) !important; padding: 0 !important; gap: 0 !important;
+  height: var(--hl-gh, auto) !important;
 }
 html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item.grid-stack-item:not(.ui-draggable-dragging) {
   position: absolute !important;
@@ -1955,6 +1945,7 @@ html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.
 html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item.grid-stack-item:is(.ui-draggable-dragging, .ui-resizable-resizing) {
   top: var(--hl-d-top, auto) !important; left: var(--hl-d-left, auto) !important; width: var(--hl-d-width, auto) !important; height: var(--hl-d-height, auto) !important;
 }
+html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item.grid-stack-item.hl-dl-shut { display: none !important; }
 html.hl-gridon body #inner_wrapper#inner_wrapper#inner_wrapper#inner_wrapper ul.grid-stack.grid-stack > li.grid-stack-item.grid-stack-item {
   display: block !important; float: none !important; flex: none !important; margin: 0 !important; padding: 0 !important; min-width: 0 !important; min-height: 0 !important; max-width: none !important;
   order: 0 !important; align-self: auto !important; grid-column: auto !important; grid-row: auto !important;

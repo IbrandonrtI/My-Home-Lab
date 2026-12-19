@@ -582,6 +582,16 @@
     box.appendChild(head);
     var row = el("div", "hl-wt-row");
     row.setAttribute("role", "list");
+    // Nothing to continue: one empty tile of the same size as a poster, so the card keeps its height.
+    if (!d.items.length) {
+      var none = el("div", "hl-wt-card hl-wt-none"), ph = el("span", "hl-wt-art");
+      none.setAttribute("role", "listitem");
+      ph.appendChild(el("span", "hl-wt-ph", "-"));
+      none.appendChild(ph);
+      none.appendChild(el("b", "hl-wt-title", "Nothing to continue"));
+      none.appendChild(el("small", "hl-wt-sub", "Titles you start in Jellyfin show here"));
+      row.appendChild(none);
+    }
     d.items.forEach(function (it) {
       var href = wtLink(d, it.id), card = el(href ? "a" : "div", "hl-wt-card"), art = el("span", "hl-wt-art"), pic = WT.posters[it.poster];
       card.setAttribute("role", "listitem");
@@ -599,17 +609,17 @@
     });
     box.appendChild(row);
   }
-  /* The row lives inside the Continue Watching card (id watching-card), so it sits wherever that card was placed in Edit mode. With nothing to show the card is hidden. */
+  /* The row lives inside the Continue Watching card (id watching-card), so it sits wherever that card was placed in Edit mode. It is the first child of the card, where the box of a card is, so a saved layout gives it the size of the card. With nothing to show, the card stays at its size and shows one empty tile (edit-mode-74: hiding it left a gap in a saved layout). */
   function watching() {
     var li = document.getElementById("watching-card"), box = document.getElementById("hl-watching");
     if (!li) return;
     if (!WT.busy && Date.now() - WT.at > 60000) wtLoad();
     var d = WT.data, fresh = d && d.items.length && typeof d.updated === "number" && Date.now() - d.updated * 1000 < WT_STALE;
-    if (li.classList.contains("hl-gone") === !!fresh) li.classList.toggle("hl-gone", !fresh);
-    if (!fresh) return;
-    if (!box || box.parentNode !== li) { box = el("div"); box.id = "hl-watching"; box.setAttribute("aria-label", "Continue watching"); li.appendChild(box); }
-    var key = JSON.stringify([d.user, d.link, d.server, d.items]) + "|" + d.items.filter(function (i) { return WT.posters[i.poster]; }).length;
-    if (box.getAttribute("data-key") !== key) { box.setAttribute("data-key", key); wtDraw(box, d); }
+    if (li.classList.contains("hl-gone")) li.classList.remove("hl-gone");
+    if (!box || box.parentNode !== li) { box = el("div"); box.id = "hl-watching"; box.setAttribute("aria-label", "Continue watching"); }
+    if (li.firstChild !== box) li.insertBefore(box, li.firstChild);
+    var key = fresh ? JSON.stringify([d.user, d.link, d.server, d.items]) + "|" + d.items.filter(function (i) { return WT.posters[i.poster]; }).length : "none";
+    if (box.getAttribute("data-key") !== key) { box.setAttribute("data-key", key); wtDraw(box, fresh ? d : { items: [] }); }
   }
 
   /* Downloaders: a closed dropdown row (the downloaders-card) in the media list. While it is closed the apps in DL_APPS are hidden. The choice is kept in this browser. */
@@ -646,8 +656,9 @@
       box = el("button", "hl-dl-head"); box.id = "hl-downloaders"; box.type = "button";
       box.appendChild(el("span", "hl-dl-chev")); box.appendChild(el("b", "", "Downloaders")); box.appendChild(el("span", "hl-dl-count"));
       box.addEventListener("click", function () { dlToggle(box); });
-      li.appendChild(box);
     }
+    // The row is the first child of its card, where the box of a card is, so a saved layout sizes it like a card.
+    if (li.firstChild !== box) li.insertBefore(box, li.firstChild);
     var n = apps.length + (apps.length === 1 ? " app" : " apps");
     if (box.lastChild.textContent !== n) box.lastChild.textContent = n;
     if (box.getAttribute("aria-expanded") !== String(!shut)) box.setAttribute("aria-expanded", String(!shut));

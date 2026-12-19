@@ -35,21 +35,6 @@ class LinkDrops(LiveFixes):
 
 
 class CardDrops(LiveFixes):
-    def test_a_card_dropped_on_the_exact_middle_of_another_takes_its_place_in_a_row_that_wraps(self):
-        page = self.open()
-        self.edit(page)
-        page.add_style_tag(content=".services-group:has(#immich-card) ul.services-list { display: flex !important; flex-flow: row wrap !important; column-gap: 12px; } .services-group:has(#immich-card) ul.services-list > li { flex: 1 1 230px; min-width: 0; margin: 0 !important; }")
-        names = lambda: page.locator(".services-group:has(#immich-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))")
-        first = names()
-        self.assertEqual(page.evaluate("() => { const a = document.querySelector('#immich-card').getBoundingClientRect(), b = document.querySelector('#nextcloud-card').getBoundingClientRect(); return Math.abs(a.top - b.top) < 5; }"), True, "side by side")
-        self.drag(page, "#nextcloud-card", "#immich-card")
-        self.assertEqual(names()[:2], ["Nextcloud", "Immich"])
-        self.drag(page, "#nextcloud-card", "#immich-card")
-        self.assertEqual(names()[:2], ["Immich", "Nextcloud"])
-        self.assertEqual(sorted(names()), sorted(first))
-
-
-class OneUndo(LiveFixes):
     def read_css(self):
         return self.saved_css()
 
@@ -226,23 +211,6 @@ class SmallFixes(LiveFixes):
         self.assertIn("links", msg.text_content())
         self.assertLess(msg.bounding_box()["height"], 22, "one line")
 
-    def test_charts_put_back_in_the_drawn_order_after_a_saved_order_leave_no_order_lines(self):
-        page = self.stats_page()
-        self.edit(page)
-        self.drag(page, "[data-hl-graph=temp] > .hl-xgrip", "[data-hl-graph=docker-mem]", dy=40)
-        self.save_and_reload(page)
-        self.assertTrue(any("o" in v for k, v in self.saved_sizes().items() if k.startswith("graph:")))
-        fresh = self.stats_page()
-        fresh.add_style_tag(content=self.saved_css())
-        self.edit(fresh)
-        fresh.locator("[data-hl-graph=temp] > .hl-xgrip").focus()
-        for _ in range(3):
-            fresh.keyboard.press("ArrowLeft")
-        self.assertEqual(self.graph_ids(fresh), ["temp", "plays", "docker-cpu", "docker-mem"])
-        self.assertTrue(self.btn(fresh, "Save").is_enabled(), "the saved order is still on the page, so putting it back is a change")
-        self.save_and_reload(fresh)
-        self.assertEqual([k for k, v in self.saved_sizes().items() if k.startswith("graph:") and "o" in v], [])
-
     def test_the_resize_handles_of_stacked_cards_get_the_pointer_in_their_middle(self):
         page = self.open()
         page.add_style_tag(content=".services-group ul.services-list { gap: 0 !important; } .services-group ul.services-list > li { margin: 0 !important; }")
@@ -327,20 +295,6 @@ class SmallFixes(LiveFixes):
             self.assertEqual(names[0], "Files & Photos", "at %d px the group of the calendar is drawn first when it is first in the order: %s" % (width, tops))
             page.close()
 
-    def test_the_size_shown_while_pulling_is_the_height_of_the_outer_box_also_when_the_card_has_padding_of_its_own(self):
-        page = self.open()
-        page.add_style_tag(content="li.service { padding-top: 4px !important; padding-bottom: 4px !important; }")
-        self.edit(page)
-        for sel in ("#tailscale-card", ".services-group[data-hl-group='Network & DNS']"):
-            x, y = self.centre(page, sel + " > .hl-rz-s")
-            page.mouse.move(x, y)
-            page.mouse.down()
-            page.mouse.move(x, y + 60, steps=6)
-            chip = page.locator(".hl-ghost").inner_text()
-            box = page.evaluate("s => Math.round(document.querySelector(s).getBoundingClientRect().height)", sel)
-            page.mouse.up()
-            self.assertTrue(chip.endswith("× %d" % box), "%s: the chip says %r and the box is %d px high" % (sel, chip, box))
-
     def test_a_card_dropped_on_the_card_above_in_a_list_that_wraps_with_one_card_per_row_takes_its_place(self):
         page = self.open()
         page.evaluate("""() => { const t = document.getElementById('tailscale-card'), c = t.cloneNode(true); c.id = 'speedtest-card'; c.setAttribute('data-name', 'Speedtest'); t.parentNode.appendChild(c);
@@ -404,10 +358,11 @@ class SmallFixes(LiveFixes):
         self.assertEqual(info[0], info[1], "the box has the background of the other boxes")
         self.assertGreaterEqual(info[2], info[3], "the word Columns fits in the box")
 
-    def test_the_place_where_a_dragged_card_or_group_would_land_is_marked_with_an_outline(self):
+    def test_the_place_where_a_dragged_group_would_land_is_marked_with_an_outline(self):
         page = self.open()
         self.edit(page)
-        for src, dst in (("#tailscale-card > .hl-cgrip", "#adguard-card"), (".services-group[data-hl-group='Network & DNS'] > .hl-ggrip", ".services-group[data-hl-group='Files & Photos']")):
+        # A group (a card is dragged on the grid, which shows its own place holder).
+        for src, dst in ((".services-group[data-hl-group='Network & DNS'] > .hl-ggrip", ".services-group[data-hl-group='Files & Photos']"),):
             x, y = self.centre(page, src)
             page.mouse.move(x, y)
             page.mouse.down()

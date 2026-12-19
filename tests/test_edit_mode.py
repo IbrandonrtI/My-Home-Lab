@@ -146,14 +146,10 @@ def history_data():
             "plays": [{"day": "2026-11-%02d" % (12 + i), "movies": i % 3, "shows": (i * 2) % 5} for i in range(14)]}
 
 
-# Since edit-mode-72 the classic editor only works on the groups that the grid editor cannot hold (on the dashboard: the one with the Downloaders row). Its tests are given such groups: every list has a hidden item that is not a card, which keeps the grid from holding it. The grid tests (classic=False) and the tests of what the classic editor keeps away from take it out.
-EXTRA_LI = '<li class="hl-test-extra" style="display:none"></li>'
-
-
-def page_html(links=False, linktab=False, stats=False, classic=False):
+def page_html(links=False, linktab=False, stats=False):
     out = []
     for name, cards in GROUPS:
-        lis = "".join('<li id="%s-card" class="service" data-name="%s"><div class="service-card"><a class="service-title-text" href="http://x.test/%s">%s</a></div></li>' % (i, n, i, n) for i, n in cards) + (EXTRA_LI if classic else "")
+        lis = "".join('<li id="%s-card" class="service" data-name="%s"><div class="service-card"><a class="service-title-text" href="http://x.test/%s">%s</a></div></li>' % (i, n, i, n) for i, n in cards)
         out.append('<div class="services-group"><button><h2 class="service-group-name">%s</h2></button><div><ul class="services-list">%s</ul></div></div>' % (name.replace("&", "&amp;"), lis))
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="custom.css"><style>'
             '*{box-sizing:border-box}html,body{height:100%;margin:0}#inner_wrapper{height:100%;overflow:auto;-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}#layout-groups{display:flex;flex-wrap:wrap;align-items:flex-start;margin:16px}.services-group,.bookmark-group{flex:1 1 30%;min-width:260px;padding:4px}.bookmark-group{overflow:hidden}'
@@ -180,7 +176,7 @@ class EditMode(unittest.TestCase):
             shutil.copy(os.path.join(helpers.ROOT, "homepage-config", n), cls.web)
         for name, kw in (("index.html", {}), ("links.html", {"links": True}), ("linktab.html", {"linktab": True}), ("stats.html", {"stats": True})):
             with open(os.path.join(cls.web, name), "w", encoding="utf-8") as f:
-                f.write(page_html(classic=cls.grid_pref == "0", **kw))
+                f.write(page_html(**kw))
         os.makedirs(os.path.join(cls.web, "images"))
         for name, data in (("docker-trends.json", docker_trends()), ("history.json", history_data())):
             with open(os.path.join(cls.web, "images", name), "w", encoding="utf-8") as f:
@@ -298,13 +294,10 @@ class EditMode(unittest.TestCase):
         type(self).revalidate_delay = 0
         type(self).revalidate_status = 200
 
-    grid_pref = "0"  # the grid editor is the one that opens now; these tests are about the classic editor, which a browser keeps once it has been chosen (the grid tests choose the grid)
 
     def open(self, width=1200, name="index.html"):
         ctx = self.browser.new_context(viewport={"width": width, "height": 900})
         self.addCleanup(ctx.close)
-        if self.grid_pref is not None:
-            ctx.add_init_script("try { if (window.localStorage.getItem('hl-grid') === null) window.localStorage.setItem('hl-grid', '%s'); } catch (e) {}" % self.grid_pref)
         page = ctx.new_page()
         page.on("pageerror", lambda e: self.errors.append(str(e)))
         page.goto("http://127.0.0.1:%d/%s" % (self.web_port, name))
@@ -416,7 +409,7 @@ class EditMode(unittest.TestCase):
     def test_dragging_near_the_bottom_edge_scrolls_the_page(self):
         page = self.open()
         self.edit(page)
-        x, y = self.centre(page, "#tailscale-card")
+        x, y = self.centre(page, ".services-group:has(#tailscale-card) > .hl-ggrip")  # a group: cards are dragged by the grid, which does not scroll the page
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x + 8, y + 8, steps=3)
@@ -429,7 +422,7 @@ class EditMode(unittest.TestCase):
     def test_the_page_keeps_scrolling_while_the_pointer_is_held_still_at_the_edge_and_stops_on_release(self):
         page = self.open()
         self.edit(page)
-        x, y = self.centre(page, "#tailscale-card")
+        x, y = self.centre(page, ".services-group:has(#tailscale-card) > .hl-ggrip")  # a group: cards are dragged by the grid, which does not scroll the page
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x + 8, y + 8, steps=3)
@@ -443,22 +436,6 @@ class EditMode(unittest.TestCase):
         page.wait_for_timeout(300)
         self.assertEqual(self.where(page)["scroll"], stopped)
 
-    def test_jellyfin_and_navidrome_can_swap_places_while_their_frames_are_on_the_page(self):
-        page = self.open(1400)
-        page.evaluate("""() => { for (const id of ['navidrome-card', 'jellyfin-card']) { const c = document.getElementById(id).querySelector('.service-card'), d = document.createElement('div');
-            d.innerHTML = '<iframe src="/index.html#x" style="height:200px;width:100%"></iframe>'; c.appendChild(d); } }""")
-        self.edit(page)
-        self.assertGreater(page.locator("#hl-jf-frame iframe").count(), 0, "the Jellyfin library is open over its card, as it is on the real page")
-        self.drag(page, "#navidrome-card", "#jellyfin-card")
-        self.assertEqual(page.locator(".services-group:has(#navidrome-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["Jellyfin", "Navidrome"])
-        self.btn(page, "Save").click()
-        for _ in range(60):
-            if self.file_cards()["Media & Entertainment"] == ["Jellyfin", "Navidrome"]:
-                break
-            time.sleep(0.2)
-        self.assertEqual(self.file_cards()["Media & Entertainment"], ["Jellyfin", "Navidrome"])
-        self.assertEqual(self.errors, [])
-
     def test_the_edit_button_appears_when_homepage_draws_the_groups_after_the_script_ran(self):
         page = self.open()
         html = page.evaluate("(() => { const b = document.getElementById('layout-groups'); const h = b.innerHTML; b.innerHTML = ''; return h; })()")
@@ -470,12 +447,14 @@ class EditMode(unittest.TestCase):
     def test_logging_in_starts_edit_mode_and_only_cards_that_can_move_get_a_handle(self):
         page = self.open()
         self.edit(page)
-        # No group of this page can be held by the grid (EXTRA_LI), so the Grid editor button is not offered here; test_grid checks the button.
+        # There is no Classic editor button any more (edit-mode-74), and Reset grid only shows on a tab with a saved grid.
         self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Cancel"])
         self.assertEqual(page.locator("#hl-editbtn button:visible").all_inner_texts(), ["Editing", "Look"])
         self.assertTrue(page.locator("#hl-editbtn button").first.is_disabled())
         self.assertTrue(self.btn(page, "Save").is_disabled())
-        self.assertEqual(page.locator("li.service .hl-cgrip").count(), 6)
+        page.wait_for_selector("html.hl-gridon", timeout=15000)
+        # The cards of the groups the grid holds; the media group is left out while the Navidrome player is closed, as it is on this page.
+        self.assertEqual(page.locator("li.service .hl-cgrip").count(), 4)
         self.assertEqual(page.locator(".services-group > .hl-ggrip").count(), 3, "every open group has a move handle, the one with Navidrome too")
         self.assertEqual(self.errors, [])
 
@@ -551,24 +530,17 @@ class EditMode(unittest.TestCase):
         with urllib.request.urlopen(undo, timeout=10) as r:
             return json.loads(r.read())
 
-    def test_cards_groups_and_top_bar_widgets_that_can_move_get_resize_handles(self):
+    def test_groups_and_top_bar_widgets_that_can_move_get_resize_handles_and_cards_get_the_grid_instead(self):
         page = self.open()
         self.edit(page)
-        self.assertEqual(page.locator("li.service[data-hl-size^='card:'] > .hl-rz").count(), 30, "the right edge, the bottom edge, the bottom corner and the two left handles on each of the 6 cards")
+        page.wait_for_selector("html.hl-gridon", timeout=15000)
+        self.assertEqual(page.locator("li.service > .hl-rz, li.service[data-hl-size]").count(), 0, "the cards are resized by the grid, which gives each of them its 8 handles")
         self.assertEqual(page.locator(".services-group[data-hl-size^='group:'] > .hl-rz").count(), 15, "the same five handles on each of the 3 groups that can move")
         self.assertEqual(page.locator(".services-group:has(#navidrome-card)[data-hl-size]").count(), 1, "the group of the player can be resized too")
         self.assertEqual(page.locator("[data-hl-size^='top:'] > .hl-rz").count(), 1, "the right edge of the clock; the numbers of the bar share their row and keep their size")
         self.assertEqual(page.locator("#hl-stats .hl-rz").count(), 0)
         self.assertEqual(page.locator("[data-hl-size^='top:'] > .hl-rz-s").count(), 0, "the top bar is resized in width only")
         self.assertEqual(self.errors, [])
-
-    def test_the_downloaders_row_has_no_handles(self):
-        page = self.open()
-        page.evaluate("document.getElementById('jellyfin-card').id = 'downloaders-card'")
-        self.edit(page)
-        self.assertEqual(page.locator("#downloaders-card > .hl-rz").count(), 0)
-        self.assertEqual(page.locator("#downloaders-card[data-hl-size]").count(), 0)
-        self.assertEqual(page.locator("#tailscale-card > .hl-rz").count(), 5)
 
     def test_the_downloaders_row_and_continue_watching_show_their_move_handle(self):
         # Both hide what Homepage puts in them and show their own box; the handles of Edit mode must stay visible.
@@ -581,96 +553,10 @@ class EditMode(unittest.TestCase):
         for cid in ("downloaders-card", "watching-card"):
             self.assertNotEqual(page.locator("#%s > .hl-grip" % cid).evaluate("e => getComputedStyle(e).display"), "none", cid)
 
-    def test_a_card_that_always_takes_a_full_row_gets_only_the_height_handle(self):
-        # Continue watching always fills its row, so a width pulled on it would do nothing: only the bottom handle is offered.
-        page = self.open()
-        page.evaluate("""() => { const b = document.getElementById('navidrome-card'); b.id = 'watching-card';
-            b.insertAdjacentHTML('beforeend', '<div id="hl-watching" style="height: 60px">Continue watching</div>'); }""")
-        self.edit(page)
-        sides = page.locator("#watching-card > .hl-rz").evaluate_all("l => l.map(e => e.getAttribute('data-hl-side'))")
-        self.assertEqual(sides, ["s"])
-        self.assertEqual(page.locator("#tailscale-card > .hl-rz").count(), 5, "other cards keep all their handles")
-        page.evaluate("document.querySelector('#watching-card').style.setProperty('display', 'block', 'important')")
-        before = self.rect(page, "#watching-card")
-        self.pull(page, "#watching-card > .hl-rz-s", 0, 40)
-        after = self.rect(page, "#watching-card")
-        self.assertAlmostEqual(after["h"] - before["h"], 40, delta=3)
-        self.assertEqual(after["w"], before["w"])
-        self.assertEqual(self.errors, [])
-
-    # ---- The classic editor keeps away from the groups that the grid editor holds (edit-mode-72) ----
-
-    def classic_live(self, two_columns=False):
-        """The test page as the live page has it for the classic editor: the media group holds the Downloaders row, so the grid cannot hold it and the classic editor keeps it; every other group is one that the grid editor holds."""
-        page = self.open(1440)
-        page.evaluate("document.querySelectorAll('.hl-test-extra').forEach(e => e.remove())")
-        page.evaluate("""(two) => { const a = document.getElementById('jellyfin-card'); a.id = 'downloaders-card'; a.insertAdjacentHTML('beforeend', '<div id="hl-downloaders">Downloads</div>');
-            if (two) { const u = document.querySelector('.services-group:has(#immich-card) .services-list'); u.style.setProperty('display', 'grid', 'important'); u.style.setProperty('grid-template-columns', '1fr 1fr', 'important'); } }""", two_columns)
-        self.edit(page)
-        page.wait_for_timeout(400)
-        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"), "the classic editor is the one chosen")
-        return page
-
-    def edges(self, page, cid, pulls):
-        """Pull where the classic zones of a card would be (s: the bottom edge, e: the right edge); return its box before and after. Only the sides that are inside the group are pulled: the edges of the group itself can still be pulled, as with the grid editor."""
-        before = self.rect(page, "#" + cid)
-        for dx, dy, fx, fy in [{"s": (0, 40, 0.25, 1), "e": (40, 0, 1, 0.5)}[k] for k in pulls]:
-            b = page.locator("#" + cid).bounding_box()
-            x, y = b["x"] + b["width"] * fx - (2 if fx == 1 else 0), b["y"] + b["height"] * fy - 2
-            page.mouse.move(x, y)
-            page.mouse.down()
-            page.mouse.move(x + dx / 2 + 3, y + dy / 2 + 3, steps=4)
-            page.mouse.move(x + dx + 3, y + dy + 3, steps=4)
-            page.mouse.up()
-            page.mouse.move(2, 2)
-            page.wait_for_timeout(200)
-        return before, self.rect(page, "#" + cid)
-
-    def test_with_the_classic_editor_the_groups_of_the_grid_get_no_card_handles_and_the_downloaders_group_keeps_them(self):
-        page = self.classic_live()
-        for cid in ("tailscale-card", "adguard-card", "immich-card", "nextcloud-card"):
-            self.assertEqual(page.locator("#%s > .hl-rz, #%s > .hl-cgrip" % (cid, cid)).count(), 0, cid)
-            self.assertEqual(page.locator("#" + cid).get_attribute("data-hl-move"), "0", cid)
-            self.assertIsNone(page.locator("#" + cid).get_attribute("data-hl-size"), cid)
-        for g in ("Network & DNS", "Files & Photos"):
-            self.assertEqual(page.locator(".services-group[data-hl-group='%s']" % g).get_attribute("data-hl-drop"), "0", "no card can be dropped into %s" % g)
-            self.assertEqual(page.locator(".services-group[data-hl-group='%s'] > .hl-ggrip" % g).count(), 1, "the group itself still moves")
-        self.assertGreater(page.locator("#navidrome-card > .hl-rz").count(), 0, "the group with the Downloaders row keeps the classic editor")
-        self.assertEqual(page.locator("#navidrome-card > .hl-cgrip").count(), 1)
-        self.assertEqual(page.locator("#downloaders-card > .hl-cgrip").count(), 1)
-        self.assertEqual(self.errors, [])
-
-    def test_the_classic_editor_cannot_make_immich_narrower_by_pulling_its_height(self):
-        page = self.classic_live()
-        before, after = self.edges(page, "immich-card", "s")
-        self.assertEqual((round(after["w"]), round(after["h"])), (round(before["w"]), round(before["h"])), (before, after))
-        self.assertFalse(self.btn(page, "Save").is_enabled())
-        self.assertEqual(self.errors, [])
-
-    def test_the_classic_editor_cannot_make_a_card_of_a_two_column_list_shorter_by_pulling_its_width(self):
-        # Stats Music on the live page: a list of two columns that became a row that wraps when a width was pulled.
-        page = self.classic_live(two_columns=True)
-        before, after = self.edges(page, "immich-card", "e")
-        self.assertEqual((round(after["w"]), round(after["h"])), (round(before["w"]), round(before["h"])), (before, after))
-        self.assertIsNone(page.locator(".services-group:has(#immich-card) .services-list").get_attribute("data-hl-flow"))
-        self.assertFalse(self.btn(page, "Save").is_enabled())
-        self.assertEqual(self.errors, [])
-
-    def test_the_classic_editor_cannot_make_tailscale_taller_over_adguard(self):
-        page = self.classic_live()
-        before, after = self.edges(page, "tailscale-card", "s")
-        self.assertEqual(round(after["h"]), round(before["h"]), (before, after))
-        t, a = page.locator("#tailscale-card").bounding_box(), page.locator("#adguard-card").bounding_box()
-        self.assertFalse(min(t["x"] + t["width"], a["x"] + a["width"]) - max(t["x"], a["x"]) > 0.5 and min(t["y"] + t["height"], a["y"] + a["height"]) - max(t["y"], a["y"]) > 0.5, ("Tailscale does not reach over AdGuard Home", t, a))
-        self.assertFalse(self.btn(page, "Save").is_enabled())
-        # Nor with the keyboard: there is no handle to focus.
-        self.assertEqual(page.locator("#tailscale-card [tabindex]").count(), 0)
-        self.assertEqual(self.errors, [])
-
     def test_the_edge_handles_are_drawn_so_they_can_be_found(self):
         page = self.open()
         self.edit(page)
-        for sel in ("#tailscale-card > .hl-rz-e", "#tailscale-card > .hl-rz-s", ".information-widget-datetime > .hl-rz-e"):
+        for sel in (".services-group:has(#tailscale-card) > .hl-rz-e", ".services-group:has(#tailscale-card) > .hl-rz-s", ".information-widget-datetime > .hl-rz-e"):
             look = page.locator(sel).evaluate("e => { const s = getComputedStyle(e, '::after'); return { bg: s.backgroundColor, w: parseFloat(s.width), h: parseFloat(s.height) }; }")
             self.assertNotEqual(look["bg"], "rgba(0, 0, 0, 0)", sel)
             self.assertGreater(look["w"], 0, sel)
@@ -688,80 +574,6 @@ class EditMode(unittest.TestCase):
         page.mouse.up()
         self.assertEqual(shown, round(box), "the group stops at the width its cards need, and the chip says so")
         self.assertGreater(shown, 240)
-
-    def test_a_card_made_wider_than_its_group_makes_the_group_wider_and_the_card_ends_level_with_the_others(self):
-        page = self.open()
-        self.edit(page)
-        group0 = self.rect(page, ".services-group[data-hl-group='Network & DNS']")
-        self.pull(page, "#tailscale-card > .hl-rz-e", 200, 0)
-        group = self.rect(page, ".services-group[data-hl-group='Network & DNS']")
-        self.assertGreater(group["w"], group0["w"])
-        self.assertEqual(self.rect(page, "#tailscale-card")["w"], self.rect(page, "#adguard-card")["w"], "no ragged edge: the cards of the group end level")
-        self.assertGreater(self.rect(page, "#tailscale-card")["w"], group0["w"] - 20)
-        self.assertEqual(page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth"), True)
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        self.assertEqual(list(self.saved_sizes()), ["group:Network & DNS"], "the card keeps no width of its own, it fills the group")
-        fresh = self.open()
-        fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
-        fresh.add_style_tag(content=self.saved_css())
-        self.assertLess(abs(self.rect(fresh, ".services-group[data-hl-group='Network & DNS']")["w"] - group["w"]), 1.5)
-        self.assertEqual(self.rect(fresh, "#tailscale-card")["w"], self.rect(fresh, "#adguard-card")["w"])
-
-    def test_a_card_that_was_made_narrower_still_fills_the_group_when_it_is_then_pulled_past_the_group(self):
-        page = self.open()
-        self.edit(page)
-        self.pull(page, "#tailscale-card > .hl-rz-e", -100, 0)
-        self.assertLess(self.rect(page, "#tailscale-card")["w"], self.rect(page, "#adguard-card")["w"])
-        self.pull(page, "#tailscale-card > .hl-rz-e", 400, 0)
-        self.assertEqual(self.rect(page, "#tailscale-card")["w"], self.rect(page, "#adguard-card")["w"])
-
-    def test_the_group_follows_the_card_back_and_is_saved_no_wider_than_the_card_needs(self):
-        page = self.open()
-        self.edit(page)
-        name = ".services-group[data-hl-group='Network & DNS']"
-        group0 = self.rect(page, name)
-        self.pull(page, "#tailscale-card > .hl-rz-e", 300, 0)
-        grown = self.rect(page, name)
-        self.assertGreater(grown["w"], group0["w"])
-        self.pull(page, "#tailscale-card > .hl-rz-e", -400, 0)
-        self.assertEqual(self.rect(page, name)["w"], group0["w"], "the group is back to what it was")
-        self.pull(page, "#tailscale-card > .hl-rz-e", 200, 0)
-        again = self.rect(page, name)
-        self.assertGreater(again["w"], group0["w"])
-        self.assertLess(again["w"], grown["w"], "it grew only as far as the card now needs")
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        share = self.saved_sizes()["group:Network & DNS"]
-        self.assertEqual(share.get("u"), "%", "a group is saved as a share of its row")
-        self.assertLess(abs(share["w"] - again["w"] * 100 / self.row_room(page, name)), 1.01)
-
-    def test_the_arrow_keys_on_a_card_that_needs_more_room_move_the_group_by_steps_and_back(self):
-        page = self.open()
-        self.edit(page)
-        name = ".services-group[data-hl-group='Network & DNS']"
-        group0 = self.rect(page, name)
-        page.locator("#tailscale-card > .hl-rz-e").focus()
-        for _ in range(3):
-            page.keyboard.press("ArrowRight")
-        wide = self.rect(page, name)
-        self.assertGreater(wide["w"], group0["w"])
-        for _ in range(3):
-            page.keyboard.press("ArrowLeft")
-        self.assertEqual(self.rect(page, name)["w"], group0["w"], "the same number of presses back gives the old width")
-
-    def test_a_group_resized_by_hand_after_a_card_pull_is_not_put_back(self):
-        page = self.open()
-        self.edit(page)
-        name = ".services-group[data-hl-group='Network & DNS']"
-        self.pull(page, "#tailscale-card > .hl-rz-e", 300, 0)
-        self.pull(page, name + " > .hl-rz-e", -60, 0)
-        by_hand = self.rect(page, name)["w"]
-        self.pull(page, "#tailscale-card > .hl-rz-e", -20, 0)
-        self.assertEqual(self.rect(page, name)["w"], by_hand, "the width set by hand stays")
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        self.assertIn("group:Network & DNS", self.saved_sizes())
 
     def test_the_clock_and_the_weather_lose_their_handles_and_unsaved_width_when_the_window_gets_narrower_and_get_them_back(self):
         page = self.open()
@@ -885,78 +697,6 @@ class EditMode(unittest.TestCase):
     def card_lefts(self, page):
         return page.evaluate("() => ['tailscale-card', 'adguard-card'].map(i => Math.round(document.getElementById(i).getBoundingClientRect().left))")
 
-    def test_a_card_in_a_row_of_cards_keeps_a_width_of_its_own_and_the_card_to_its_right_drops_down(self):
-        page = self.open(1400)
-        self.three_columns(page)
-        self.edit(page)
-        a, b = self.card_tops(page)
-        self.assertEqual(a, b, "side by side at first")
-        width = page.evaluate("() => Math.round(document.getElementById('adguard-card').getBoundingClientRect().width)")
-        self.pull(page, "#tailscale-card > .hl-rz-e", 40, 0)
-        self.assertEqual(self.card_tops(page)[0], self.card_tops(page)[1], "still room for both")
-        self.assertEqual(page.evaluate("() => Math.round(document.getElementById('adguard-card').getBoundingClientRect().width)"), width, "the other card keeps its width")
-        self.pull(page, "#tailscale-card > .hl-rz-e", 400, 0)
-        a, b = self.card_tops(page)
-        self.assertGreater(b, a, "no room beside it any more, so the card to its right dropped: %s" % [a, b])
-        self.assertEqual(self.errors, [])
-
-    def test_a_card_at_the_right_end_that_is_made_wider_drops_below_the_other(self):
-        page = self.open(1400)
-        self.three_columns(page)
-        self.edit(page)
-        self.pull(page, "#adguard-card > .hl-rz-e", 400, 0)
-        a, b = self.card_tops(page)
-        self.assertGreater(b, a, [a, b])
-        self.assertEqual(self.card_lefts(page)[1], self.card_lefts(page)[0], "on its own row it starts at the left")
-
-    def test_the_widths_of_a_row_that_wraps_are_saved_with_the_group_and_look_the_same_after_a_reload(self):
-        page = self.open(1400)
-        self.three_columns(page)
-        self.edit(page)
-        self.pull(page, "#tailscale-card > .hl-rz-e", 300, 0)
-        shown = (self.card_tops(page)[1] - self.card_tops(page)[0], self.card_lefts(page))
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        saved = self.saved_sizes()
-        self.assertEqual(saved["flow:Network & DNS"]["w"], 3)
-        self.assertIsNotNone(saved["card:tailscale-card"]["w"])
-        self.assertIn("--hl-flow: 1", self.saved_css())
-        fresh = self.open(1400)
-        self.three_columns(fresh)
-        fresh.add_style_tag(content=self.saved_css())
-        self.assertEqual((self.card_tops(fresh)[1] - self.card_tops(fresh)[0], self.card_lefts(fresh)), shown, "the saved rule gives the same rows as the preview")
-
-    def test_navidrome_can_take_the_whole_row_and_jellyfin_goes_below_it(self):
-        page = self.open(1400)
-        self.lists_in_columns(page)
-        y = lambda i: page.evaluate("id => Math.round(document.getElementById(id).getBoundingClientRect().top)", i)
-        self.assertLess(abs(y("navidrome-card") - y("jellyfin-card")), 30, "side by side at first")
-        self.edit(page)
-        x, yy = self.centre(page, "#navidrome-card > .hl-rz-e")
-        page.mouse.move(x, yy)
-        page.mouse.down()
-        page.mouse.move(x + 450, yy, steps=6)
-        self.assertIn("whole row", page.locator(".hl-ghost").inner_text())
-        page.mouse.up()
-        self.assertGreater(y("jellyfin-card"), y("navidrome-card"), "Jellyfin moved below")
-        self.assertTrue(self.btn(page, "Save").is_enabled())
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        self.assertEqual(self.saved_sizes()["card:navidrome-card"]["w"], 2400)
-        self.assertIn("grid-column: 1 / -1 !important", self.saved_css())
-
-    def test_a_card_pulled_less_than_half_way_stays_in_its_column(self):
-        page = self.open(1400)
-        self.lists_in_columns(page)
-        self.edit(page)
-        x, yy = self.centre(page, "#navidrome-card > .hl-rz-e")
-        page.mouse.move(x, yy)
-        page.mouse.down()
-        page.mouse.move(x + 100, yy, steps=5)
-        page.mouse.up()
-        top = lambda i: page.evaluate("id => Math.round(document.getElementById(id).getBoundingClientRect().top)", i)
-        self.assertLess(abs(top("navidrome-card") - top("jellyfin-card")), 30)
-
     def test_the_label_that_follows_the_pointer_stays_inside_the_window(self):
         page = self.open(1400)
         self.edit(page)
@@ -998,7 +738,7 @@ class EditMode(unittest.TestCase):
         page.locator("#Customize-tab").click()
         page.locator("#Home-tab").click()
         page.wait_for_timeout(1500)
-        self.drag(page, "#navidrome-card", "#jellyfin-card")
+        page.locator(".services-group:has(#immich-card) > .hl-ggrip").press("ArrowUp")
         self.assertTrue(self.btn(page, "Save").is_enabled(), "the move counts although the page never rests")
         page.locator("#Customize-tab").click()
         self.assertEqual(page.get_attribute("#Home-tab", "aria-selected"), "true", "and it is not dropped by the next tab press")
@@ -1018,62 +758,17 @@ class EditMode(unittest.TestCase):
         page.evaluate("""() => { document.querySelectorAll('#myTab button').forEach(b => b.addEventListener('click', () => {
             document.querySelectorAll('#myTab button').forEach(x => x.setAttribute('aria-selected', String(x === b))); })); }""")
         self.edit(page)
-        order = lambda: page.locator(".services-group:has(#navidrome-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))")
+        order = lambda: page.locator("#layout-groups > .services-group .service-group-name").evaluate_all("els => els.map(e => e.textContent)")
         before = order()
         page.locator("#Customize-tab").click()
         page.locator("#Home-tab").click()
-        page.locator("#jellyfin-card > .hl-cgrip").focus()
-        page.keyboard.press("ArrowUp")
+        page.locator(".services-group:has(#immich-card) > .hl-ggrip").press("ArrowUp")
         page.wait_for_timeout(1500)
         self.assertEqual(order() != before, self.btn(page, "Save").is_enabled(), "a move that happened is kept, or it did not happen")
         if order() == before:
             self.assertIn("open now", page.locator("#hl-editbar").inner_text(), "a refused move is answered when the tab is ready, not by the usual hint")
         page.keyboard.press("ArrowUp")
         self.assertEqual(order() != before, self.btn(page, "Save").is_enabled())
-
-    def test_a_closed_player_is_slim_also_after_the_card_was_pulled_taller_and_gets_its_height_back(self):
-        page = self.open(1400)
-        self.lists_in_columns(page)
-        self.real_player(page)
-        page.evaluate("""() => { const b = document.createElement('button'); b.className = 'hl-shrink'; b.id = 'sh'; b.addEventListener('click', () => { const on = !document.documentElement.classList.contains('hl-player-min'); localStorage.setItem('hl-player-shrunk', on ? '1' : '0'); document.documentElement.classList.toggle('hl-player-min', on); });
-            b.style.cssText = 'position:absolute;top:4px;right:40px;width:28px;height:28px;z-index:9'; document.querySelector('#navidrome-card .service-card').appendChild(b); }""")
-        self.edit(page)
-        page.evaluate("localStorage.setItem('hl-player-shrunk', '0'); document.documentElement.classList.remove('hl-player-min')")
-        page.wait_for_timeout(400)
-        h = lambda: page.evaluate("Math.round(document.getElementById('navidrome-card').getBoundingClientRect().height)")
-        h0 = h()
-        page.locator("#navidrome-card > .hl-rz-s").focus()
-        for _ in range(10):
-            page.keyboard.press("ArrowDown")
-        h1 = h()
-        self.assertGreater(h1, h0 + 150)
-        page.locator("#sh").click()
-        page.wait_for_timeout(700)
-        self.assertLess(h(), 200, "slim although it was pulled taller")
-        page.locator("#sh").click()
-        page.wait_for_timeout(700)
-        self.assertAlmostEqual(h(), h1, delta=2)
-
-    def test_a_closed_player_leaves_a_slim_card_and_can_be_closed_and_opened_while_editing(self):
-        page = self.open(1400)
-        self.lists_in_columns(page)
-        page.add_style_tag(content="html body #inner_wrapper #navidrome-card:not([data-hl-reset]) { min-height: 620px !important; } html body #inner_wrapper #navidrome-card:not([data-hl-reset]) > div:first-child { min-height: 620px !important; box-sizing: border-box !important; }")
-        self.real_player(page)
-        page.evaluate("""() => { const b = document.createElement('button'); b.className = 'hl-shrink'; b.id = 'sh'; b.addEventListener('click', () => { const on = !document.documentElement.classList.contains('hl-player-min'); localStorage.setItem('hl-player-shrunk', on ? '1' : '0'); document.documentElement.classList.toggle('hl-player-min', on); }); document.querySelector('#navidrome-card .service-card').appendChild(b); }""")
-        h = lambda: page.evaluate("Math.round(document.getElementById('navidrome-card').getBoundingClientRect().height)")
-        self.edit(page)
-        page.evaluate("localStorage.setItem('hl-player-shrunk', '0'); document.documentElement.classList.remove('hl-player-min')")
-        page.wait_for_timeout(500)
-        self.assertGreaterEqual(h(), 620)
-        page.evaluate("document.getElementById('sh').style.cssText = 'position:absolute;top:4px;right:40px;width:28px;height:28px;z-index:9'")
-        page.locator("#sh").click()
-        page.wait_for_timeout(700)
-        self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-player-min')"), "closed while editing")
-        self.assertLess(h(), 200, "a slim card")
-        page.locator("#sh").click()
-        page.wait_for_timeout(700)
-        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-player-min')"), "opened again")
-        self.assertGreaterEqual(h(), 620)
 
     def test_the_calendar_group_ends_as_low_as_the_other_groups_of_the_home_page(self):
         page = self.open(1400)
@@ -1091,7 +786,7 @@ class EditMode(unittest.TestCase):
         page.evaluate("""() => { document.querySelectorAll('#myTab button').forEach(b => b.addEventListener('click', () => {
             document.querySelectorAll('#myTab button').forEach(x => x.setAttribute('aria-selected', String(x === b))); })); }""")
         self.edit(page)
-        self.drag(page, "#navidrome-card", "#jellyfin-card")
+        page.locator(".services-group:has(#immich-card) > .hl-ggrip").press("ArrowUp")
         self.assertTrue(self.btn(page, "Save").is_enabled())
         page.locator("#Customize-tab").click()
         self.assertEqual(page.get_attribute("#Home-tab", "aria-selected"), "true", "blocked while a change is not saved")
@@ -1106,127 +801,22 @@ class EditMode(unittest.TestCase):
         self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-editing')"), "still editing")
         self.assertFalse(self.btn(page, "Save").is_enabled(), "nothing from the other tab is kept")
 
-    def test_the_navidrome_edge_handle_gets_the_pointer_over_the_player_frame_that_is_cut_off_at_the_card(self):
-        page = self.open(1400)
-        page.evaluate("""() => { const c = document.getElementById('navidrome-card').querySelector('.service-card'), d = document.createElement('div');
-            d.innerHTML = '<iframe src="/index.html#x" style="height:200px;width:100%"></iframe>'; c.appendChild(d); }""")
-        self.edit(page)
-        box = page.evaluate("""() => { const card = document.getElementById('navidrome-card'), f = card.querySelector('iframe'), w = f.parentElement, h = card.querySelector('.hl-rz-e').getBoundingClientRect(),
-            top = document.elementFromPoint(h.left + h.width / 2, h.top + h.height / 2);
-            return { frameRight: f.getBoundingClientRect().right, wrapperRight: w.getBoundingClientRect().right, cardRight: card.getBoundingClientRect().right, clip: getComputedStyle(w).overflow, handle: top === card.querySelector('.hl-rz-e') }; }""")
-        self.assertEqual(box["clip"], "hidden", "the player frame is wider than its card on purpose and is cut off by its wrapper")
-        self.assertLessEqual(box["wrapperRight"], box["cardRight"])
-        self.assertGreater(box["frameRight"], box["cardRight"], "the frame box is wider than the card, as the stylesheet makes it")
-        self.assertTrue(box["handle"], "the edge handle, not the frame, gets the pointer at the card edge")
-
-    def test_pulling_the_card_back_inside_the_group_gives_the_group_its_old_width_back(self):
-        page = self.open()
-        self.edit(page)
-        group0 = self.rect(page, ".services-group[data-hl-group='Network & DNS']")
-        x, y = self.centre(page, "#tailscale-card > .hl-rz-e")
-        page.mouse.move(x, y)
-        page.mouse.down()
-        page.mouse.move(x + 200, y, steps=5)
-        self.assertGreater(self.rect(page, ".services-group[data-hl-group='Network & DNS']")["w"], group0["w"])
-        page.mouse.move(x - 40, y, steps=5)
-        page.mouse.up()
-        self.assertEqual(self.rect(page, ".services-group[data-hl-group='Network & DNS']")["w"], group0["w"])
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        self.assertEqual(list(self.saved_sizes()), ["card:tailscale-card"])
-
-    def test_a_card_shows_the_size_it_really_has_while_it_is_pulled(self):
-        page = self.open()
-        self.edit(page)
-        x, y = self.centre(page, "#navidrome-card > .hl-rz-e")
-        page.mouse.move(x, y)
-        page.mouse.down()
-        page.mouse.move(x + 200, y, steps=5)
-        box = page.locator("#navidrome-card").bounding_box()
-        self.assertIn("%d × " % round(box["width"]), page.locator(".hl-ghost").inner_text())
-        page.mouse.up()
-        self.assertTrue(self.btn(page, "Save").is_enabled(), "a card in a list of columns can have any width up to the row")
-
-    def test_a_saved_width_taken_back_with_a_double_click_stays_off_when_the_height_is_pulled(self):
-        page = self.open()
-        self.edit(page)
-        w0 = self.rect(page, "#tailscale-card")["w"]
-        self.pull(page, "#tailscale-card > .hl-rz-e", -60, 0)
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        self.assertIn("card:tailscale-card", self.saved_sizes())
-        page = self.open()
-        page.add_style_tag(content=self.saved_css())
-        self.edit(page)
-        self.assertLess(self.rect(page, "#tailscale-card")["w"], w0 - 30)
-        page.locator("#tailscale-card > .hl-rz-e").dblclick()
-        auto = self.rect(page, "#tailscale-card")["w"]
-        self.assertAlmostEqual(auto, w0, delta=2)
-        h0 = self.rect(page, "#tailscale-card")["h"]
-        self.pull(page, "#tailscale-card > .hl-rz-s", 0, 40)
-        now = self.rect(page, "#tailscale-card")
-        self.assertAlmostEqual(now["w"], auto, delta=2, msg="the width stays as it was taken back")
-        self.assertGreater(now["h"], h0 + 20)
-
-    def test_on_a_zoomed_page_a_pulled_card_follows_the_pointer(self):
-        # The page fit zooms the page by 1.1 on some screens; the card must grow by what the pointer moved, not jump at the start of the pull.
-        page = self.open()
-        page.evaluate("document.documentElement.style.zoom = '1.1'")
-        self.edit(page)
-        w0 = self.rect(page, "#navidrome-card")["w"]
-        self.pull(page, "#navidrome-card > .hl-rz-e", 40, 0)
-        self.assertLessEqual(abs(self.rect(page, "#navidrome-card")["w"] - (w0 + 40)), 3)
-
     def test_every_group_carries_its_name_so_a_saved_size_can_find_it(self):
         page = self.open()
         page.wait_for_selector(".services-group[data-hl-group]", state="attached")
         self.assertEqual(page.locator(".services-group").evaluate_all("els => els.map(e => e.getAttribute('data-hl-group'))"), ["Network & DNS", "Files & Photos", "Media & Entertainment"])
 
-    def test_pulling_a_corner_follows_the_pointer_to_the_pixel_and_marks_the_page_as_changed(self):
-        page = self.open()
-        self.edit(page)
-        before = self.rect(page, "#tailscale-card")
-        self.assertTrue(self.btn(page, "Save").is_disabled())
-        self.pull(page, "#tailscale-card > .hl-rz-se", -97, 43)
-        after = self.rect(page, "#tailscale-card")
-        self.assertAlmostEqual(after["w"], before["w"] - 97, delta=1.5)
-        self.assertAlmostEqual(after["h"], before["h"] + 43, delta=1.5)
-        self.assertTrue(self.btn(page, "Save").is_enabled())
-        self.assertEqual(self.saved_sizes(), {}, "nothing is saved before Save")
-
-    def test_a_card_cannot_be_made_smaller_than_what_it_holds(self):
-        page = self.open()
-        self.edit(page)
-        before = self.rect(page, "#tailscale-card")
-        self.pull(page, "#tailscale-card > .hl-rz-se", -900, -500)
-        after = self.rect(page, "#tailscale-card")
-        self.assertGreaterEqual(after["h"], before["h"] - 1)
-        self.assertGreaterEqual(after["w"], 160)
-
     def test_the_size_is_shown_while_pulling(self):
         page = self.open()
         self.edit(page)
-        x, y = self.centre(page, "#tailscale-card > .hl-rz-se")
+        sel = ".services-group:has(#tailscale-card) > .hl-rz-se"
+        x, y = self.centre(page, sel)
         page.mouse.move(x, y)
         page.mouse.down()
         page.mouse.move(x - 40, y + 30, steps=5)
         self.assertRegex(page.locator(".hl-ghost").inner_text(), r"^\d+ × \d+$")
         page.mouse.up()
         self.assertEqual(page.locator(".hl-ghost").count(), 0)
-
-    def test_saving_a_size_writes_the_block_and_the_saved_rule_gives_the_same_size_as_the_preview(self):
-        page = self.open()
-        self.edit(page)
-        self.pull(page, "#tailscale-card > .hl-rz-se", -97, 43)
-        preview = self.rect(page, "#tailscale-card")
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        saved = self.saved_sizes()
-        self.assertEqual(list(saved), ["card:tailscale-card"])
-        self.assertEqual((saved["card:tailscale-card"]["w"], saved["card:tailscale-card"]["h"]), (round(preview["w"]), round(preview["h"])))
-        fresh = self.open()
-        fresh.add_style_tag(content=self.saved_css())
-        self.assertEqual(self.rect(fresh, "#tailscale-card"), preview)
 
     def test_a_group_and_the_clock_are_resized_and_saved_in_one_go(self):
         page = self.open()
@@ -1253,41 +843,30 @@ class EditMode(unittest.TestCase):
         name = ".services-group[data-hl-group='Network & DNS']"
         self.assertLess(abs(self.rect(fresh, name)["w"] - saved["group:Network & DNS"]["w"] * self.row_room(fresh, name) / 100), 1.5)
 
-    def test_a_move_and_a_resize_are_saved_together_and_one_undo_takes_both_back(self):
-        page = self.open()
-        self.edit(page)
-        self.drag(page, "#tailscale-card", "#adguard-card")
-        self.pull(page, "#immich-card > .hl-rz-s", 0, 40)
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        self.assertEqual(self.file_cards()["Network & DNS"], ["AdGuard Home", "Tailscale"])
-        self.assertEqual(list(self.saved_sizes()), ["card:immich-card"])
-        self.undo_through_the_panel()
-        self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
-        self.assertEqual(self.saved_sizes(), {})
-
     def test_cancelling_after_a_resize_saves_nothing(self):
-        page = self.open()
+        # On a link (see the test of the double click).
+        sel = "li.bookmark:has(> a[data-bm=youtube])"
+        page = self.open(1200, "linktab.html")
         self.edit(page)
-        self.pull(page, "#tailscale-card > .hl-rz-se", -80, 40)
+        self.pull(page, sel + " > .hl-rz-se", -80, 30)
         self.btn(page, "Cancel").click()
         self.btn(page, "Discard changes?").click()
         self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
         self.assertEqual(self.saved_sizes(), {})
-        self.assertEqual(page.locator("#tailscale-card").evaluate("e => e.getAttribute('style')"), None)
+        self.assertEqual(page.locator(sel).evaluate("e => e.getAttribute('style')"), None)
 
     def test_the_arrow_keys_on_a_handle_change_the_size_by_one_step(self):
+        page = self.open(1200, "linktab.html")
+        self.edit(page)
+        sel = "li.bookmark:has(> a[data-bm=youtube])"
+        before = self.rect(page, sel)
+        page.locator(sel + " > .hl-rz-se").focus()
+        page.keyboard.press("ArrowDown")
+        page.keyboard.press("ArrowDown")
+        self.assertAlmostEqual(self.rect(page, sel)["h"], before["h"] + 40, delta=1.5)
+        self.assertTrue(self.btn(page, "Save").is_enabled())
         page = self.open()
         self.edit(page)
-        before = self.rect(page, "#tailscale-card")
-        page.locator("#tailscale-card > .hl-rz-se").focus()
-        page.keyboard.press("ArrowDown")
-        page.keyboard.press("ArrowDown")
-        after = self.rect(page, "#tailscale-card")
-        self.assertAlmostEqual(after["h"], before["h"] + 40, delta=1.5)
-        page.keyboard.press("ArrowLeft")
-        self.assertAlmostEqual(self.rect(page, "#tailscale-card")["w"], before["w"] - 20, delta=1.5)
-        self.assertTrue(self.btn(page, "Save").is_enabled())
         page.locator(".information-widget-datetime > .hl-rz-e").focus()
         page.keyboard.press("ArrowDown")
         self.assertEqual(page.locator(".information-widget-datetime").evaluate("e => e.getAttribute('style')"), None, "the top bar has no height to change")
@@ -1295,50 +874,23 @@ class EditMode(unittest.TestCase):
         self.assertEqual(self.rect(page, ".information-widget-datetime")["w"] % 20, 0)
 
     def test_a_double_click_on_a_handle_takes_the_saved_size_back_to_automatic(self):
-        page = self.open()
+        # On a link: cards no longer have these handles (the grid sizes them, edit-mode-74), groups, links and the clock keep them.
+        sel = "li.bookmark:has(> a[data-bm=youtube])"
+        page = self.open(1200, "linktab.html")
         self.edit(page)
-        self.pull(page, "#tailscale-card > .hl-rz-se", -80, 60)
+        self.pull(page, sel + " > .hl-rz-se", -80, 30)
         self.btn(page, "Save").click()
         page.wait_for_event("load", timeout=20000)
-        again = self.open()
+        again = self.open(1200, "linktab.html")
         again.add_style_tag(content=self.saved_css())
-        auto = self.rect(self.open(), "#tailscale-card")
-        self.assertNotEqual(self.rect(again, "#tailscale-card"), auto)
+        auto = self.rect(self.open(1200, "linktab.html"), sel)
+        self.assertNotEqual(self.rect(again, sel), auto)
         self.edit(again)
-        again.locator("#tailscale-card > .hl-rz-se").dblclick()
-        self.assertEqual(self.rect(again, "#tailscale-card"), auto, "the saved size steps aside at once")
+        again.locator(sel + " > .hl-rz-se").dblclick()
+        self.assertEqual(self.rect(again, sel), auto, "the saved size steps aside at once")
         self.btn(again, "Save").click()
         again.wait_for_event("load", timeout=20000)
-        self.assertEqual(self.saved_sizes(), {})
-        self.assertNotIn("homelab sizes", self.saved_css())
-
-    def test_a_saved_size_does_not_apply_on_a_phone(self):
-        page = self.open()
-        self.edit(page)
-        self.pull(page, "#tailscale-card > .hl-rz-se", -100, 80)
-        self.btn(page, "Save").click()
-        page.wait_for_event("load", timeout=20000)
-        css = self.saved_css()
-        phone = self.open(600)
-        natural = self.rect(phone, "#tailscale-card")
-        phone.add_style_tag(content=css)
-        self.assertEqual(self.rect(phone, "#tailscale-card"), natural)
-
-    def test_a_resize_that_the_panel_refuses_is_shown_and_the_page_stays_in_edit_mode(self):
-        page = self.open()
-        self.edit(page)
-        self.pull(page, "#tailscale-card > .hl-rz-se", -80, 40)
-        page.evaluate("document.getElementById('inner_wrapper').scrollTop = 200")
-        self.pull(page, "#adguard-card > .hl-rz-se", -40, 20)
-        with open(self.services, encoding="utf-8") as f:
-            text = f.read()
-        with open(self.services, "w", encoding="utf-8") as f:
-            f.write(text.replace("id: adguard-card", "id: renamed-card"))
-        self.btn(page, "Save").click()
-        page.wait_for_function("document.querySelector('#hl-editbar .hl-edit-msg').classList.contains('bad')", timeout=15000)
-        self.assertIn("Reload the dashboard", page.locator("#hl-editbar .hl-edit-msg").inner_text())
-        self.assertEqual(self.saved_sizes(), {})
-        self.assertTrue(page.evaluate("document.documentElement.classList.contains('hl-editing')"))
+        self.assertEqual({k: v for k, v in self.saved_sizes().items() if not k.startswith("lflow:")}, {})
 
     def test_the_login_box_comes_back_when_edit_is_pressed_again_after_cancelling_it(self):
         page = self.open()
@@ -1356,48 +908,10 @@ class EditMode(unittest.TestCase):
         page.wait_for_selector("html.hl-editing", timeout=15000)
         self.assertEqual(self.errors, [])
 
-    def test_a_card_dragged_into_another_group_is_saved_there(self):
-        page = self.open()
-        self.edit(page)
-        self.drag(page, "#tailscale-card", "#nextcloud-card")
-        self.assertEqual(page.locator(".services-group:has(#immich-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["Immich", "Tailscale", "Nextcloud"])
-        self.assertTrue(self.btn(page, "Save").is_enabled())
-        before = self.file_cards()
-        self.assertEqual(before["Network & DNS"], ["Tailscale", "AdGuard Home"])
-        self.btn(page, "Save").click()
-        for _ in range(60):
-            if self.file_cards() != before:
-                break
-            time.sleep(0.2)
-        self.assertEqual(self.file_cards()["Network & DNS"], ["AdGuard Home"])
-        self.assertEqual(self.file_cards()["Files & Photos"], ["Immich", "Tailscale", "Nextcloud"])
-        self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
-        self.assertEqual(self.errors, [])
-
-    def test_a_card_dropped_on_the_exact_middle_of_another_takes_its_place(self):
-        page = self.open()
-        self.edit(page)
-        self.drag(page, "#adguard-card", "#tailscale-card")
-        names = lambda: page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))")
-        self.assertEqual(names(), ["AdGuard Home", "Tailscale"])
-        self.drag(page, "#adguard-card", "#tailscale-card")
-        self.assertEqual(names(), ["Tailscale", "AdGuard Home"])
-
-    def test_a_card_dropped_on_the_exact_middle_of_another_takes_its_place_in_a_two_column_group(self):
-        page = self.open()
-        self.edit(page)
-        page.add_style_tag(content=".services-group:has(#immich-card) ul.services-list { display: grid !important; grid-template-columns: 1fr 1fr; }")
-        names = lambda: page.locator(".services-group:has(#immich-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))")
-        self.assertEqual(page.evaluate("() => { const c = getComputedStyle(document.querySelector('#immich-card').parentNode); return c.display + ' ' + c.gridTemplateColumns.split(' ').length; }"), "grid 2")
-        self.drag(page, "#nextcloud-card", "#immich-card")
-        self.assertEqual(names(), ["Nextcloud", "Immich"])
-        self.drag(page, "#nextcloud-card", "#immich-card")
-        self.assertEqual(names(), ["Immich", "Nextcloud"])
-
     def save_and_wait_for_the_reload(self, page, seconds=20):
         loads = []
         page.on("load", lambda *_: loads.append(1))
-        self.drag(page, "#tailscale-card", "#nextcloud-card")
+        page.locator(".services-group:has(#immich-card) > .hl-ggrip").press("ArrowUp")  # a change to save (the cards themselves are moved by the grid)
         self.btn(page, "Save").click()
         for _ in range(seconds * 5):
             if loads:
@@ -1442,19 +956,6 @@ class EditMode(unittest.TestCase):
                 break
             time.sleep(0.2)
         self.assertEqual(self.file_groups(), ["Files & Photos", "Network & DNS", "Media & Entertainment", "Customize"])
-
-    def test_the_arrow_keys_move_a_card_and_cancel_leaves_the_files_alone(self):
-        page = self.open()
-        self.edit(page)
-        page.focus("#tailscale-card .hl-cgrip")
-        page.keyboard.press("ArrowDown")
-        self.assertEqual(page.locator(".services-group:has(#tailscale-card) li.service").evaluate_all("els => els.map(e => e.getAttribute('data-name'))"), ["AdGuard Home", "Tailscale"])
-        self.assertTrue(self.btn(page, "Save").is_enabled())
-        self.btn(page, "Cancel").click()
-        self.assertEqual(page.locator("#hl-editbar button:visible").all_inner_texts(), ["Layout", "Save", "Discard changes?"])
-        self.btn(page, "Discard changes?").click()
-        self.btn(page, "Edit").wait_for(state="visible", timeout=10000)
-        self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
 
     def test_a_click_on_a_card_does_not_open_it_in_edit_mode(self):
         page = self.open()
@@ -1775,28 +1276,6 @@ class EditMode(unittest.TestCase):
         self.assertFalse(got["ok"])
         self.assertEqual(self.file_cards()["Network & DNS"], ["Tailscale", "AdGuard Home"])
 
-    def test_a_saved_size_stays_with_a_renamed_card(self):
-        page = self.open()
-        self.edit(page)
-        z = page.locator("#tailscale-card > .hl-rz-e").bounding_box()
-        page.mouse.move(z["x"] + 3, z["y"] + z["height"] / 2)
-        page.mouse.down()
-        page.mouse.move(z["x"] + 123, z["y"] + z["height"] / 2, steps=8)
-        page.mouse.up()
-        self.btn(page, "Save").click()
-        page.wait_for_function("() => !document.documentElement.classList.contains('hl-editing')", timeout=20000)
-        page.wait_for_selector("#hl-editbtn", state="attached")
-        self.btn(page, "Edit").click()
-        page.wait_for_selector("html.hl-editing", timeout=15000)
-        self.pencil(page, "Tailscale").click()
-        self.dlg_in(page, "Name").fill("VPN")
-        page.locator(".hl-dlg").get_by_role("button", name="Save", exact=True).click()
-        self.wait_again(page, "Card saved.")
-        with open(os.path.join(os.path.dirname(self.services), "custom.css"), encoding="utf-8") as f:
-            self.assertIn("tailscale-card", f.read())
-
-
-    # Links of the Links tab: a pencil on every link, Add link and Edit group on every group of links, and Add group in the bar.
     def lpencil(self, page, name):
         return page.locator('li.bookmark:has(.bookmark-name:text-is("%s")) > .hl-bedit' % name)
 
@@ -2086,7 +1565,9 @@ class EditMode(unittest.TestCase):
     def test_the_link_buttons_ask_for_save_or_cancel_first_when_cards_were_moved(self):
         page = self.open(1200, "links.html")
         self.edit(page)
-        self.drag(page, "#tailscale-card > .hl-cgrip", "#immich-card")
+        # A group moved one place (a change of the order of the tab); the cards themselves are moved by the grid.
+        page.locator(".services-group:has(#immich-card) > .hl-ggrip").press("ArrowUp")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
         self.assertTrue(self.btn(page, "Save").is_enabled())
         for click in (lambda: self.lpencil(page, "YouTube").click(), lambda: page.locator(".bookmark-group > .hl-ladd").first.click(),
                       lambda: page.locator(".bookmark-group > .hl-gedit").first.click(), lambda: self.btn(page, "Add group").click()):
@@ -2359,11 +1840,12 @@ class EditMode(unittest.TestCase):
         self.pencil(page, "Tailscale").click()
         self.assertIn("not saved yet", page.locator("#hl-editbar .hl-edit-msg").inner_text())
         self.assertEqual(page.locator(".hl-dlg").count(), 0)
-        self.drag(page, "#tailscale-card > .hl-cgrip", "#immich-card")
+        # A group moved one place (a change of the order of the tab); the cards themselves are moved by the grid.
+        page.locator(".services-group:has(#immich-card) > .hl-ggrip").press("ArrowUp")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
         self.save_and_wait(page)
         self.assertNotEqual(self.css_file(), before, "the theme was kept")
-        with open(self.services, encoding="utf-8") as f:
-            self.assertNotEqual(f.read(), SERVICES, "the move was kept")
+        self.assertEqual(self.file_groups()[0], "Files & Photos", "the move of the group was kept")
 
     # The Colors and Shape sections of the drawer (Stage 3c-2a)
     def look_data(self):
@@ -2524,12 +2006,13 @@ class EditMode(unittest.TestCase):
         self.look_section(page, "Shape")
         self.slide(page, "How Round the Corners Are", 25)
         self.btn(page, "Look").click()
-        self.drag(page, "#tailscale-card > .hl-cgrip", "#immich-card")
+        # A group moved one place (a change of the order of the tab); the cards themselves are moved by the grid.
+        page.locator(".services-group:has(#immich-card) > .hl-ggrip").press("ArrowUp")
+        self.assertTrue(self.btn(page, "Save").is_enabled())
         self.save_and_wait(page)
         self.assertNotEqual(self.css_file(), before)
         self.assertEqual(self.look_data()["radius"], 25)
-        with open(self.services, encoding="utf-8") as f:
-            self.assertNotEqual(f.read(), SERVICES)
+        self.assertEqual(self.file_groups()[0], "Files & Photos", "the move of the group was kept")
 
     # The Background and Card Colors sections of the drawer (Stage 3c-2b)
     PIXEL = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")
@@ -2814,7 +2297,9 @@ class EditMode(unittest.TestCase):
         self.edit(page)
         page.wait_for_selector("#hl-downloaders", timeout=10000)
         self.assertFalse(page.locator("#metube-card").is_visible(), "the apps are hidden while the row is closed")
-        page.locator("#hl-downloaders").click()
+        # The left part of the row: the move handle of the grid sits in its middle.
+        page.evaluate("document.getElementById('hl-downloaders').scrollIntoView({ block: 'center' })")
+        page.locator("#hl-downloaders").click(position={"x": 40, "y": 20})
         page.wait_for_function("() => !document.getElementById('metube-card').classList.contains('hl-dl-shut')", timeout=5000)
         self.assertEqual(self.pencil(page, "Metube").count(), 1)
         self.assertEqual(self.pencil(page, "Downtify").count(), 1)
@@ -3476,33 +2961,12 @@ class EditMode(unittest.TestCase):
         tops = narrow.evaluate("() => [...document.querySelectorAll('#hl-graphs [data-hl-graph]')].map(c => Math.round(c.getBoundingClientRect().top))")
         self.assertEqual(len(set(tops)), 4, "one to a row in a narrow window")
 
-    def test_with_the_classic_editor_the_charts_keep_their_pencil_and_get_no_handle_or_resize_zones(self):
-        # The grid editor holds the charts (edit-mode-72). The classic editor used to move and size them (six tests of it were taken out); it now leaves them alone and only their pencil (the color) is there.
-        page = self.stats_page()
-        self.assertEqual(page.locator("#hl-graphs .hl-rz, #hl-graphs .hl-xgrip, #hl-graphs .hl-xedit").count(), 0)
-        self.edit(page)
-        page.wait_for_timeout(400)
-        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
-        self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xedit").count(), 4)
-        self.assertEqual(page.locator("#hl-graphs [data-hl-graph] > .hl-xgrip, #hl-graphs [data-hl-graph] > .hl-rz").count(), 0)
-        self.assertEqual(page.locator("#hl-graphs [data-hl-graph][data-hl-size]").count(), 0)
-        before = self.graph_ids(page)
-        w = self.rect(page, "[data-hl-graph=docker-cpu]")
-        b = page.locator("[data-hl-graph=docker-cpu]").bounding_box()
-        page.mouse.move(b["x"] + b["width"] - 2, b["y"] + b["height"] - 2)
-        page.mouse.down()
-        page.mouse.move(b["x"] + b["width"] - 200, b["y"] + b["height"] + 60, steps=6)
-        page.mouse.up()
-        page.wait_for_timeout(200)
-        self.assertEqual(self.graph_ids(page), before)
-        self.assertEqual(self.rect(page, "[data-hl-graph=docker-cpu]"), w)
-        self.assertFalse(self.btn(page, "Save").is_enabled())
-        self.assertEqual(self.errors, [])
-
     def test_a_chart_pencil_has_a_color_field_only_and_the_color_is_saved_and_shown(self):
         page = self.stats_page()
         self.edit(page)
-        page.locator("[data-hl-graph=temp] > .hl-xedit").click()
+        # The grid holds the charts and gives each its pencil (edit-mode-74).
+        page.wait_for_selector("#gc-temp > .hl-cedit", timeout=15000)
+        page.locator("#gc-temp > .hl-cedit").click()
         self.assertEqual(page.locator(".hl-dlg .hl-color").count(), 1)
         self.assertEqual(page.locator(".hl-dlg input[type=text], .hl-dlg input[type=url]").count(), 0, "a chart has nothing else to edit")
         page.locator(".hl-dlg .hl-clr-sw").nth(6).click()

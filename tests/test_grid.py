@@ -9,7 +9,6 @@ import test_edit_mode as base
 
 
 class GridEditor(base.EditMode):
-    grid_pref = None  # nothing is chosen: the grid editor is what opens
 
     def grid(self, page):
         self.btn(page, "Edit").click()
@@ -20,8 +19,6 @@ class GridEditor(base.EditMode):
             frame.locator("input[type=password]").fill(base.PASSWORD)
             frame.locator("input[type=password]").press("Enter")
             page.wait_for_selector("html.hl-editing", timeout=15000)
-        if self.btn(page, "Grid editor").count():
-            self.btn(page, "Grid editor").click()
         page.wait_for_selector("html.hl-gridon", timeout=15000)
         page.wait_for_timeout(500)
 
@@ -103,8 +100,84 @@ class GridEditor(base.EditMode):
         page.wait_for_selector("#hl-editbtn", state="attached")
         page.wait_for_timeout(500)
 
+    def still_layout(self, page):
+        """The boxes of LAYOUT_JS once the page has stopped moving: after a load the page script still arranges the groups and Homepage's entrance animation of the cards can still run, so the boxes are read every 200 ms until they have stayed the same for one second (at most 8 s)."""
+        a, same = page.evaluate(self.LAYOUT_JS), 0
+        for _ in range(40):
+            page.wait_for_timeout(200)
+            b = page.evaluate(self.LAYOUT_JS)
+            same = same + 1 if b == a else 0
+            a = b
+            if same >= 5:
+                break
+        return a
+
     def grid_marks(self):
         return dict(re.findall(r"/\* grid:([^|*]+)\|([^*]*) \*/", self.saved_css()))
+
+    # Every group and card in CSS pixels (the page may be zoomed to fit the screen), each card relative to its group.
+    LAYOUT_JS = """() => { const z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1, sc = document.getElementById('inner_wrapper').scrollTop;
+        const R = e => { const r = e.getBoundingClientRect(); return [r.left / z, r.top / z + sc / z, r.width / z, r.height / z]; };
+        const out = { groups: {}, cards: {} };
+        for (const g of document.querySelectorAll('#layout-groups > .services-group')) { if (!g.offsetHeight) continue; out.groups[g.querySelector('.service-group-name').textContent.trim()] = R(g); }
+        for (const li of document.querySelectorAll('li.service[id]')) { if (!li.offsetHeight) continue; const a = R(li.firstElementChild), b = R(li.closest('.services-group')); out.cards[li.id] = [a[0] - b[0], a[1] - b[1], a[2], a[3]]; }
+        return out; }"""
+
+    def layout_differences(self, a, b):
+        """What Edit mode (b) changed against the normal page (a): a group keeps its left edge and width (3 px), its height (5 px) and the groups it shares a row with; a card keeps its place in its group and its width (3 px) and its height (5 px). Only the rows of the Edit buttons above the groups may move the groups down."""
+        def rows(gs):
+            out = []
+            for k, r in sorted(gs.items(), key=lambda kv: (round(kv[1][1]), kv[1][0])):
+                if out and abs(out[-1][0] - r[1]) <= 3: out[-1][1].append(k)
+                else: out.append([r[1], [k]])
+            return [sorted(x[1]) for x in out]
+        bad = {}
+        for k, r in a["groups"].items():
+            s = b["groups"].get(k)
+            if not s or abs(r[0] - s[0]) > 3 or abs(r[2] - s[2]) > 3 or abs(r[3] - s[3]) > 5:
+                bad[k] = (r, s)
+        if rows(a["groups"]) != rows(b["groups"]):
+            bad["rows"] = (rows(a["groups"]), rows(b["groups"]))
+        for k, c in a["cards"].items():
+            d = b["cards"].get(k)
+            if not d or max(abs(c[i] - d[i]) for i in range(3)) > 3 or abs(c[3] - d[3]) > 5:
+                bad[k] = (c, d)
+        return bad
+
+    def edit_keeps_layout(self, page):
+        a = self.still_layout(page)
+        self.grid(page)
+        page.wait_for_timeout(600)
+        b = page.evaluate(self.LAYOUT_JS)
+        self.assertEqual(self.layout_differences(a, b), {}, (a, b))
+        self.assertEqual(self.errors, [])
+
+    def test_opening_edit_mode_on_a_wide_page_with_two_columns_of_groups_moves_no_group(self):
+        page = self.open(1920)
+        self.edit_keeps_layout(page)
+
+    def test_opening_edit_mode_keeps_a_group_that_has_a_whole_row_on_its_own(self):
+        # As on the live Home tab (run 31): the groups have widths of their own, so the page already shows them in rows that wrap, and one group takes a whole row there (Calendar on the live page). Edit mode had measured the widths in the two-column layout and put that group at half width beside another.
+        page = self.open(1920)
+        page.add_style_tag(content="#layout-groups > .services-group { flex: 0 0 auto !important; width: 49% !important; } #layout-groups > .services-group:nth-child(2) { width: 100% !important; }")
+        page.wait_for_function("document.getElementById('layout-groups').classList.contains('hl-free')")
+        self.edit_keeps_layout(page)
+
+    def test_opening_edit_mode_on_a_zoomed_page_keeps_the_height_of_every_card(self):
+        # The page fit zooms the page by 0.9 or 1.1 on wide screens; the heights of the cards had been measured in zoomed pixels, so each card got about 10 % fewer rows.
+        page = self.open(1920, "stats.html")
+        page.add_style_tag(content="html { zoom: 0.9 !important; } .service-card { height: 140px; }")
+        self.edit_keeps_layout(page)
+
+    def test_opening_edit_mode_on_a_saved_layout_keeps_the_height_of_the_group(self):
+        # A saved layout gives the list a fixed height (!important), which had won over the height of the rows of the grid editor, so the group ended 8 px early.
+        page = self.open(1440, "stats.html")
+        self.grid(page)
+        self.room(page)
+        self.save(page)
+        self.publish_css()
+        self.reload(page)
+        self.edit_keeps_layout(page)
 
     def test_a_dragged_card_stays_under_the_pointer_when_the_page_is_scrolled(self):
         page = self.open(1440, "stats.html")
@@ -174,39 +247,6 @@ class GridEditor(base.EditMode):
         self.assertLessEqual(abs(before[0] - after[0]), 1, (before, after))
         self.assertGreaterEqual(after[3], -1, after)
         self.assertLessEqual(abs(after[4]), 1, after)
-
-    def test_the_grid_opens_by_default_the_classic_editor_comes_back_and_is_remembered(self):
-        page = self.open(1440, "stats.html")
-        self.edit(page)
-        page.wait_for_selector("html.hl-gridon", timeout=15000)
-        page.wait_for_timeout(500)
-        self.assertEqual(page.locator("ul.grid-stack").count(), 3)  # two groups of cards and the charts
-        self.btn(page, "Classic editor").click()
-        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
-        self.assertGreater(page.locator(".hl-rz").count(), 0)
-        self.assertEqual(page.locator("ul.grid-stack, .ui-resizable-handle, .hl-gtools, .hl-gcharts").count(), 0)
-        self.assertFalse(self.btn(page, "Save").is_enabled())
-        page.wait_for_timeout(500)
-        before = self.boxes(page)
-        self.btn(page, "Grid editor").click()
-        page.wait_for_selector("html.hl-gridon")
-        page.wait_for_timeout(500)
-        for cid, b in before.items():
-            now = self.boxes(page, [cid])[cid]
-            if cid != "stat-one":
-                # Cards below the charts move by the rounding of the chart rows to rows of 10 pixels.
-                self.assertTrue(abs(now[0] - b[0]) <= 8 and abs(now[2] - b[2]) <= 10 and abs(now[1] - b[1]) <= 6, (cid, b, now))
-        self.btn(page, "Classic editor").click()
-        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
-        # The choice is kept in this browser: the next visit opens the classic editor.
-        self.btn(page, "Cancel").click()
-        page.reload()
-        page.wait_for_selector("#hl-editbtn", state="attached")
-        self.btn(page, "Edit").click()
-        page.wait_for_selector("html.hl-editing", timeout=15000)
-        page.wait_for_timeout(600)
-        self.assertFalse(page.evaluate("document.documentElement.classList.contains('hl-gridon')"))
-        self.assertEqual(self.errors, [])
 
     def test_a_card_is_moved_by_its_handle_only_and_nothing_overlaps(self):
         page = self.open(1440, "stats.html")
@@ -511,8 +551,81 @@ class GridEditor(base.EditMode):
         self.assertNotIn("homelab grid", self.saved_css())
         self.assertEqual(self.errors, [])
 
-    def test_reset_brings_back_the_cards_that_the_card_had_pushed_away_and_a_gap_stays_empty(self):
+    def saved_then_reset(self):
+        """A layout is saved (two cards of Files & Photos made narrower), the page is reloaded with it, and Reset grid is pressed and confirmed. Returns the page and the boxes of the cards (in their groups) without any saved layout."""
         page = self.open(1440, "stats.html")
+        page.wait_for_timeout(500)
+        plain = self.still_layout(page)["cards"]
+        self.grid(page)
+        self.room(page)
+        self.save(page)
+        self.publish_css()
+        self.reload(page)
+        self.saved_boxes = self.still_layout(page)["cards"]
+        self.assertNotEqual(self.saved_boxes, plain)
+        self.grid(page)
+        self.btn(page, "Reset grid").click()
+        self.btn(page, "Reset all cards?").click()
+        page.wait_for_timeout(600)
+        return page, plain
+
+    def test_reset_grid_shows_the_layout_of_homepage_at_once_and_every_card_can_still_be_moved_and_resized(self):
+        page, plain = self.saved_then_reset()
+        now = page.evaluate(self.LAYOUT_JS)["cards"]
+        self.assertEqual({k: (v, plain[k]) for k, v in now.items() if max(abs(v[i] - plain[k][i]) for i in range(3)) > 3 or abs(v[3] - plain[k][3]) > 5}, {})
+        state = page.evaluate("""() => [...document.querySelectorAll('ul.grid-stack > li.grid-stack-item')].map(li => [li.id, !!li.gridstackNode && !li.gridstackNode.noMove && !li.gridstackNode.noResize,
+            li.querySelectorAll(':scope > .ui-resizable-handle').length, getComputedStyle(li.querySelector(':scope > .ui-resizable-se')).display !== 'none', !!li.querySelector(':scope > .hl-cgrip')])""")
+        self.assertTrue(state)
+        for cid, free, handles, shown, grip in state:
+            self.assertTrue(free and handles == 8 and shown and grip, (cid, free, handles, shown, grip))
+        self.assertTrue(page.evaluate("document.getElementById('hl-editbar').classList.contains('hl-unsaved')"))
+        self.assertTrue(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.errors, [])
+
+    def test_reset_grid_then_a_move_is_saved_as_the_new_layout(self):
+        page, plain = self.saved_then_reset()
+        before = self.node(page, "nextcloud-card")
+        page.evaluate("document.getElementById('nextcloud-card').scrollIntoView({ block: 'center' })")
+        page.wait_for_timeout(150)
+        self.move(page, "#nextcloud-card .hl-cgrip", 0, 90)
+        moved = self.node(page, "nextcloud-card")
+        self.assertGreater(moved[1], before[1])
+        self.save(page)
+        marks = self.grid_marks()
+        self.assertIn("nextcloud-card:%d,%d,%d,%d,0" % tuple(moved[:4]), marks.get("Files & Photos", ""), marks)
+
+    def test_reset_grid_then_a_resize_is_saved_as_the_new_layout(self):
+        page, plain = self.saved_then_reset()
+        before = self.node(page, "immich-card")
+        self.pull_edge(page, "immich-card", "s", 0, 60)
+        after = self.node(page, "immich-card")
+        self.assertGreater(after[3], before[3])
+        self.save(page)
+        self.assertIn("immich-card:%d,%d,%d,%d,0" % tuple(after[:4]), self.grid_marks().get("Files & Photos", ""))
+
+    def test_reset_grid_then_save_takes_the_layout_away_and_a_reload_shows_the_layout_of_homepage(self):
+        page, plain = self.saved_then_reset()
+        self.save(page)
+        self.assertEqual(self.grid_marks(), {})
+        self.publish_css()
+        self.reload(page)
+        now = self.still_layout(page)["cards"]
+        self.assertEqual({k: v for k, v in now.items() if max(abs(v[i] - plain[k][i]) for i in range(4)) > 1}, {}, (now, plain))
+
+    def test_reset_grid_then_cancel_brings_back_the_saved_layout_and_saves_nothing(self):
+        page, plain = self.saved_then_reset()
+        css = self.saved_css()
+        self.btn(page, "Cancel").click()
+        self.btn(page, "Discard changes?").click()
+        page.wait_for_function("!document.documentElement.classList.contains('hl-editing')", timeout=15000)
+        page.wait_for_selector("#hl-editbtn", state="attached")
+        page.wait_for_timeout(500)
+        self.assertEqual(self.saved_css(), css)
+        now = self.still_layout(page)["cards"]
+        self.assertEqual({k: v for k, v in now.items() if max(abs(v[i] - self.saved_boxes[k][i]) for i in range(4)) > 1}, {}, (now, self.saved_boxes))
+
+    def test_reset_brings_back_the_cards_that_the_card_had_pushed_away_and_a_gap_stays_empty(self):
+        page = self.player_open(self.open(1440, "stats.html"))
         self.grid(page)
         ids = page.evaluate("[...document.querySelectorAll('#immich-card, #nextcloud-card, #jellyfin-card, #recently-added-card')].map(l => l.id)")
         start = {i: self.node(page, i) for i in ids}
@@ -531,23 +644,18 @@ class GridEditor(base.EditMode):
         self.assertEqual(self.node(page, "jellyfin-card"), before)
 
     def test_cancel_saves_nothing_and_the_old_sizes_of_the_cards_are_replaced_by_the_grid(self):
-        page = self.open(1440, "stats.html")
-        # Since edit-mode-72 the classic editor only sizes cards in groups that the grid cannot hold, so the size of an older page is made in such a group: an item that is not a card keeps the grid from holding Files & Photos until the reload below.
-        page.evaluate("document.querySelector('.services-group:has(#immich-card) .services-list').insertAdjacentHTML('beforeend', '<li class=\\'hl-test-extra\\' style=\\'display:none\\'></li>')")
-        self.edit(page)
-        self.btn(page, "Classic editor").click()
-        page.wait_for_function("!document.documentElement.classList.contains('hl-gridon')")
-        x, y = self.centre(page, "#immich-card .hl-rz-s")
-        page.mouse.move(x, y)
-        page.mouse.down()
-        for i in range(1, 9):
-            page.mouse.move(x, y + 10 * i)
-        page.mouse.up()
-        self.btn(page, "Save").click()
-        page.wait_for_function("!document.documentElement.classList.contains('hl-editing')", timeout=15000)
+        # A size that the classic editor saved before it was removed (edit-mode-74), written the way the panel wrote it.
+        p = base.helpers.panel()
+        path = os.path.join(os.path.dirname(self.services), "custom.css")
+        with open(path, encoding="utf-8") as f:
+            css = f.read()
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(p.sizes_put(css, {"card:immich-card": {"w": None, "h": 140}}))
         self.assertIn("card:immich-card", self.saved_sizes())
+        page = self.open(1440, "stats.html")
         self.publish_css()
         self.reload(page)
+        self.assertGreaterEqual(page.evaluate("document.getElementById('immich-card').getBoundingClientRect().height"), 139)
         page.wait_for_selector("#hl-editbtn", state="attached")
         self.grid(page)
         self.room(page)
@@ -604,7 +712,7 @@ class GridEditor(base.EditMode):
     # ---- Every tab with cards, and the row of charts ----
 
     def test_the_home_tab_opens_on_the_grid_and_a_card_moved_there_is_saved_and_shown_again(self):
-        page = self.open(1440, "index.html")
+        page = self.player_open(self.open(1440, "index.html"))
         page.wait_for_timeout(800)
         before = self.boxes(page)
         self.grid(page)
@@ -654,13 +762,181 @@ class GridEditor(base.EditMode):
         self.grid(page)
         self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('inner_wrapper')).userSelect"), "none")
 
-    def test_a_group_with_the_downloaders_row_stays_on_the_classic_editor(self):
-        page = self.open(1440, "index.html")
-        page.evaluate("document.getElementById('jellyfin-card').id = 'downloaders-card'")
+    def player_open(self, page):
+        """The Navidrome player open (it starts closed on the test page), so the grid holds the media group (see the test of a closed player)."""
+        page.evaluate("localStorage.setItem('hl-player-shrunk', '0')")
+        page.reload()
+        page.wait_for_selector("#hl-editbtn", state="attached")
+        return page
+
+    def test_the_grid_opens_on_every_group_and_the_classic_editor_is_gone(self):
+        page = self.player_open(self.open(1440, "stats.html"))
+        self.edit(page)
+        page.wait_for_selector("html.hl-gridon", timeout=15000)
+        page.wait_for_timeout(500)
+        self.assertEqual(page.locator("ul.grid-stack").count(), 3)  # two groups of cards and the charts
+        names = page.evaluate("[...document.querySelectorAll('#hl-editbar button.hl-eb')].filter(b => !b.hidden).map(b => b.textContent.trim())")
+        self.assertNotIn("Classic editor", names)
+        self.assertNotIn("Grid editor", names)
+        # No card or chart has the resize zones or the move handle of the classic editor.
+        self.assertEqual(page.locator("li.service > .hl-rz, [data-hl-graph] > .hl-rz, .hl-xgrip, li.service[data-hl-size]").count(), 0)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.errors, [])
+
+    MEDIA_SERVICES = """- Media & Entertainment:
+
+    - Navidrome:
+        id: navidrome-card
+        href: http://192.168.X.X:4533
+
+    - Jellyfin:
+        id: jellyfin-card
+        href: http://192.168.X.X:8096
+
+    - Continue Watching:
+        id: watching-card
+        href: http://192.168.X.X:8096
+
+    - Downloaders:
+        id: downloaders-card
+
+    - Metube:
+        id: metube-card
+        href: http://192.168.X.X:8081
+
+    - Downtify:
+        id: downtify-card
+        href: http://192.168.X.X:8000
+"""
+
+    def media_page(self):
+        """The test page with the media group as on the dashboard: the players (the Navidrome player open), Continue Watching, and the Downloaders row with its two apps after it (closed)."""
+        with open(self.services, encoding="utf-8") as f:
+            text = f.read()
+        a = text.index("- Media & Entertainment:")
+        b = text.index("\n- ", a + 1)
+        with open(self.services, "w", encoding="utf-8") as f:
+            f.write(text[:a] + self.MEDIA_SERVICES + text[b:])
+        return self.media_cards(self.player_open(self.open(1440)))
+
+    def media_cards(self, page):
+        """Adds Continue Watching, the Downloaders row and its apps to the media group of the page (again after each reload: the test page does not have them)."""
+        page.evaluate("""() => { const add = [['watching-card', 'Continue Watching'], ['downloaders-card', 'Downloaders'], ['metube-card', 'Metube'], ['downtify-card', 'Downtify']];
+            const ul = document.getElementById('jellyfin-card').parentNode;
+            for (const [id, n] of add) ul.insertAdjacentHTML('beforeend', '<li id="' + id + '" class="service" data-name="' + n + '"><div class="service-card"><a class="service-title-text" href="http://x.test/">' + n + '</a></div></li>'); }""")
+        page.wait_for_selector("#hl-downloaders")
+        page.wait_for_selector("#hl-watching")
+        page.wait_for_timeout(300)
+        return page
+
+    def test_the_media_group_is_on_the_grid_and_the_downloaders_row_and_its_apps_stay_below_the_other_cards(self):
+        page = self.media_page()
+        self.assertTrue(page.evaluate("document.getElementById('metube-card').classList.contains('hl-dl-shut')"))
         self.grid(page)
-        self.assertEqual(page.locator("ul.grid-stack").count(), 2)
-        self.assertEqual(page.locator("#navidrome-card").evaluate("e => e.parentNode.classList.contains('grid-stack')"), False)
-        self.assertGreater(page.locator("#navidrome-card .hl-rz").count(), 0)
+        self.assertTrue(page.evaluate("document.getElementById('navidrome-card').parentNode.classList.contains('grid-stack')"))
+        def below():
+            n = {i: self.node(page, i) for i in ("navidrome-card", "jellyfin-card", "watching-card", "downloaders-card", "metube-card", "downtify-card")}
+            floor = max(n[i][1] + n[i][3] for i in ("navidrome-card", "jellyfin-card", "watching-card"))
+            dl = n["downloaders-card"]
+            return n, dl[1] >= floor and all(n[a][1] >= dl[1] + dl[3] for a in ("metube-card", "downtify-card"))
+        n, ok = below()
+        self.assertTrue(ok, n)
+        # Jellyfin dragged down past the row: the row and its apps go down below it.
+        page.evaluate("document.getElementById('jellyfin-card').scrollIntoView({ block: 'center' })")
+        page.wait_for_timeout(150)
+        self.move(page, "#jellyfin-card .hl-cgrip", 0, 400)
+        page.wait_for_timeout(500)
+        n, ok = below()
+        self.assertTrue(ok, n)
+        # The apps of the closed row are hidden in Edit mode too, and the list ends at the last card that is shown.
+        self.assertFalse(page.evaluate("document.getElementById('metube-card').getClientRects().length > 0"))
+        dl = n["downloaders-card"]
+        self.assertEqual(page.evaluate("getComputedStyle(document.getElementById('downloaders-card').parentNode).height"), "%dpx" % ((dl[1] + dl[3]) * 5))
+        self.save(page)
+        rule = [l for l in self.saved_css().splitlines() if 'data-hl-group="Media & Entertainment"] .services-list {' in l]
+        self.assertTrue(rule and "height: auto !important" in rule[0], rule)
+        self.publish_css()
+        self.reload(page)
+        self.media_cards(page)
+        page.wait_for_timeout(400)
+        # Closed: the group ends under the Downloaders row, with no gap where the apps are.
+        gap = page.evaluate("""() => { const ul = document.getElementById('downloaders-card').parentNode, g = ul.closest('.services-group');
+            const low = Math.max(...[...ul.children].filter(l => l.getClientRects().length).map(l => l.firstElementChild.getBoundingClientRect().bottom));
+            return [g.getBoundingClientRect().bottom - low, document.getElementById('downloaders-card').firstElementChild.id]; }""")
+        self.assertEqual(gap[1], "hl-downloaders")
+        self.assertLessEqual(gap[0], 12, gap)
+        # Opened: the apps show below the row.
+        page.locator("#hl-downloaders").click()
+        page.wait_for_timeout(300)
+        r = page.evaluate("() => ['downloaders-card', 'metube-card', 'downtify-card'].map(i => document.getElementById(i).firstElementChild.getBoundingClientRect()).map(b => [b.top, b.bottom, b.height])")
+        self.assertTrue(r[1][2] > 0 and r[2][2] > 0 and r[1][0] >= r[0][1] - 1 and r[2][0] >= r[0][1] - 1, r)
+        self.assertEqual(self.errors, [])
+
+    def test_continue_watching_gets_a_width_and_a_height_of_its_own_that_are_saved_and_shown_after_a_reload(self):
+        page = self.media_page()
+        # With nothing to continue the card stays and says so, so it keeps its place in a saved layout.
+        self.assertIn("Nothing to continue", page.locator("#hl-watching").inner_text())
+        self.grid(page)
+        before = self.node(page, "watching-card")
+        self.assertEqual(page.locator("#watching-card > .ui-resizable-handle").count(), 8)
+        self.pull_edge(page, "watching-card", "e", -500, 0)
+        self.pull_edge(page, "watching-card", "s", 0, 60)
+        after = self.node(page, "watching-card")
+        self.assertLess(after[2], before[2])
+        self.assertGreater(after[3], before[3])
+        self.save(page)
+        self.assertIn("watching-card:%d,%d,%d,%d,0" % tuple(after[:4]), self.grid_marks().get("Media & Entertainment", ""))
+        self.publish_css()
+        self.reload(page)
+        self.media_cards(page)
+        page.wait_for_timeout(400)
+        got = page.evaluate("""() => { const b = document.getElementById('hl-watching').getBoundingClientRect(), ul = document.getElementById('watching-card').parentNode.getBoundingClientRect(); return [b.width, b.height, ul.width]; }""")
+        cw = (got[2]) / 24
+        self.assertLessEqual(abs(got[0] - (after[2] * cw - 8)), 2, (got, after))
+        self.assertLessEqual(abs(got[1] - (after[3] * 5 - 8)), 2, (got, after))
+        self.assertEqual(self.errors, [])
+
+    def test_with_the_navidrome_player_closed_the_media_group_keeps_the_layout_of_homepage_and_the_saved_one_comes_back_when_it_opens(self):
+        page = self.media_page()
+        self.grid(page)
+        self.pull_edge(page, "jellyfin-card", "s", 0, 80)
+        self.save(page)
+        self.assertIn("Media & Entertainment", self.grid_marks())
+        self.assertIn("html:not(.hl-player-min) body", [l for l in self.saved_css().splitlines() if 'data-hl-group="Media & Entertainment"] .services-list {' in l][0])
+        self.publish_css()
+        self.reload(page)
+        self.media_cards(page)
+        page.wait_for_timeout(400)
+        grid = lambda: page.evaluate("getComputedStyle(document.getElementById('navidrome-card').parentNode).getPropertyValue('--hl-grid').trim()")
+        h = lambda i: page.evaluate("(i) => document.getElementById(i).getBoundingClientRect().height", i)
+        self.assertEqual(grid(), "1")
+        jelly = h("jellyfin-card")
+        # Closed: no saved layout for the group, Homepage lays it out (as the page without a layout).
+        page.evaluate("localStorage.setItem('hl-player-shrunk', '1'); document.documentElement.classList.add('hl-player-min')")
+        page.wait_for_timeout(300)
+        self.assertEqual(grid(), "")
+        self.assertLess(h("jellyfin-card"), jelly - 40)
+        # In Edit mode the grid leaves that group alone while the player is closed, and says why.
+        self.grid(page)
+        self.assertFalse(page.evaluate("document.getElementById('navidrome-card').parentNode.classList.contains('grid-stack')"))
+        self.assertIn("open the player", page.locator("#hl-editbar .hl-edit-msg").inner_text())
+        # Opened: the grid takes the group, at its saved layout.
+        page.evaluate("localStorage.setItem('hl-player-shrunk', '0'); document.documentElement.classList.remove('hl-player-min')")
+        page.wait_for_function("document.getElementById('navidrome-card').parentNode.classList.contains('grid-stack')", timeout=10000)
+        self.assertFalse(self.btn(page, "Save").is_enabled())
+        self.assertEqual(self.errors, [])
+
+    def test_a_card_made_narrower_on_a_page_with_slow_motion_keeps_its_new_width(self):
+        # The motion setting of the Look can make the page animate a size for longer than GridStack does; the card had been measured during that animation, at its old width, and got it back (Continue Watching on the live page, run 31).
+        page = self.open(1440, "stats.html")
+        page.add_style_tag(content="li.service, li.service > * { transition: width 1.2s linear, left 1.2s linear, height 1.2s linear !important; }")
+        self.grid(page)
+        before = self.node(page, "immich-card")
+        page.locator("#immich-card > .hl-cgrip").press("Shift+ArrowLeft")
+        page.wait_for_timeout(1800)
+        after = self.node(page, "immich-card")
+        self.assertEqual(after[2], before[2] - 1, (before, after))
+        self.assertEqual(self.errors, [])
 
     def test_the_arrow_keys_on_the_handle_move_a_card_and_shift_resizes_it(self):
         page = self.open(1440, "stats.html")

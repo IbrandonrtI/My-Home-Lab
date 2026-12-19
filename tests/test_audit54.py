@@ -62,30 +62,3 @@ class Audit54(base.EditMode):
         page.keyboard.press("ArrowUp")
         self.assertIn("already the first", page.locator("#hl-editbar").inner_text() + page.locator("[aria-live]").first.inner_text())
 
-
-    def test_a_chart_that_is_drawn_again_while_it_is_pulled_keeps_the_height_that_is_held(self):
-        page = self.open(1440, "stats.html")
-        page.wait_for_function("() => document.querySelectorAll('#hl-graphs [data-hl-graph]').length === 4", timeout=15000)
-        self.edit(page)
-        card = "#hl-graphs [data-hl-graph^='temp']"
-        grip = card + " > .hl-rz-s"
-        x, y = self.centre(page, grip)
-        box = page.locator(grip).first.bounding_box()
-        x = box["x"] + box["width"] / 4
-        page.mouse.move(x, y)
-        page.mouse.down()
-        page.mouse.move(x, y + 30, steps=4)
-        page.mouse.move(x, y + 60, steps=4)
-        held = page.locator(card).first.bounding_box()["height"]
-        # New readings arrive: the page draws the chart again as a new element without the size.
-        page.evaluate("() => { const c = document.querySelector(\"#hl-graphs [data-hl-graph^='temp']\"), n = c.cloneNode(true); n.removeAttribute('style'); c.replaceWith(n); }")
-        page.wait_for_timeout(400)
-        again = page.locator(card).first.bounding_box()["height"]
-        self.assertLess(abs(again - held), 2, "the new element has the held height")
-        page.mouse.up()
-        page.wait_for_timeout(300)
-        self.assertLess(abs(page.locator(card).first.bounding_box()["height"] - held), 2, "and keeps it after the release")
-
-# Run only the tests of this file, not the inherited ones.
-for _n in [n for n in dir(base.EditMode) if n.startswith("test_") and n not in vars(Audit54)]:
-    setattr(Audit54, _n, None)

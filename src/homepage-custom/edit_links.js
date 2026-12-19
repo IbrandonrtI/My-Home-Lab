@@ -45,7 +45,7 @@
     return call("link", { link: { op: "save", version: info.linksVersion || "", groups: groups } });
   }
   function dragLabel(d) {
-    return d.kind === "group" ? gname(d.el) : d.kind === "bgroup" ? bname(d.el) : d.kind === "link" ? bmName(d.el) : d.el.getAttribute("data-name");
+    return d.kind === "group" ? gname(d.el) : d.kind === "bgroup" ? bname(d.el) : bmName(d.el);
   }
   // Drops a link into the group under the pointer, before the link the pointer is above.
   function placeLink(d, x, y) {

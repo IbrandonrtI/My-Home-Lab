@@ -101,6 +101,8 @@ SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size ta
 SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*%?)\|(\d*)(?:\|(\d*))? \*/")
 SHARE_LIMITS = (5, 100)  # a group or a group of links can be given a share of its row instead of pixels, in per cent
 SHARE_KINDS = ("group", "bgroup")
+# Sizes of cards, rows of cards and charts were saved by the classic editor, which is gone (edit-mode-74). Those already in custom.css keep working as they are written until the group (or the row of charts) is saved with the grid, which takes them away; new ones are refused.
+OLD_SIZE_KINDS = ("card", "flow", "graph")
 SHARE_GAP = 18  # the gap between the groups of links in a row, in pixels; the groups of cards have none
 SHARE_REF = 1300  # the width of a row of groups in a window of 1440 pixels, used once to turn an older size in pixels into a share
 SIZE_MIN = 1000  # the saved sizes of the classic editor start at the same width as the saved grid layouts (GRID_MIN); below it the page keeps the layout of Homepage (701 pixels before edit-mode-72)
@@ -308,6 +310,8 @@ def sizes_apply(tx, changes, lines):
         if val is None:
             new.pop(key, None)
             continue
+        if key.partition(":")[0] in OLD_SIZE_KINDS:
+            raise Fail("Cards and charts are arranged with the grid in Edit mode, which saves them with the layout of their group.")
         if not isinstance(val, dict):
             raise Fail("The sizes are not valid.")
         if key.startswith(("flow:", "lflow:")):
@@ -354,8 +358,11 @@ GRID_B1 = "/* >>> homelab grid >>> written by the control panel; change it with 
 GRID_B2 = "/* <<< homelab grid <<< */"
 GRID_COLS, GRID_ROW, GRID_GAP = 24, 5, 4  # the grid of a group of cards: 24 columns, rows of 5 pixels, and 4 pixels around every card; must match the page script
 GRID_OLD_ROW = 10  # layouts saved before the rows were made 5 pixels high carry no "r5;" and count rows of 10
-GRID_MAX_ROWS = 400
+GRID_MAX_ROWS = 400  # the most rows one card can be tall (2000 pixels, as MAXH of the page)
+GRID_MAX_BOTTOM = 4000  # how far down a card can end in its group; a tall group (the media group, its cards stacked in a narrower window) went past 400 rows, and its Save was refused (run 31)
 GRID_CHARTS = "@charts"  # the key of the row of charts on the Stats tab; a group of cards cannot have this name, so it is never mistaken for one
+GRID_DL = "downloaders-card"  # the Downloaders row, which shows and hides its apps; the dashboard keeps them below every other card of the group
+GRID_PLAYER = "navidrome-card"  # its player can be closed to a slim bar; while it is closed (html.hl-player-min) its group keeps the layout of Homepage, so the cards below move up as before
 GRID_MARK = re.compile(r"/\* grid:([^|*]+)\|(r5;)?([^*]*) \*/")
 GRID_ITEM = re.compile(r"([A-Za-z0-9_-]{1,80}):(\d+),(\d+),(\d+),(\d+),([01])")
 GRID_MIN = 1000  # the saved layouts of the grid start at this width; below it the page keeps the layout of Homepage and Edit mode is not offered (NARROW in 08_edit_mode.js). It was 701 before edit-mode-71, where Tailscale and Speedtest Tracker cut their text at 900 pixels.
@@ -397,11 +404,14 @@ def grid_rule(group, items):
     """The rules that lay out the cards of one group on the page: the list becomes a grid of 24 columns with rows of 5 pixels and every card is put on its own columns and rows. The same rules reproduce, without any script, what the grid editor showed. A window as narrow as a phone keeps the stacked layout of Homepage."""
     if group == GRID_CHARTS:
         return grid_charts_rule(items)
-    ul = GRID_PRE + '[data-hl-group="%s"] .services-list' % group
+    pre = GRID_PRE.replace("html ", "html:not(.hl-player-min) ", 1) if any(it["id"] == GRID_PLAYER for it in items) else GRID_PRE
+    ul = pre + '[data-hl-group="%s"] .services-list' % group
     g = GRID_GAP
     rows = max(it["y"] + it["h"] for it in items)
+    # The list has the height of its rows less the two gaps. A group with the Downloaders row (see GRID_DL in edit_grid.js) ends at its last card that is shown instead, so the apps of a closed row, which stay below every other card, leave no gap.
+    height = "height: auto !important; margin-bottom: -%dpx !important;" % (2 * g) if any(it["id"] == GRID_DL for it in items) else "height: %dpx !important;" % (rows * GRID_ROW - 2 * g)
     rules = [
-        "%s { --hl-grid: 1; display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; grid-auto-rows: %dpx !important; gap: 0 !important; margin-left: -%dpx !important; margin-right: -%dpx !important; padding: 0 !important; height: %dpx !important; align-items: stretch !important; }" % (ul, GRID_COLS, GRID_ROW, g, g, rows * GRID_ROW - 2 * g),
+        "%s { --hl-grid: 1; display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; grid-auto-rows: %dpx !important; gap: 0 !important; margin-left: -%dpx !important; margin-right: -%dpx !important; padding: 0 !important; %s align-items: stretch !important; }" % (ul, GRID_COLS, GRID_ROW, g, g, height),
         "%s > li { box-sizing: border-box !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; position: relative !important; top: -%dpx !important; padding: %dpx !important; flex: none !important; align-self: stretch !important; order: 0 !important; grid-column: 1 / -1; grid-row: span 14; }" % (ul, g, g),
         "%s > li > :first-child { box-sizing: border-box !important; height: 100%% !important; min-height: 0 !important; margin: 0 !important; }" % ul,
         "%s > li::before { top: %dpx !important; left: %dpx !important; right: %dpx !important; bottom: %dpx !important; }" % (ul, g + 2, g + 2, g + 2, g + 2),
@@ -498,7 +508,7 @@ def grid_items(group, items, ids):
         if any(isinstance(n, bool) or not isinstance(n, int) for n in nums):
             raise Fail("The layout of the group '%s' is not valid." % group)
         x, y, w, h = nums
-        if x < 0 or w < 1 or x + w > GRID_COLS or y < 0 or h < 1 or y + h > GRID_MAX_ROWS:
+        if x < 0 or w < 1 or x + w > GRID_COLS or y < 0 or h < 1 or h > GRID_MAX_ROWS or y + h > GRID_MAX_BOTTOM:
             raise Fail("A card of the group '%s' is outside the grid." % group)
         out.append({"id": it["id"], "x": x, "y": y, "w": w, "h": h, "lock": bool(it.get("lock"))})
     for i, a in enumerate(out):

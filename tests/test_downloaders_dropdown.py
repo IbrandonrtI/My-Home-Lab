@@ -151,7 +151,7 @@ class DownloadersDropdown(unittest.TestCase):
                 pg.wait_for_timeout(400)
                 order = pg.evaluate("[...document.querySelectorAll('.services-list > li')].filter(l => getComputedStyle(l).display !== 'none')"
                                     ".sort((a, b) => Math.round(a.getBoundingClientRect().top / 8) - Math.round(b.getBoundingClientRect().top / 8) || a.getBoundingClientRect().left - b.getBoundingClientRect().left).map(l => l.id.replace('-card', ''))")
-                self.assertEqual(order, ["navidrome", "jellyfin", "downloaders"] + list(APPS) + ["adguard"])  # Continue Watching is hidden here: there is nothing half-watched in this page
+                self.assertEqual(order, ["navidrome", "jellyfin", "watching", "downloaders"] + list(APPS) + ["adguard"])  # Continue Watching shows its empty tile here: there is nothing half-watched in this page (edit-mode-74)
 
     def test_the_row_is_as_wide_as_the_list_it_is_in(self):
         for width in (1300, 390):
