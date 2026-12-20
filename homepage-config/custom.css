@@ -739,8 +739,9 @@ html.hl-player-min body #inner_wrapper #navidrome-card:not([data-hl-reset]), htm
 #inner_wrapper .hl-gfold:hover, #inner_wrapper .hl-gfold:focus-visible { opacity: 1; background: rgba(var(--lk-ink, 255, 255, 255), 0.08); outline: none; }
 #inner_wrapper .hl-folded > .hl-gfold::before { transform: translate(-50%, -30%) rotate(-135deg); }
 #inner_wrapper .services-group > div:not(:first-child), #inner_wrapper .bookmark-group > div:not(:first-child) { transition: max-height 0.35s ease, opacity 0.3s ease 0.05s, margin 0.35s ease, visibility 0s; }
+/* flow-root: the margins of what is inside (the grid of Edit mode has -4 px) do not pass through the folded box, so a folded group has the same height in Edit mode. */
 #inner_wrapper .hl-folded > div:not(:first-child) {
-  max-height: 0 !important; min-height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important;
+  display: flow-root !important; max-height: 0 !important; min-height: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important;
   opacity: 0; visibility: hidden; pointer-events: none;
   transition: max-height 0.35s ease, opacity 0.2s ease, margin 0.35s ease, visibility 0s linear 0.35s;
 }
@@ -1968,6 +1969,13 @@ html.hl-gridon .grid-stack > .grid-stack-placeholder > .placeholder-content { bo
 html.hl-gridon li.grid-stack-item > .hl-cgrip { z-index: 120; top: 15px; left: calc(50% + 8px); }
 html.hl-gridon li.grid-stack-item > .hl-cedit { z-index: 121; top: 15px; left: calc(50% + 36px); }
 html.hl-gridon li.grid-stack-item > .ui-resizable-handle { z-index: 110; }
+/* Every handle stays inside the visible box of its card, so the handles of two cards never meet in the gap between them, and the card under the pointer has its handles on top (edit-mode-75). GridStack draws a corner as a turned square: 16 px turned reaches 11.3 px from its middle, which is 12 px inside the edge of the card. */
+html.hl-gridon li.grid-stack-item > :is(.ui-resizable-ne, .ui-resizable-nw, .ui-resizable-se, .ui-resizable-sw) { width: 16px; height: 16px; background-size: 16px 16px; }
+html.hl-gridon li.grid-stack-item > .ui-resizable-nw { top: calc(var(--gs-item-margin-top) + 4px); left: calc(var(--gs-item-margin-left) + 4px); }
+html.hl-gridon li.grid-stack-item > .ui-resizable-ne { top: calc(var(--gs-item-margin-top) + 4px); right: calc(var(--gs-item-margin-right) + 4px); }
+html.hl-gridon li.grid-stack-item > .ui-resizable-se { bottom: calc(var(--gs-item-margin-bottom) + 4px); right: calc(var(--gs-item-margin-right) + 4px); }
+html.hl-gridon li.grid-stack-item > .ui-resizable-sw { bottom: calc(var(--gs-item-margin-bottom) + 4px); left: calc(var(--gs-item-margin-left) + 4px); }
+html.hl-gridon li.grid-stack-item:hover > .ui-resizable-handle { z-index: 115; }
 html.hl-gridon li.grid-stack-item > .ui-resizable-n, html.hl-gridon li.grid-stack-item > .ui-resizable-s, html.hl-gridon li.grid-stack-item > .ui-resizable-e, html.hl-gridon li.grid-stack-item > .ui-resizable-w { background: none; }
 html.hl-gridon li.grid-stack-item > .ui-resizable-n::after, html.hl-gridon li.grid-stack-item > .ui-resizable-s::after { content: ""; position: absolute; left: 50%; top: 3px; width: 28px; height: 4px; margin-left: -14px; border-radius: 2px; background: rgba(var(--lk-accent, 138, 180, 255), 0.85); }
 html.hl-gridon li.grid-stack-item > .ui-resizable-e::after, html.hl-gridon li.grid-stack-item > .ui-resizable-w::after { content: ""; position: absolute; top: 50%; left: 3px; width: 4px; height: 28px; margin-top: -14px; border-radius: 2px; background: rgba(var(--lk-accent, 138, 180, 255), 0.85); }

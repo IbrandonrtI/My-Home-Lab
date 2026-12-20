@@ -105,7 +105,6 @@ Before the round: `custom.js` (build plus the blank line after `/* <<< homelab p
 
 ### Every card, every tab (round 2)
 
-
 #### Home
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
@@ -158,7 +157,6 @@ Before the round: `custom.js` (build plus the blank line after `/* <<< homelab p
 | Outlookoutlook.offic | PASS | PASS (e) | — | — | — | — |
 
 ### Classic editor, Media group (round 2)
-
 
 #### Home
 

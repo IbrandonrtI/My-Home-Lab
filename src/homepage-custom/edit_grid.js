@@ -61,9 +61,10 @@
     var old = card.getAttribute("style");
     card.style.setProperty("height", "auto", "important");
     card.style.setProperty("min-height", "0", "important");
-    var h = card.getBoundingClientRect().height / pageZoom();
+    var z = pageZoom(), h = card.getBoundingClientRect().height / z;
     if (old === null) card.removeAttribute("style"); else card.setAttribute("style", old);
-    return h;
+    // The browser lays boxes out in 1/64 of a screen pixel, so on a zoomed page a box of whole rows can read back a fraction of that step taller (757.0139 px for 757 at 1920 px, run 32), which was rounded up to one more row. That step is taken away; it is far less than a pixel, so nothing is cut.
+    return Math.max(0, h - 1 / 64 / z);
   }
 
   // Where every card is now, in cells of the grid. A list that already has a saved grid is measured from its own box; any other list is measured from the layout Homepage gave it, so the cards do not move when the grid takes over.
@@ -86,12 +87,23 @@
       var minW = Math.max(1, Math.ceil((g.min + 2 * g.gap) / cw)), minH = Math.max(1, Math.ceil(((card ? gridNatural(card) : b.height) + 2 * g.gap) / g.row));
       var it = { el: li, minW: minW, minH: minH, lock: window.getComputedStyle(L.charts ? card : li).getPropertyValue("--hl-lock").trim() === "1" };
       if (!b.width || !b.height) { it.w = Math.min(g.cols, 12); it.h = minH; it.auto = true; return it; }
+      // A card of a saved layout is put where its saved rule puts it (grid-column and grid-row, in whole columns and rows). Measured in pixels, a card on a zoomed page could come out half a row off and be shown one row lower than saved (Continue Watching at 1920 px, run 31).
+      var at = L.saved && !L.charts ? gridSavedPlace(li) : null;
+      if (at) { it.x = at[0]; it.w = Math.max(minW, at[1]); it.y = at[2]; it.h = Math.max(minH, at[3]); return it; }
       it.w = Math.min(g.cols, Math.max(minW, Math.round((b.width + 2 * g.gap) / cw)));
       it.x = Math.min(g.cols - it.w, Math.max(0, Math.round((b.left - ox) / cw)));
       it.y = Math.max(0, Math.round((b.top - oy) / g.row));
       it.h = Math.max(minH, Math.round((b.height + 2 * g.gap) / g.row));
       return it;
     });
+  }
+
+  // The place a saved rule gives a card: [x, w, y, h] from "grid-column: x+1 / span w; grid-row: y+1 / span h", or null when the card has no such rule.
+  function gridSavedPlace(li) {
+    var cs = window.getComputedStyle(li), num = function (v) { return /^\d+$/.test(v) ? parseInt(v, 10) : NaN; }, span = function (v) { var m = /^span (\d+)$/.exec(v); return m ? parseInt(m[1], 10) : NaN; };
+    var c0 = num(cs.gridColumnStart), w = span(cs.gridColumnEnd), r0 = num(cs.gridRowStart), h = span(cs.gridRowEnd);
+    if (!(c0 >= 1 && w >= 1 && r0 >= 1 && h >= 1) || c0 - 1 + w > GRID.cols) return null;
+    return [c0 - 1, w, r0 - 1, h];
   }
 
   // A small tool of a card: a picture, with its name written for screen readers and shown as a tip.
@@ -191,6 +203,7 @@
     }, L.ul);
     L.gs.on("dragstart resizestart", function (e, el) {
       gridZoomFix(el);
+      gridGrabFix(el);
       gridFollow(el);
       if (el && el.gridstackNode) L.was = { x: el.gridstackNode.x, y: el.gridstackNode.y, w: el.gridstackNode.w, h: el.gridstackNode.h };
       document.documentElement.classList.add("hl-dragmode");
@@ -370,6 +383,27 @@
     };
     p.hlZoomFix = true;
   }
+
+  // GridStack starts a drag only after the pointer has moved a little, and takes the grab point from that first move, so the card stayed behind the pointer by the length of that move: a quick drag of 700 px in 12 steps landed 11 rows short (Continue Watching at 2560 px, run 31). The grab point is taken where the button was pressed, so the card stays under the pointer.
+  function gridGrabFix(li) {
+    var d = li && li.ddElement && li.ddElement.ddDraggable, p = d && Object.getPrototypeOf(d);
+    if (!p || p.hlGrabFix || typeof p._getDragOffset !== "function") return;
+    var orig = p._getDragOffset;
+    p._getDragOffset = function (ev) {
+      var args = Array.prototype.slice.call(arguments), down = this.mouseDownEvent;
+      // Only once per press: a later call in the same drag (GridStack turns a card with the R key) keeps its own event.
+      if (down && this.hlDown !== down && typeof down.clientX === "number") { this.hlDown = down; args[0] = down; }
+      return orig.apply(this, args);
+    };
+    p.hlGrabFix = true;
+  }
+  // GridStack may make the drag part of a card only when it is first taken hold of, so the fix is also put in place at that moment, before the first move.
+  ["pointerdown", "mousedown", "touchstart"].forEach(function (t) {
+    document.addEventListener(t, function (e) {
+      var g = e.target && e.target.closest && e.target.closest("li.grid-stack-item > .hl-cgrip");
+      if (g) gridGrabFix(g.parentNode);
+    }, true);
+  });
 
   function gridNodes(L) {
     return Array.prototype.slice.call(L.ul.querySelectorAll(":scope > li.grid-stack-item")).filter(function (n) { return n.gridstackNode; });

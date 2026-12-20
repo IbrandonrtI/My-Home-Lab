@@ -63,7 +63,7 @@ Every grid card has all 8 handles, Lock, Reset and a move handle; the cards of t
 
 Live page as it was at the start (no fix deployed). Results as the script recorded them; the causes are below.
 
-#### Home
+### Home
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ Live page as it was at the start (no fix deployed). Results as the script record
 | downtify-card | FAIL: see log | FAIL: s (see log) | FAIL (3 of 3) | PASS | PASS | — |
 | downloaders-card | FAIL: see log | — | — | — | — | — |
 
-#### Stats
+### Stats
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -106,7 +106,7 @@ Live page as it was at the start (no fix deployed). Results as the script record
 | stat-mainpool | PASS | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 | stat-backuppool | PASS | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 
-#### Links
+### Links
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -120,7 +120,7 @@ Live page as it was at the start (no fix deployed). Results as the script record
 | Gmailmail.google.com | PASS | FAIL: e (no change) | — | — | — | — |
 | Outlookoutlook.offic | FAIL: see log | FAIL: e (no change) | — | — | — | — |
 
-#### Customize
+### Customize
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -203,7 +203,7 @@ The new `custom.js` (the repo build plus the one blank line that was already the
 
 Everything again (the fixes touched the grid and the classic editor), with the corrected checks. The Home grid cards stopped after Tailscale: the Reset button of AdGuard Home stayed "not stable" for 5 s (see below), so the other Home grid cards were not tested in this round.
 
-#### Home
+### Home
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -215,7 +215,7 @@ Everything again (the fixes touched the grid and the classic editor), with the c
 | downtify-card | PASS | PASS (e, s, se) | not offered | not offered | PASS | double click, then pull the bottom: PASS |
 | downloaders-card | FAIL: see log | — | — | — | — | — |
 
-#### Stats
+### Stats
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -236,7 +236,7 @@ Everything again (the fixes touched the grid and the classic editor), with the c
 | stat-mainpool | FAIL: went to (0, 2), dropped at (0, 3) | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 | stat-backuppool | FAIL: went to (12, 2), dropped at (12, 3) | FAIL: se (see log) | PASS | PASS | PASS | — |
 
-#### Links
+### Links
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -250,7 +250,7 @@ Everything again (the fixes touched the grid and the classic editor), with the c
 | Gmailmail.google.com | PASS | PASS (e) | — | — | — | — |
 | Outlookoutlook.offic | PASS | PASS (e) | — | — | — | — |
 
-#### Customize
+### Customize
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -306,7 +306,7 @@ Deployed in the same way as round 1 (the new `custom.js` and the "homelab tabs" 
 
 Everything again, after the round 2 fixes (commit `c22dbd9`).
 
-#### Home
+### Home
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -328,7 +328,7 @@ Everything again, after the round 2 fixes (commit `c22dbd9`).
 | downtify-card | PASS | PASS (e, s, se) | not offered | not offered | PASS | double click, then pull the bottom: PASS |
 | downloaders-card | PASS | — | — | — | — | — |
 
-#### Stats
+### Stats
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -349,7 +349,7 @@ Everything again, after the round 2 fixes (commit `c22dbd9`).
 | stat-mainpool | PASS | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 | stat-backuppool | PASS | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 
-#### Links
+### Links
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -363,7 +363,7 @@ Everything again, after the round 2 fixes (commit `c22dbd9`).
 | Gmailmail.google.com | PASS | PASS (e) | — | — | — | — |
 | Outlookoutlook.offic | PASS | PASS (e) | — | — | — | — |
 
-#### Customize
+### Customize
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -420,7 +420,7 @@ Deployed in the same way (only `custom.js` changed); the page loads and the grid
 
 Everything again, after the round 3 fix (commit `bdc89cc`).
 
-#### Home
+### Home
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -442,7 +442,7 @@ Everything again, after the round 3 fix (commit `bdc89cc`).
 | downtify-card | PASS | PASS (e, s, se) | not offered | not offered | PASS | double click, then pull the bottom: PASS |
 | downloaders-card | PASS | — | — | — | — | — |
 
-#### Stats
+### Stats
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -463,7 +463,7 @@ Everything again, after the round 3 fix (commit `bdc89cc`).
 | stat-mainpool | PASS | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 | stat-backuppool | PASS | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 
-#### Links
+### Links
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -477,7 +477,7 @@ Everything again, after the round 3 fix (commit `bdc89cc`).
 | Gmailmail.google.com | PASS | PASS (e) | — | — | — | — |
 | Outlookoutlook.offic | PASS | PASS (e) | — | — | — | — |
 
-#### Customize
+### Customize
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -508,7 +508,7 @@ No new bug of the dashboard.
 
 No code change since round 4 (commit `bdc89cc`); the check of a pull on a top corner allows the height to grow when the same pull made the card narrower (see round 4), and the Save check waits a second.
 
-#### Home
+### Home
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -530,7 +530,7 @@ No code change since round 4 (commit `bdc89cc`); the check of a pull on a top co
 | downtify-card | PASS | PASS (e, s, se) | not offered | not offered | PASS | double click, then pull the bottom: PASS |
 | downloaders-card | PASS | — | — | — | — | — |
 
-#### Stats
+### Stats
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -551,7 +551,7 @@ No code change since round 4 (commit `bdc89cc`); the check of a pull on a top co
 | stat-mainpool | PASS | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 | stat-backuppool | PASS | PASS (n, ne, e, se, s, sw, w, nw) | PASS | PASS | PASS | — |
 
-#### Links
+### Links
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -565,7 +565,7 @@ No code change since round 4 (commit `bdc89cc`); the check of a pull on a top co
 | Gmailmail.google.com | PASS | PASS (e) | — | — | — | — |
 | Outlookoutlook.offic | PASS | PASS (e) | — | — | — | — |
 
-#### Customize
+### Customize
 
 | Card | Move | Resize (handles) | Reset | Lock | Arrow keys | Other |
 | --- | --- | --- | --- | --- | --- | --- |

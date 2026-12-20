@@ -267,6 +267,7 @@
       var lg0 = document.getElementById("layout-groups");
       normalFree = !lg0 || lg0.classList.contains("hl-free");
       gkeep = {};
+      snapped = {};
       document.documentElement.classList.add("hl-editing");
       if (window.hlFreeFlow) window.hlFreeFlow();
       // The sign-in frame may still hold the keyboard; the keys of edit mode (Escape during a drag, the arrow keys) have to reach the page.
@@ -386,16 +387,18 @@
     });
     return row.length > 0 && row.every(function (c) { return c.getBoundingClientRect().left < r.left; });
   }
+  // A folded group shows only its title bar, so its handles are on the title bar; the handles of its height (the bottom edge and the bottom corners) are hidden while it is folded, since its content is hidden and a height could not be seen.
   function westSync() {
     if (!mode || rz || drag) return;
     Array.prototype.forEach.call(document.querySelectorAll("[data-hl-size]"), function (n) {
-      var ok = westOk(n);
-      WEST.forEach(function (side) {
+      var ok = westOk(n), folded = n.classList.contains("hl-folded");
+      ["w", "sw", "s", "se"].forEach(function (side) {
         var z = n.querySelector(":scope > .hl-rz-" + side);
         if (!z) return;
-        z.classList.toggle("hl-rz-off", !ok);
-        z.tabIndex = ok ? 0 : -1;
-        if (ok) z.removeAttribute("aria-hidden"); else z.setAttribute("aria-hidden", "true");
+        var on = (WEST.indexOf(side) < 0 || ok) && !(folded && side.indexOf("s") === 0);
+        z.classList.toggle("hl-rz-off", !on);
+        z.tabIndex = on ? 0 : -1;
+        if (on) z.removeAttribute("aria-hidden"); else z.setAttribute("aria-hidden", "true");
       });
     });
   }
@@ -652,7 +655,8 @@
   function shareKind(n) { var k = kindOf(n); return k === "group" || k === "bgroup"; }
   // When the groups flow in rows that wrap (on the normal page already, or once a group is resized in Edit mode), a group without a width of its own stretches to fill its row. So that the groups stay where the normal page has them, and only the group that is pulled changes, every group keeps the width it has on the normal page, measured in the layout the normal page has (normalFree). Such a width is not a change until a group is resized; then all of them are saved with it, so the page looks the same after Save.
   // On a page whose groups sit in the two-column layout, the widths are only kept when a group is resized (force), because a width of its own takes a group out of that layout (edit-mode-74).
-  var gkeep = {}, normalFree = true;
+  // snapped: the groups whose width only became a size because another group was resized (keepSnap); they are taken away again when that resize is undone with a double click.
+  var gkeep = {}, normalFree = true, snapped = {};
   function keepGroups(force) {
     var lg = document.getElementById("layout-groups");
     if (!lg || (!normalFree && !force)) return;
@@ -674,7 +678,7 @@
       var g = null;
       delete gkeep[key];
       groups().some(function (n) { if (n.getAttribute("data-hl-size") === key) { g = n; return true; } return false; });
-      if (g && !(key in sized) && g.offsetHeight) todo.push({ key: key, g: g, room: rowRoom(g), w: cssBox(g).width });
+      if (g && !(key in sized) && g.offsetHeight) { todo.push({ key: key, g: g, room: rowRoom(g), w: cssBox(g).width }); snapped[key] = true; }
     });
     function put(round) {
       todo.forEach(function (t) {
@@ -744,8 +748,19 @@
       room = Math.floor(cssBox(pn).right - (parseFloat(pcs.paddingRight) || 0) - r.left);
     }
     rz = { z: pageZoom(), room: room, extra: 0, el: n, id: e.pointerId, x: e.clientX, y: e.clientY, sw: r.width, sh: r.height, sx: sx, sy: sy, w: sx !== 0, h: sy !== 0 && k !== "top", on: false, ghost: null, fh: Math.max(fl[1], Math.ceil(naturalHeight(n))), fw: fl[0], nw: 0, nh: 0, put: null,
-      flowed: flowed };
+      flowed: flowed, nb: sx < 0 && k === "group" ? leftOf(n) : null };
+    if (rz.nb) rz.nbw = cssBox(rz.nb).width;
     e.preventDefault();
+  }
+  // The group just left of a group in the same row. The left edge of a group moves as in a visual builder: the right edge stays and this group gives up (or takes back) the room.
+  function leftOf(n) {
+    var r = n.getBoundingClientRect(), best = null, bx = -Infinity;
+    Array.prototype.forEach.call(n.parentNode.children, function (c) {
+      if (c === n || kindOf(c) !== "group") return;
+      var b = c.getBoundingClientRect();
+      if (b.width > 0 && Math.abs(b.top - r.top) < 4 && b.right <= r.left + 2 && b.right > bx) { best = c; bx = b.right; }
+    });
+    return best;
   }
   // The label that follows the pointer stays inside the window, also at the right edge.
   function ghostAt(g, e) {
@@ -775,6 +790,12 @@
     if (rz.h) { rz.nh = Math.min(MAXH, Math.max(rz.fh, whole(rz.sh + rz.sy * (e.clientY - rz.y) / rz.z))) - rz.extra; showSize(rz.el, 0, rz.nh); }
     if (rz.w) {
       var asked = Math.min(MAXW, Math.max(rz.fw, whole(rz.sw + rz.sx * (e.clientX - rz.x) / rz.z)));
+      if (rz.nb) {
+        // The group on the left can give up room only down to its own smallest width.
+        asked = Math.min(asked, whole(rz.sw + rz.nbw - (FLOOR.group || FLOOR.card)[0]));
+        rz.nbn = rz.nbw - (asked - rz.sw);
+        showSize(rz.nb, rz.nbn, 0);
+      }
       // Close to the end of the row (a little short of it, or a little past it) the item fills the room that is left beside the others. Past that it takes the whole row and drops below them.
       if (rz.room > rz.fw && asked > rz.room - SNAP && asked <= rz.room + SNAP_OVER) asked = rz.room;
       rz.put = putWidth(rz.el, asked);
@@ -792,6 +813,14 @@
     document.documentElement.classList.remove("hl-dragmode");
     noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh, d.put ? d.put.shown : 0);
     if (d.w) shareFix(d.el);
+    if (d.nb && d.nbn !== undefined) {
+      // The two groups keep the share of the row they had together, so the saved shares add up to the same row and the right edge stays.
+      var both = shareOf(d.nb, d.nbw) + shareOf(d.el, d.sw), mine = sized[d.el.getAttribute("data-hl-size")];
+      var nbw = mine && typeof mine.w === "number" ? Math.max(SHARE_MIN, both - shareOf(d.el, mine.w)) * rowRoom(d.nb) / 100 : d.nbn;
+      showSize(d.nb, Math.round(nbw), 0);
+      noteSize(d.nb, Math.round(nbw), undefined, d.nbw, 0, nbw);
+      delete snapped[d.nb.getAttribute("data-hl-size")];
+    }
     noteFlow(d.el);
     if (kindOf(d.el) === "group" && d.el.getAttribute("data-hl-size") in sized) keepSnap();
     discard = 0;
@@ -811,6 +840,8 @@
       delete sized[key];
       delete greset[key];
     } else { sized[key] = null; greset[key] = true; }
+    delete snapped[key];
+    unsnap();
     // A list of links that was turned into a row that wraps for this size goes back to its columns when no link in it has a width of its own any more.
     var list = n.parentNode;
     if (list && list.hasAttribute && list.hasAttribute("data-hl-flow") && !Array.prototype.some.call(list.children, function (c) { return c !== n && c.style && c.style.getPropertyValue("width"); })) {
@@ -821,6 +852,19 @@
     rowFix();
     discard = 0;
     refresh();
+  }
+  // When no group has a size of its own any more apart from the widths that keepSnap kept for the others, those widths are taken away too, so a resize undone with a double click leaves nothing to save and the page in its own layout.
+  function unsnap() {
+    var keys = Object.keys(snapped);
+    if (!keys.length) return;
+    var real = Object.keys(sized).some(function (k) { return (k.indexOf("group:") === 0) && !snapped[k] && sized[k] !== null; });
+    if (real) return;
+    keys.forEach(function (k) {
+      groups().forEach(function (g) { if (g.getAttribute("data-hl-size") === k) clearSize(g); });
+      delete sized[k];
+    });
+    snapped = {};
+    if (window.hlFreeFlow) window.hlFreeFlow();
   }
   // A move or a resize made while a new tab is still being taken over would become part of its starting point and be lost, so it waits for that moment.
   function waiting() {
@@ -920,13 +964,24 @@
     if ((useH && dy < 0 && h > Math.ceil(r.height) + 1) || (useW && dx < 0 && w > Math.ceil(r.width) + 1)) { say("It is already as small as it can be and still show everything."); return; }
     var put = null;
     if (k === "group" && useW) { keepGroups(true); if (window.hlFreeFlow) window.hlFreeFlow(true); }
+    var nb = west && useW && k === "group" ? leftOf(n) : null, nbw = nb ? cssBox(nb).width : 0, sw = r.width;
+    if (nb) w = Math.min(w, whole(sw + nbw - FLOOR.group[0]));
     if (h) { pinRow(n); h = fitHeight(n, h); }
     if (w) {
       put = putWidth(n, w);
+      if (nb) showSize(nb, nbw - (w - sw), 0);
       rowFix();
     }
     noteSize(n, put ? put.w : undefined, h, -1000, -1000, put ? put.shown : 0);
     if (put) shareFix(n);
+    if (nb && put) {
+      // As with the pointer: the group on the left gives up the room, and the two keep their share of the row together.
+      var both = shareOf(nb, nbw) + shareOf(n, sw), mine = sized[n.getAttribute("data-hl-size")];
+      var nw2 = Math.round(Math.max(SHARE_MIN, both - shareOf(n, mine && typeof mine.w === "number" ? mine.w : w)) * rowRoom(nb) / 100);
+      showSize(nb, nw2, 0);
+      noteSize(nb, nw2, undefined, nbw, 0, nw2);
+      delete snapped[nb.getAttribute("data-hl-size")];
+    }
     noteFlow(n);
     if (k === "group" && n.getAttribute("data-hl-size") in sized) keepSnap();
     discard = 0;

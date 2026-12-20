@@ -19,7 +19,6 @@
 - **`~/edit-test`:** two files of this run were written there before you asked me not to touch it (`measure28.py`, the first width measure, and its output `r28-measure.json`); moving them out was refused, so they are still there. Nothing else in it was changed; the scripts of this run are in my scratch folder.
 - No key or password was printed, no sudo was used, no drive was touched, and the classic editor was not removed.
 
-
 ## What was asked
 
 Your answers to the questions of run 27, then rounds until everything works (at most 5), with the same rules:
@@ -104,7 +103,6 @@ Live Homepage, Chromium (Playwright, headless), 1440 × 900 unless said otherwis
 | `python3 scripts/homelab-repocheck .` | passed: 0 problems, 1 warning (shellcheck is not installed) |
 | `cd tests && python3 -m unittest test_grid test_arrange test_edit_mode` | **310 tests, OK** (the phone test included). A first full run, while a live test ran at the same time, had 4 failures: the two button lists of `test_edit_mode` (fixed: they expect *Grid editor* again), the drag test covered by the bar (fixed, see above), and a reload that timed out in the restored button test (it passed on its own and in the second full run). |
 | The 11 failures known before this work (root, Node.js, installer folder) | not run |
-
 
 ### Per tab: grid editor (round 1)
 

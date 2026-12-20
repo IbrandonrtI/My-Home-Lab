@@ -809,7 +809,7 @@ class GridEditor(base.EditMode):
         href: http://192.168.X.X:8000
 """
 
-    def media_page(self):
+    def media_page(self, width=1440):
         """The test page with the media group as on the dashboard: the players (the Navidrome player open), Continue Watching, and the Downloaders row with its two apps after it (closed)."""
         with open(self.services, encoding="utf-8") as f:
             text = f.read()
@@ -817,7 +817,7 @@ class GridEditor(base.EditMode):
         b = text.index("\n- ", a + 1)
         with open(self.services, "w", encoding="utf-8") as f:
             f.write(text[:a] + self.MEDIA_SERVICES + text[b:])
-        return self.media_cards(self.player_open(self.open(1440)))
+        return self.media_cards(self.player_open(self.open(width)))
 
     def media_cards(self, page):
         """Adds Continue Watching, the Downloaders row and its apps to the media group of the page (again after each reload: the test page does not have them)."""
@@ -895,6 +895,46 @@ class GridEditor(base.EditMode):
         self.assertLessEqual(abs(got[0] - (after[2] * cw - 8)), 2, (got, after))
         self.assertLessEqual(abs(got[1] - (after[3] * 5 - 8)), 2, (got, after))
         self.assertEqual(self.errors, [])
+
+    def test_a_saved_continue_watching_opens_in_edit_mode_on_its_saved_place_on_a_zoomed_page_too(self):
+        # On the live page at 1920 px (zoom 0.9) Edit mode put the saved card one row lower than saved (run 31, C).
+        for width in (1440, 1920, 2560):
+            self.reset()
+            page = self.media_page(width)
+            self.grid(page)
+            g = page.locator("#watching-card > .hl-cgrip")
+            g.scroll_into_view_if_needed()
+            g.press("Shift+ArrowDown")
+            page.wait_for_timeout(600)
+            for _ in range(6):
+                g.press("Shift+ArrowLeft")
+                page.wait_for_timeout(250)
+            page.wait_for_timeout(800)
+            saved = self.node(page, "watching-card")
+            self.save(page)
+            self.publish_css()
+            self.reload(page)
+            self.media_cards(page)
+            page.wait_for_timeout(400)
+            self.grid(page)
+            self.assertEqual(self.node(page, "watching-card"), saved, "at %d px" % width)
+            self.assertFalse(self.btn(page, "Save").is_enabled(), "nothing to save at %d px" % width)
+            page.close()
+            shutil.copy(os.path.join(base.helpers.ROOT, "homepage-config", "custom.css"), os.path.join(self.web, "custom.css"))
+
+    def test_a_card_whose_content_fills_whole_rows_is_not_given_one_row_more_on_a_zoomed_page(self):
+        # Live, run 32: at 1920 px (zoom 0.9) the 757 px of Navidrome read back as 757.0139 px, which was rounded up to 154 rows instead of 153, so the card under it went one row down.
+        for width in (1440, 1920, 2560):
+            page = self.media_page(width)
+            # The live card read back 0.0125 screen pixels (0.8/64) taller than its 757 px, the rounding of the browser on that page (757.0139 px at 1920); the test page rounds the other way, so the card here gives back that same number.
+            up = page.evaluate("""() => { const c = document.querySelector('#navidrome-card > :first-child'), z = parseFloat(getComputedStyle(document.documentElement).zoom) || 1;
+                c.style.setProperty('padding', '0', 'important'); c.style.setProperty('border', '0', 'important'); c.innerHTML = '<div style="height: 757px"></div>';
+                c.getBoundingClientRect = function () { const r = Element.prototype.getBoundingClientRect.call(this); return new DOMRect(r.x, r.y, r.width, this.style.getPropertyValue('height') === 'auto' ? 757 * z + 0.0125 : r.height); };
+                c.style.setProperty('height', 'auto', 'important'); const h = c.getBoundingClientRect().height / z; c.style.removeProperty('height'); return h; }""")
+            self.assertGreater(up, 757.001, "the rounding of the live page is reproduced at %d px" % width)
+            self.grid(page)
+            self.assertEqual(page.evaluate("document.getElementById('navidrome-card').gridstackNode.minH"), 153, "at %d px" % width)
+            page.close()
 
     def test_with_the_navidrome_player_closed_the_media_group_keeps_the_layout_of_homepage_and_the_saved_one_comes_back_when_it_opens(self):
         page = self.media_page()
