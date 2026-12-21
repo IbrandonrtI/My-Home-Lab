@@ -231,17 +231,20 @@ function iconField(initial, getHref) {
 function showLogin(passwordSet = true, msg = "") {
   DR = DRhealth = DRcheck = null;
   const err = h("div", { class: "err", role: "alert" }, msg);
-  const pw = h("input", { type: "password", autocomplete: "current-password", "aria-label": "Password", placeholder: "Panel password" });
+  // A real form, with a username field and the password field named as browsers expect, so a browser can offer and fill the saved password (run 33). The panel has one password and no user name: the username field is there only for the browser's password manager, is not shown and is not sent.
+  const user = h("input", { type: "text", name: "username", id: "hlp-username", class: "login-user", autocomplete: "username", tabindex: "-1", "aria-hidden": "true" });
+  const pw = h("input", { type: "password", name: "password", id: "hlp-password", autocomplete: "current-password", "aria-label": "Password", placeholder: "Panel password", required: true });
   const go = async () => {
     err.textContent = "";
     try { await api("POST", "/api/login", { password: pw.value }); await start(); }
     catch (e) { err.textContent = e.message; pw.select(); }
   };
-  pw.addEventListener("keydown", e => { if (e.key === "Enter") go(); });
+  const form = h("form", { class: "login-form", method: "post", action: "/api/login", autocomplete: "on", onsubmit: e => { e.preventDefault(); go(); } },
+    user, pw, err, h("button", { class: "primary", type: "submit" }, "Log In"));
   put(root, h("div", { class: "login card" },
     h("h1", {}, "Customize Your Dashboard"),
     h("p", { class: "muted" }, "Enter the control panel password. Initially this is the admin password chosen at the start of the installation."),
-    passwordSet ? [pw, err, h("button", { class: "primary", onclick: go }, "Log In")] :
+    passwordSet ? form :
       h("p", {}, "No password is set. On the server, open a terminal and run: ", h("b", {}, "homelab panel password")),
     framed ? h("p", { class: "muted small" }, "If the login is not kept, the browser may be blocking it inside the dashboard. ", h("a", { href: location.href, target: "_blank", rel: "noopener" }, "Open the panel in its own tab"), ".") : null));
   if (passwordSet) pw.focus();

@@ -121,6 +121,9 @@ dialog .actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap
 #toast.bad { border-color: var(--bad); }
 .login { max-width: 420px; margin: 8vh auto 0; }
 .login .err { color: var(--bad); min-height: 22px; margin: 6px 0; }
+/* The username field is only for the browser's password manager (the panel has one password): it takes no room and is never seen, but is not display: none, which some browsers skip when they fill a form. */
+.login .login-user { position: absolute !important; width: 1px !important; height: 1px !important; padding: 0 !important; margin: -1px !important; border: 0 !important; overflow: hidden; clip-path: inset(50%); opacity: 0; pointer-events: none; }
+.login .login-form { margin: 0; }
 @media (max-width: 560px) {
   #app { padding: 6px 10px 24px; }
   .stickytop { margin: 0 -10px; padding: 0 10px; }

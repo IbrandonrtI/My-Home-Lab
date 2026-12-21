@@ -253,7 +253,8 @@ def marks_parse(text):
             continue
         if ent is None or not l.strip():
             continue
-        m = re.match(r"^\s+(?:- )?([A-Za-z][A-Za-z0-9_]*):\s*(.*?)\s*$", l)
+        # A key may have spaces before its colon ("icon : ..."), which YAML and Homepage accept; without them in the pattern the line was dropped and the icon lost at the next Save (run 33).
+        m = re.match(r"^\s+(?:- )?([A-Za-z][A-Za-z0-9_]*)\s*:\s*(.*?)\s*$", l)
         if m and m.group(1) in ("abbr", "href", "icon", "description"):
             ent[m.group(1)] = unq(m.group(2))
         elif m and l.strip() != "-":
@@ -316,6 +317,45 @@ def links_layout_order(tx, order):
         moved[i] = x
     if [x["name"] for x in moved] != [x["name"] for x in gs]:
         tx.put(SETTINGS, layout_write(text, moved))
+
+
+def links_unlisted(tx, marks=None):
+    """Put every group of links that bookmarks.yaml has and the layout of settings.yaml does not into the layout. Homepage shows such a group on every tab, in a box of its
+    own below the other groups, where Edit mode cannot size it (the user's "Others" group, run 33). It goes on the tab of the other groups of links (Links when there is
+    none), with no icon, after the last group of links, in the order of bookmarks.yaml. `marks` is the list of groups of links when it is not the file (a Save, before the
+    file is written). Returns (the names put in, the tab)."""
+    text = tx.get(SETTINGS)
+    gs = layout_groups(text)
+    if not gs:
+        return [], ""
+    if marks is None:
+        marks = [g["name"] for g in marks_parse(tx.get(BOOKMARKS))[1]]
+    listed = {g["name"] for g in gs}
+    missing = [n for n in marks if n not in listed]
+    if not missing:
+        return [], ""
+    tabs = [g["props"].get("tab") or "Home" for g in gs if g["name"] in marks]
+    tab = max(tabs, key=tabs.count) if tabs else "Links"
+    at = max([i for i, g in enumerate(gs) if g["name"] in marks], default=len(gs) - 1) + 1
+    gs[at:at] = [{"name": n, "props": {"tab": tab}, "extra": []} for n in missing]
+    tx.put(SETTINGS, layout_write(text, gs))
+    return missing, tab
+
+
+def links_regen():
+    """When the panel starts, groups of links that are missing from the layout are put into it (links_unlisted), as an Undo step of their own, and Homepage is restarted so it shows them. Nothing is written when every group is there."""
+    with LOCK:
+        probe = Tx("")
+        names, tab = links_unlisted(probe)
+        if not names:
+            return False
+        tx = Tx("Groups of links put on the %s tab: %s" % (tab, ", ".join(names)))
+        links_unlisted(tx)
+        done = tx.commit()
+    # Homepage keeps its own copy of the layout until it is refreshed; a Save from Edit mode refreshes it from the page, but nobody does at start-up.
+    if done:
+        restart_homepage()
+    return done
 
 
 def links_apply(tx, head, old_groups, want, values):
@@ -417,6 +457,7 @@ def links_apply(tx, head, old_groups, want, values):
         tx.put(SETTINGS, layout_write(text, gs))
     for n, tab in new_tabs.items():
         ensure_layout_group(tx, n, tab)
+    links_unlisted(tx, [g["name"] for g in new_groups])
     links_layout_order(tx, [g["name"] for g in new_groups])
     tx.put(BOOKMARKS, marks_write(head, new_groups))
 

@@ -252,39 +252,60 @@
     }
     return b;
   }
-  // The two buttons of a group stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add" and "Edit", then "+" and "Edit". The full words stay in the label for screen readers.
-  var TIERS = [["+ Add link", "Edit group"], ["+ Add", "Edit"], ["+", "Edit"]];
+  // The three buttons of a group (+ Add link, Same size, Edit group, from the right) stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add", "Same" and "Edit", then "+", "Same" and "Edit". The full words stay in the label for screen readers.
+  var TIERS = [["+ Add link", "Same size", "Edit group"], ["+ Add", "Same", "Edit"], ["+", "Same", "Edit"]];
   var NAME_MIN = 100;  // a name cut shorter than this shows only a few letters, so the buttons go to a line of their own instead
-  function fit(g, a, e, grip) {
+  function fit(g, a, e, grip, m) {
     var h = g.querySelector(".bookmark-group-name"), r = document.createRange(), end = 0, i;
     g.classList.remove("hl-lwrap");
     if (h) h.classList.remove("hl-nocount");
-    a.style.removeProperty("top");
-    e.style.removeProperty("top");
+    [a, m, e].forEach(function (b) { b.style.removeProperty("top"); });
     if (h) {
       h.classList.remove("hl-trim");
       r.selectNodeContents(h);
       end = r.getBoundingClientRect().right;
     }
+    function words(t) { [a, m, e].forEach(function (b, k) { if (b.textContent !== t[k]) b.textContent = t[k]; }); }
+    function line(right) {
+      a.style.right = right + "px";
+      m.style.right = (right + a.offsetWidth + 8) + "px";
+      e.style.right = (right + a.offsetWidth + 8 + m.offsetWidth + 8) + "px";
+    }
+    g.classList.remove("hl-lsame-under");
+    var base = 44 + (grip ? grip.offsetWidth + 8 : 0);
     for (i = 0; i < TIERS.length; i++) {
-      if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
-      if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
-      var base = 44 + (grip ? grip.offsetWidth + 8 : 0);
-      a.style.right = base + "px";
-      e.style.right = (base + a.offsetWidth + 8) + "px";
+      words(TIERS[i]);
+      line(base);
       if (e.getBoundingClientRect().left >= end + 40) break;
+    }
+    // No room for the three buttons beside the name, but room for + Add link and Edit group: those two stay on the line of the name, as they were before Same size was added (run 33), and Same size goes on a line of its own under the name, at the right.
+    if (h && i === TIERS.length) {
+      for (i = 0; i < TIERS.length; i++) {
+        words(TIERS[i]);
+        a.style.right = base + "px";
+        e.style.right = (base + a.offsetWidth + 8) + "px";
+        if (e.getBoundingClientRect().left >= end + 40) break;
+      }
+      if (i < TIERS.length) {
+        if (m.textContent !== TIERS[0][1]) m.textContent = TIERS[0][1];
+        g.classList.add("hl-lsame-under");
+        var zz = pageZoom();
+        m.style.setProperty("top", (Math.ceil((h.getBoundingClientRect().bottom - g.getBoundingClientRect().top) / zz) + 6) + "px");
+        m.style.right = "14px";
+        if (h.title) h.removeAttribute("title");
+        return;
+      }
+      words(TIERS[TIERS.length - 1]);
+      line(base);
     }
     // In a group so narrow that even the shortest buttons would leave the name less than NAME_MIN, the buttons go on a line of their own under the name, so the name shows in full (edit-mode-72; at 260 pixels it had been cut to a few letters).
     if (h && e.getBoundingClientRect().left < end + 40 && e.getBoundingClientRect().left - h.getBoundingClientRect().left - 12 < NAME_MIN * pageZoom()) {
       g.classList.add("hl-lwrap");
       var z = pageZoom(), gr = g.getBoundingClientRect(), top = Math.ceil((h.getBoundingClientRect().bottom - gr.top) / z) + 6;
-      a.style.setProperty("top", top + "px");
-      e.style.setProperty("top", top + "px");
+      [a, m, e].forEach(function (b) { b.style.setProperty("top", top + "px"); });
       for (i = 0; i < TIERS.length; i++) {
-        if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
-        if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
-        a.style.right = "14px";
-        e.style.right = (14 + a.offsetWidth + 8) + "px";
+        words(TIERS[i]);
+        line(14);
         if (e.getBoundingClientRect().left >= g.getBoundingClientRect().left + 8 * z) break;
       }
       r.selectNodeContents(h);
@@ -307,15 +328,54 @@
       h.title = bname(g);
     } else if (h && h.title) h.removeAttribute("title");
   }
+  // Same size for a group of links, the way it works for the cards of a group (gridSame): links that sit side by side share the width of their row equally, which for a list of links means the equal columns of the list, so every width of its own is taken away; and every link takes the height of the tallest link, so none is shorter than its content. It is a change like a pull: Save keeps it, Cancel takes it back, and Undo in the panel takes a Save back.
+  function linkSame(name) {
+    if (!mode || busy || waiting()) return;
+    var g = bgroups().filter(function (x) { return bname(x) === name; })[0];
+    var lis = g ? bmarks(g).filter(function (li) { return kindOf(li) === "link"; }) : [];
+    if (!lis.length) return;
+    // The height to give is that of the tallest link as it is shown now (its own height, pulled or saved, counts), as for the cards.
+    var tall = Math.ceil(Math.max.apply(null, lis.map(function (li) { return cssBox(li).height; })) - 0.02);
+    // Then every size is taken away, the saved one too (it steps aside, as after a double click), and it is noted which links had one: only those, and the links that get a height, are a change.
+    var had = lis.map(function (li) {
+      var key = li.getAttribute("data-hl-size"), pulled = !!sized[key];
+      clearSize(li);
+      var a = cssBox(li);
+      li.setAttribute("data-hl-reset", "1");
+      greset[key] = true;
+      var b = cssBox(li);
+      return pulled || Math.abs(a.width - b.width) >= 0.5 || Math.abs(a.height - b.height) >= 0.5;
+    });
+    var ul = listOfLinks(g);
+    if (ul && ul.hasAttribute("data-hl-flow")) { ul.removeAttribute("data-hl-flow"); ul.style.removeProperty("--hl-n"); ul.style.removeProperty("--hl-m"); }
+    var nat = lis.map(function (li) { return naturalHeight(li); });
+    tall = Math.max(tall, Math.ceil(Math.max.apply(null, nat) - 0.02));
+    lis.forEach(function (li, i) {
+      var key = li.getAttribute("data-hl-size"), h = tall - nat[i] < 1 ? null : fitHeight(li, tall);
+      if (h === null && !had[i]) {
+        li.removeAttribute("data-hl-reset");
+        delete greset[key];
+        delete sized[key];
+        return;
+      }
+      sized[key] = { w: null, h: h };
+    });
+    rowTops();
+    discard = 0;
+    refresh();
+  }
   function linkDecorate() {
     bgroups().forEach(function (g) {
       var n = bname(g), known = !!linkGroup(n);
-      ["hl-gadd hl-gadd-solo hl-ladd", "hl-gadd hl-gedit"].forEach(function (cls) {
+      ["hl-gadd hl-gadd-solo hl-ladd", "hl-gadd hl-lsame", "hl-gadd hl-gedit"].forEach(function (cls) {
         var cur = g.querySelector(":scope > ." + cls.split(" ").join("."));
         if (!known && cur) cur.remove();
       });
       if (!known) return;
-      var a = pill(g, "hl-gadd hl-gadd-solo hl-ladd", "+ Add link", addLink), e = pill(g, "hl-gadd hl-gedit", "Edit group", editGroup);
+      var a = pill(g, "hl-gadd hl-gadd-solo hl-ladd", "+ Add link", addLink), e = pill(g, "hl-gadd hl-gedit", "Edit group", editGroup), m = pill(g, "hl-gadd hl-lsame", "Same size", linkSame);
+      m.setAttribute("data-group", n);
+      m.setAttribute("aria-label", "Give the links of " + n + " the same size");
+      m.title = "Give the links of this group the same size: the links of a row share its width, and all take the height of the tallest link";
       a.setAttribute("data-group", n);
       a.setAttribute("aria-label", "Add a link to " + n);
       e.setAttribute("data-group", n);
@@ -335,7 +395,7 @@
       g.setAttribute("data-hl-move", pin ? "0" : "1");
       // A group of links only has a size of its own on a tab that holds nothing but links (see LINK_TAB); its links have one anywhere.
       sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) && !pin ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
-      fit(g, a, e, gg);
+      fit(g, a, e, gg, m);
       bmarks(g).forEach(function (li) {
         var name = bmName(li), can = !!linkByName(name), pen = li.querySelector(":scope > .hl-bedit");
         li.setAttribute("data-hl-move", can ? "1" : "0");

@@ -98,8 +98,12 @@ SIZES_B1 = "/* >>> homelab sizes >>> written by the control panel; change it wit
 SIZES_B2 = "/* <<< homelab sizes <<< */"
 SIZE_STEP = 20  # the step of the arrow keys on the dashboard; a size pulled with the mouse can be any whole number of pixels
 SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size takes the whole row of a list in columns; must match MAXW in the page script
-SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*%?)\|(\d*)(?:\|(\d*))? \*/")
-SHARE_LIMITS = (5, 100)  # a group or a group of links can be given a share of its row instead of pixels, in per cent
+LINK_H_MIN = 20  # a link's height is that of its box inside the list item, which has a padding of its own (12 pixels on the live page), so it can be lower than 40; must match LINK_BOX_MIN in the page script (run 33: 34 was refused)
+SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*[%c]?)\|(\d*)(?:\|(\d*))? \*/")
+SHARE_LIMITS = (5, 100)  # a group of links can be given a share of its row instead of pixels, in per cent
+# A group of cards is given its width in columns of its tab (edit-mode-77): every tab has one set of 24 column lines across the row of groups, a group covers a whole number of them, and the cards inside it use those same columns, so a card of one group that sits on a column line lines up with a card of another group on that line. Saved as "12c"; must match SHARE_COLS in the page script.
+SHARE_COLS = 24
+SHARE_COL_LIMITS = (2, 24)
 SHARE_KINDS = ("group", "bgroup")
 # Sizes of cards, rows of cards and charts were saved by the classic editor, which is gone (edit-mode-74). Those already in custom.css keep working as they are written until the group (or the row of charts) is saved with the grid, which takes them away; new ones are refused.
 OLD_SIZE_KINDS = ("card", "flow", "graph")
@@ -177,7 +181,10 @@ def size_rule(key, w, h, o=None, u=None):
     if kids.startswith(raw):
         kids = sel + kids[len(raw):]  # the box inside steps aside too while the size is being reset
     decl = ""
-    if w and u == "%":
+    if w and u == "c":
+        # Whole columns of the tab: the group starts and ends on its column lines, and its cards use the same columns (--hl-span, read by the grid of the group in Edit mode).
+        decl += "width: calc((100%%) * %d / %d) !important; max-width: 100%% !important; flex: 0 0 auto !important; --hl-span: %d; " % (w, SHARE_COLS, w)
+    elif w and u == "%":
         # A share of the row: the same look at every width of the window.
         gap = " - %dpx" % SHARE_GAP if kind == "bgroup" else ""
         decl += "width: calc((100%%%s) * %d / 100) !important; max-width: 100%% !important; flex: 0 0 auto !important; " % (gap, w)
@@ -196,7 +203,7 @@ def size_rule(key, w, h, o=None, u=None):
         rule += " %s { box-sizing: border-box !important; min-height: %dpx !important; }" % (kids, h)
     if h and kind != "top":
         rule += " " + row_rule(kind, name)
-    return "%s } /* %s|%s|%s|%s */" % (rule, key, ("%d%%" % w) if w and u == "%" else (w or ""), h or "", o or "")
+    return "%s } /* %s|%s|%s|%s */" % (rule, key, ("%d%s" % (w, u)) if w and u in ("%", "c") else (w or ""), h or "", o or "")
 
 
 def bflow_rule(names):
@@ -215,9 +222,9 @@ def sizes_get(css):
         return {}
     out = {}
     for m in SIZE_MARK.finditer(css[a:z]):
-        out[m.group(1)] = {"w": int(m.group(2).rstrip("%")) if m.group(2) else None, "h": int(m.group(3)) if m.group(3) else None}
-        if m.group(2).endswith("%"):
-            out[m.group(1)]["u"] = "%"
+        out[m.group(1)] = {"w": int(m.group(2).rstrip("%c")) if m.group(2).rstrip("%c") else None, "h": int(m.group(3)) if m.group(3) else None}
+        if m.group(2)[-1:] in ("%", "c"):
+            out[m.group(1)]["u"] = m.group(2)[-1]
         if m.group(4):
             out[m.group(1)]["o"] = int(m.group(4))
     return out
@@ -290,10 +297,59 @@ def shares_from_pixels(sizes):
     out = {}
     for k, v in sizes.items():
         v = dict(v)
-        if k.partition(":")[0] in SHARE_KINDS and v.get("w") and v.get("u") != "%":
+        if k.partition(":")[0] in SHARE_KINDS and v.get("w") and v.get("u") not in ("%", "c"):
             row = SHARE_REF - (SHARE_GAP if k.startswith("bgroup:") else 0)
-            v["w"], v["u"] = min(SHARE_LIMITS[1], max(SHARE_LIMITS[0], round(v["w"] * 100 / row))), "%"
+            if k.startswith("group:"):
+                v["w"], v["u"] = min(SHARE_COL_LIMITS[1], max(SHARE_COL_LIMITS[0], half_up(v["w"] * SHARE_COLS, row))), "c"
+            else:
+                v["w"], v["u"] = min(SHARE_LIMITS[1], max(SHARE_LIMITS[0], round(v["w"] * 100 / row))), "%"
         out[k] = v
+    return out
+
+
+def half_up(a, b):
+    """a / b rounded to the nearest whole number, a half up, in whole numbers only: the same as Math.round(a / b) of the page script, so the page and the panel round a column the same way."""
+    return (2 * a + b) // (2 * b)
+
+
+def tab_rows(order=None):
+    """The groups of cards of every tab in the order the page shows them: [[name, ...], ...], from the layout of settings.yaml."""
+    groups = layout_groups(read(SETTINGS)) if order is None else order
+    tabs = {}
+    for g in groups:
+        tabs.setdefault(g["props"].get("tab", ""), []).append(g["name"])
+    return list(tabs.values())
+
+
+def shares_to_columns(sizes, tabs=None):
+    """A group of cards that has its width as a share of the row in per cent (saved before edit-mode-77) gets it in columns of its tab. The groups of a row (they follow one another until the shares pass 100) keep the room they had together, rounded to whole columns, and it is shared out by the largest remainder, so a row of 49 % and 51 % becomes 12 and 12 columns. Returns the new sizes."""
+    out = {k: dict(v) for k, v in sizes.items()}
+    pct = {k[6:]: v["w"] for k, v in out.items() if k.startswith("group:") and v.get("w") and v.get("u") == "%"}
+    if not pct:
+        return out
+    rows, done = [], set()
+    for names in (tab_rows() if tabs is None else tabs):
+        row, room = [], 0
+        for n in names:
+            if n not in pct:
+                continue
+            if row and room + pct[n] > 100:
+                rows.append(row)
+                row, room = [], 0
+            row.append(n)
+            room += pct[n]
+            done.add(n)
+        if row:
+            rows.append(row)
+    rows += [[n] for n in pct if n not in done]
+    for row in rows:
+        total = min(SHARE_COLS, half_up(sum(pct[n] for n in row) * SHARE_COLS, 100))
+        cols = {n: pct[n] * SHARE_COLS // 100 for n in row}
+        rest = sorted(row, key=lambda n: (-(pct[n] * SHARE_COLS % 100), row.index(n)))
+        for n in rest[:max(0, total - sum(cols.values()))]:
+            cols[n] += 1
+        for n in row:
+            out["group:" + n]["w"], out["group:" + n]["u"] = min(SHARE_COL_LIMITS[1], max(SHARE_COL_LIMITS[0], cols[n])), "c"
     return out
 
 
@@ -328,15 +384,25 @@ def sizes_apply(tx, changes, lines):
             cur["o"] = o
             if o is None:
                 del cur["o"]
-        if val.get("u") == "%":
+        if val.get("u") == "c":
+            v = val.get("w")
+            if not key.startswith("group:") or isinstance(v, bool) or not isinstance(v, int) or not SHARE_COL_LIMITS[0] <= v <= SHARE_COL_LIMITS[1]:
+                raise Fail("The width of a group must be a whole number from %d to %d columns." % SHARE_COL_LIMITS)
+            cur["w"], cur["u"] = v, "c"
+        elif val.get("u") == "%":
             v = val.get("w")
             if key.partition(":")[0] not in SHARE_KINDS or isinstance(v, bool) or not isinstance(v, int) or not SHARE_LIMITS[0] <= v <= SHARE_LIMITS[1]:
                 raise Fail("A share of the row must be a whole number from %d to %d per cent." % SHARE_LIMITS)
             cur["w"], cur["u"] = v, "%"
+            if key.startswith("group:"):
+                # A page of an older version sends a group's share in per cent; it is kept in columns.
+                cur["w"], cur["u"] = min(SHARE_COL_LIMITS[1], max(SHARE_COL_LIMITS[0], half_up(v * SHARE_COLS, 100))), "c"
         for dim, (lo, hi) in SIZE_LIMITS.items():
-            if dim not in val or (dim == "w" and val.get("u") == "%"):
+            if dim not in val or (dim == "w" and val.get("u") in ("%", "c")):
                 continue
             v = val[dim]
+            if dim == "h" and key.startswith("link:"):
+                lo = LINK_H_MIN
             if v is None:
                 cur[dim] = None
                 if dim == "w":
@@ -347,11 +413,11 @@ def sizes_apply(tx, changes, lines):
                 cur[dim] = v
                 if dim == "w":
                     cur.pop("u", None)
-    new = shares_from_pixels(new)
+    new = shares_to_columns(shares_from_pixels(new))
     new = flow_clean(new, lines)
     keep = lambda d: {k: v for k, v in d.items() if v.get("w") or v.get("h") or v.get("o")}
     if keep(new) != keep(now):
-        tx.put(CSS, sizes_put(css, new))
+        tx.put(CSS, grid_refit(sizes_put(css, new)))
 
 
 GRID_B1 = "/* >>> homelab grid >>> written by the control panel; change it with Edit on the dashboard */"
@@ -363,7 +429,7 @@ GRID_MAX_BOTTOM = 4000  # how far down a card can end in its group; a tall group
 GRID_CHARTS = "@charts"  # the key of the row of charts on the Stats tab; a group of cards cannot have this name, so it is never mistaken for one
 GRID_DL = "downloaders-card"  # the Downloaders row, which shows and hides its apps; the dashboard keeps them below every other card of the group
 GRID_PLAYER = "navidrome-card"  # its player can be closed to a slim bar; while it is closed (html.hl-player-min) its group keeps the layout of Homepage, so the cards below move up as before
-GRID_MARK = re.compile(r"/\* grid:([^|*]+)\|(r5;)?([^*]*) \*/")
+GRID_MARK = re.compile(r"/\* grid:([^|*]+)\|(r5;)?(?:c(\d+);)?([^*]*) \*/")  # c12; is the number of columns of a group narrower than its tab (none: 24)
 GRID_ITEM = re.compile(r"([A-Za-z0-9_-]{1,80}):(\d+),(\d+),(\d+),(\d+),([01])")
 GRID_MIN = 1000  # the saved layouts of the grid start at this width; below it the page keeps the layout of Homepage and Edit mode is not offered (NARROW in 08_edit_mode.js). It was 701 before edit-mode-71, where Tailscale and Speedtest Tracker cut their text at 900 pixels.
 GRID_MEDIA = "@media (min-width: %dpx) {" % GRID_MIN
@@ -379,8 +445,45 @@ def grid_get(css):
     out = {}
     for m in GRID_MARK.finditer(css[a:z]):
         k = 1 if m.group(2) else GRID_OLD_ROW // GRID_ROW
-        out[m.group(1)] = [{"id": i[0], "x": int(i[1]), "y": int(i[2]) * k, "w": int(i[3]), "h": int(i[4]) * k, "lock": i[5] == "1"} for i in GRID_ITEM.findall(m.group(3))]
+        out[m.group(1)] = [{"id": i[0], "x": int(i[1]), "y": int(i[2]) * k, "w": int(i[3]), "h": int(i[4]) * k, "lock": i[5] == "1"} for i in GRID_ITEM.findall(m.group(4))]
     return out
+
+
+def grid_cols(css):
+    """The number of columns every saved layout of the grid block is written in: {group: columns}. A layout saved before edit-mode-77 has 24, the columns of its group."""
+    a = css.find(GRID_B1)
+    z = css.find(GRID_B2, a) if a >= 0 else -1
+    if a < 0 or z < 0:
+        return {}
+    return {m.group(1): int(m.group(3)) if m.group(3) else GRID_COLS for m in GRID_MARK.finditer(css[a:z])}
+
+
+def group_span(sizes, group):
+    """The columns of its tab that a group of cards covers: its width in columns, or all 24 for a group without one (and for the row of charts). Its cards are laid out on that many columns."""
+    v = sizes.get("group:" + group) if group != GRID_CHARTS else None
+    return v["w"] if v and v.get("u") == "c" and v.get("w") else GRID_COLS
+
+
+def grid_scale(items, have, want):
+    """The cards of a layout of `have` columns put on `want` columns: every edge goes to the nearest column line (half up, as the page does), so two cards that touch still touch and no two overlap. Returns (items, [(id, how far an edge moved, in columns of `want`)]) for every card whose edges did not fall on a line exactly."""
+    out, off = [], []
+    for it in items:
+        a, b = it["x"] * want, (it["x"] + it["w"]) * want
+        x, r = half_up(a, have), half_up(b, have)
+        x = min(x, want - 1)
+        r = min(want, max(r, x + 1))
+        if a % have or b % have:
+            off.append((it["id"], round(max(abs(x - a / have), abs(r - b / have)), 2)))
+        out.append(dict(it, x=x, w=r - x))
+    return out, off
+
+
+def grid_refit(css):
+    """After the width of a group changed, its saved layout is put on its new number of columns, so the cards keep their place in the group (see grid_scale). Nothing changes when every layout already has the columns of its group."""
+    have, sizes = grid_cols(css), sizes_get(css)
+    if all(n == group_span(sizes, g) for g, n in have.items()):
+        return css
+    return grid_put(css, grid_get(css))
 
 
 def grid_charts_rule(items):
@@ -400,8 +503,8 @@ def grid_charts_rule(items):
     return GRID_MEDIA + "\n  " + "\n  ".join(rules) + "\n}\n/* grid:%s|r5;%s */" % (GRID_CHARTS, mark)
 
 
-def grid_rule(group, items):
-    """The rules that lay out the cards of one group on the page: the list becomes a grid of 24 columns with rows of 5 pixels and every card is put on its own columns and rows. The same rules reproduce, without any script, what the grid editor showed. A window as narrow as a phone keeps the stacked layout of Homepage."""
+def grid_rule(group, items, cols=GRID_COLS):
+    """The rules that lay out the cards of one group on the page: the list becomes a grid of as many columns as the group covers of its tab (24 for a group as wide as the tab) with rows of 5 pixels, and every card is put on its own columns and rows. The same rules reproduce, without any script, what the grid editor showed. A window as narrow as a phone keeps the stacked layout of Homepage."""
     if group == GRID_CHARTS:
         return grid_charts_rule(items)
     pre = GRID_PRE.replace("html ", "html:not(.hl-player-min) ", 1) if any(it["id"] == GRID_PLAYER for it in items) else GRID_PRE
@@ -411,7 +514,7 @@ def grid_rule(group, items):
     # The list has the height of its rows less the two gaps. A group with the Downloaders row (see GRID_DL in edit_grid.js) ends at its last card that is shown instead, so the apps of a closed row, which stay below every other card, leave no gap.
     height = "height: auto !important; margin-bottom: -%dpx !important;" % (2 * g) if any(it["id"] == GRID_DL for it in items) else "height: %dpx !important;" % (rows * GRID_ROW - 2 * g)
     rules = [
-        "%s { --hl-grid: 1; display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; grid-auto-rows: %dpx !important; gap: 0 !important; margin-left: -%dpx !important; margin-right: -%dpx !important; padding: 0 !important; %s align-items: stretch !important; }" % (ul, GRID_COLS, GRID_ROW, g, g, height),
+        "%s { --hl-grid: 1; display: grid !important; grid-template-columns: repeat(%d, minmax(0, 1fr)) !important; grid-auto-rows: %dpx !important; gap: 0 !important; margin-left: -%dpx !important; margin-right: -%dpx !important; padding: 0 !important; %s align-items: stretch !important; }" % (ul, cols, GRID_ROW, g, g, height),
         "%s > li { box-sizing: border-box !important; width: auto !important; max-width: none !important; min-width: 0 !important; height: auto !important; min-height: 0 !important; margin: 0 !important; position: relative !important; top: -%dpx !important; padding: %dpx !important; flex: none !important; align-self: stretch !important; order: 0 !important; grid-column: 1 / -1; grid-row: span 14; }" % (ul, g, g),
         "%s > li > :first-child { box-sizing: border-box !important; height: 100%% !important; min-height: 0 !important; margin: 0 !important; }" % ul,
         "%s > li::before { top: %dpx !important; left: %dpx !important; right: %dpx !important; bottom: %dpx !important; }" % (ul, g + 2, g + 2, g + 2, g + 2),
@@ -419,11 +522,13 @@ def grid_rule(group, items):
     for it in items:
         rules.append("%s > li#%s { grid-column: %d / span %d !important; grid-row: %d / span %d !important;%s }" % (ul, it["id"], it["x"] + 1, it["w"], it["y"] + 1, it["h"], " --hl-lock: 1;" if it["lock"] else ""))
     mark = ";".join("%s:%d,%d,%d,%d,%d" % (it["id"], it["x"], it["y"], it["w"], it["h"], 1 if it["lock"] else 0) for it in items)
-    return GRID_MEDIA + "\n  " + "\n  ".join(rules) + "\n}\n/* grid:%s|r5;%s */" % (group, mark)
+    return GRID_MEDIA + "\n  " + "\n  ".join(rules) + "\n}\n/* grid:%s|r5;%s%s */" % (group, "c%d;" % cols if cols != GRID_COLS else "", mark)
 
 
-def grid_put(css, grids):
-    """Write the grid block of custom.css (removed when no group has a layout). Everything else in the file is left as it was."""
+def grid_put(css, grids, cols=None):
+    """Write the grid block of custom.css (removed when no group has a layout). Everything else in the file is left as it was. Every layout is written on the columns its group covers (group_span, from the sizes block of css); a layout in another number of columns (`cols` gives it for a layout that is new, otherwise it is the one css has it in) is put on them first (grid_scale)."""
+    have, sizes = grid_cols(css), sizes_get(css)
+    grids = {k: grid_scale(v, (cols or {}).get(k) or have.get(k, GRID_COLS), group_span(sizes, k))[0] if v and ((cols or {}).get(k) or have.get(k, GRID_COLS)) != group_span(sizes, k) else v for k, v in grids.items()}
     a = css.find(GRID_B1)
     z = css.find(GRID_B2, a) if a >= 0 else -1
     if a >= 0 and z >= 0:
@@ -434,7 +539,7 @@ def grid_put(css, grids):
     grids = {k: v for k, v in grids.items() if v}
     if not grids:
         return css
-    block = "\n".join([GRID_B1] + [grid_rule(k, grids[k]) for k in sorted(grids)] + [GRID_B2]) + "\n"
+    block = "\n".join([GRID_B1] + [grid_rule(k, grids[k], group_span(sizes, k)) for k in sorted(grids)] + [GRID_B2]) + "\n"
     return css.rstrip("\n") + "\n\n" + block
 
 
@@ -444,8 +549,13 @@ def block_again(css, b1, b2, put, data):
     z = css.find(b2, a) if a >= 0 else -1
     if a < 0 or z < 0:
         return css
-    block = put("", data).strip("\n")
-    return css[:a] + block + css[z + len(b2):]
+    # put is given css itself, so the grid block is written on the columns of the sizes block of css (grid_put).
+    full = put(css, data)
+    a2 = full.find(b1)
+    z2 = full.find(b2, a2) if a2 >= 0 else -1
+    if a2 < 0 or z2 < 0:
+        return css
+    return css[:a] + full[a2:z2 + len(b2)] + css[z + len(b2):]
 
 
 def grid_regen():
@@ -484,7 +594,53 @@ def sizes_regen():
         return tx.commit()
 
 
+def columns_regen(tabs=None):
+    """Before edit-mode-77 a group of cards had its width in per cent of its row and its own 24 columns. The first time the panel starts after the update, every such width is put on the columns of its tab (shares_to_columns) and the layout of the cards of the group on the columns the group covers (grid_scale), as one Undo step, so the cards of all groups of a tab share one set of column lines. Returns (written, [(card, how far an edge moved, in columns)])."""
+    # It is done once: an Undo of the step stays undone (the page shows a layout in per cent as before; the next Save of a size puts it on columns).
+    mark = os.path.join(STATE_DIR, "columns-77")
+    if os.path.exists(mark):
+        return False, []
+    with LOCK:
+        css = read(CSS)
+        sizes = sizes_get(css)
+        new_sizes = shares_to_columns(sizes, tabs)
+        if new_sizes == sizes:
+            columns_done(mark)
+            return False, []
+        grids, have = grid_get(css), grid_cols(css)
+        off = []
+        for g, items in grids.items():
+            off += grid_scale(items, have.get(g, GRID_COLS), group_span(new_sizes, g))[1]
+        new = block_again(css, SIZES_B1, SIZES_B2, sizes_put, new_sizes)
+        new = block_again(new, GRID_B1, GRID_B2, grid_put, grids)
+        if sizes_get(new) != new_sizes or set(grid_get(new)) != set(grids):
+            sys.stderr.write("columns: the saved layouts could not be put on the columns of their tab; the old blocks are kept\n")
+            return False, []
+        label = "Groups and cards put on the 24 columns of their tab"
+        if off:
+            label += " (not exact: %s)" % ", ".join("%s %s column" % o for o in off)
+            sys.stderr.write("columns: %s\n" % label)
+        tx = Tx(label)
+        tx.put(CSS, new)
+        done = tx.commit()
+        columns_done(mark)
+        return done, off
+
+
+def columns_done(mark):
+    try:
+        os.makedirs(os.path.dirname(mark), exist_ok=True)
+        with open(mark, "w", encoding="utf-8") as f:
+            f.write("The saved layouts were put on the columns of their tab (edit-mode-77). Delete this file to do it again at the next start.\n")
+    except OSError as e:
+        sys.stderr.write("columns: %r\n" % (e,))
+
+
 def grid_regen_safe():
+    try:
+        columns_regen()
+    except Exception as e:
+        sys.stderr.write("columns: %r\n" % (e,))
     try:
         grid_regen()
     except Exception as e:
@@ -493,9 +649,13 @@ def grid_regen_safe():
         sizes_regen()
     except Exception as e:
         sys.stderr.write("sizes: %r\n" % (e,))
+    try:
+        links_regen()
+    except Exception as e:
+        sys.stderr.write("links: %r\n" % (e,))
 
 
-def grid_items(group, items, ids):
+def grid_items(group, items, ids, cols=GRID_COLS):
     """Check the layout of one group that the dashboard sent and return it cleaned: known cards of the group only, whole numbers inside the grid, and no two cards on the same cells."""
     if not isinstance(items, list) or not 1 <= len(items) <= 60:
         raise Fail("The layout of the group '%s' is not valid." % group)
@@ -508,7 +668,7 @@ def grid_items(group, items, ids):
         if any(isinstance(n, bool) or not isinstance(n, int) for n in nums):
             raise Fail("The layout of the group '%s' is not valid." % group)
         x, y, w, h = nums
-        if x < 0 or w < 1 or x + w > GRID_COLS or y < 0 or h < 1 or h > GRID_MAX_ROWS or y + h > GRID_MAX_BOTTOM:
+        if x < 0 or w < 1 or x + w > cols or y < 0 or h < 1 or h > GRID_MAX_ROWS or y + h > GRID_MAX_BOTTOM:
             raise Fail("A card of the group '%s' is outside the grid." % group)
         out.append({"id": it["id"], "x": x, "y": y, "w": w, "h": h, "lock": bool(it.get("lock"))})
     for i, a in enumerate(out):
@@ -526,14 +686,21 @@ def grids_apply(tx, changes, lines):
     have[GRID_CHARTS] = list(GRAPHS)
     css = tx.get(CSS)
     new = {k: v for k, v in grid_get(css).items() if k in have}
-    drop = []
+    drop, cols = [], {}
     for group, items in changes.items():
         if not isinstance(group, str) or group not in have or group in PROTECTED or not PLAIN_NAME.fullmatch(group) or len(group) > 80:
             raise Fail("A group that was arranged is not on the dashboard any more. Reload the dashboard and try again.")
         if items is None:
             new.pop(group, None)
             continue
-        new[group] = grid_items(group, items, have[group])
+        # A layout comes as a list on 24 columns, or as {"cols": n, "items": [...]} on the n columns its group covers (edit-mode-77).
+        n = GRID_COLS
+        if isinstance(items, dict):
+            n, items = items.get("cols"), items.get("items")
+            if isinstance(n, bool) or not isinstance(n, int) or not 1 <= n <= GRID_COLS or (group == GRID_CHARTS and n != GRID_COLS):
+                raise Fail("The layout of the group '%s' is not valid." % group)
+        cols[group] = n
+        new[group] = grid_items(group, items, have[group], n)
         if group == GRID_CHARTS:
             drop.extend("graph:%s" % i["id"] for i in new[group])
             continue
@@ -545,8 +712,9 @@ def grids_apply(tx, changes, lines):
         if gone:
             sizes_apply(tx, gone, lines)
     css = tx.get(CSS)
-    if grid_get(css) != {k: v for k, v in new.items() if v}:
-        tx.put(CSS, grid_put(css, new))
+    out = grid_put(css, new, cols)
+    if grid_get(css) != grid_get(out) or grid_cols(css) != grid_cols(out):
+        tx.put(CSS, out)
 
 
 COLORS_B1 = "/* >>> homelab colors >>> written by the control panel; change it with Edit on the dashboard */"
@@ -606,7 +774,9 @@ def restyle(tx, fn):
     grids = grid_get(css)
     new_grids = {fn("group:" + k).partition(":")[2]: v for k, v in grids.items()}
     if new_sizes != sizes or new_colors != colors or new_grids != grids:
-        out = grid_put(colors_put(sizes_put(css, new_sizes), new_colors), new_grids)
+        # The layouts are in the columns their old keys had in css; a renamed group keeps its own.
+        old_cols = grid_cols(css)
+        out = grid_put(colors_put(sizes_put(css, new_sizes), new_colors), new_grids, {fn("group:" + k).partition(":")[2]: v for k, v in old_cols.items()})
         tx.put(CSS, out)
 
 

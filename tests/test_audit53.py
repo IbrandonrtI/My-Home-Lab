@@ -20,14 +20,15 @@ class Audit53(base.EditMode):
         self.btn(page, "Save").click()
         page.wait_for_event("load", timeout=20000)
         saved = self.saved_sizes()["group:Network & DNS"]
-        self.assertEqual(saved.get("u"), "%")
-        self.assertLess(abs(saved["w"] - held), 1.01, "what was seen is what was saved")
+        # A group of cards is saved in columns of its tab (edit-mode-77); its share of the row is columns * 100 / 24.
+        self.assertEqual(saved.get("u"), "c")
+        self.assertLess(abs(saved["w"] * 100 / 24 - held), 1.01, "what was seen is what was saved")
         for width in (1200, 1440, 1600, 1920):
             fresh = self.open(width)
             fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
             fresh.add_style_tag(content=self.saved_css())
             fresh.wait_for_timeout(300)
-            self.assertLess(abs(self.share(fresh, GROUP) - saved["w"]), 1.01, "share at %d px" % width)
+            self.assertLess(abs(self.share(fresh, GROUP) - saved["w"] * 100 / 24), 1.01, "share at %d px" % width)
 
     def test_the_share_is_in_whole_per_cent_and_pulling_it_back_gives_the_automatic_width(self):
         page = self.open(1200)

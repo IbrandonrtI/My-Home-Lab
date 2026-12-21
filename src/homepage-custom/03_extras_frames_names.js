@@ -170,8 +170,10 @@
     if (hovered && hovered.getClientRects().length) lock(hovered); else unlock();
   }
   if (window.matchMedia && window.matchMedia("(hover: hover)").matches) {
+    /* A frame keeps the keyboard focus only while the pointer is over it, so the page takes keys and the wheel again when the pointer moves to another part of the page. The frames of the Customize tab are left alone: the control panel holds a sign-in form, and the browser draws its list of saved passwords as a window of its own; moving the pointer onto that list made the page blur the frame, and the list closed at once (run 33, Brave on Windows). The terminal keeps what is typed in it the same way. */
+    var KEEP_FOCUS = "#customize-card iframe, #terminal-card iframe";
     function leave(was) {
-      if (was && document.activeElement === was) { try { was.blur(); } catch (e) {  } }
+      if (was && document.activeElement === was && !(was.matches && was.matches(KEEP_FOCUS))) { try { was.blur(); } catch (e) {  } }
     }
     document.addEventListener("mouseover", function (ev) {
       var over = ev.target && ev.target.closest ? ev.target.closest(LOCKED) : null, now = over ? (over.tagName === "IFRAME" ? over : over.querySelector("iframe")) : null, was = hovered;
@@ -179,7 +181,8 @@
       if (was && was !== now) leave(was);
       sync();
     });
-    root.addEventListener("mouseleave", function () { var was = hovered; hovered = null; leave(was); sync(); });
+    /* The pointer left the page: onto another window, or onto a list the browser draws over it (saved passwords, a select). No frame is blurred then, or that list would close. */
+    root.addEventListener("mouseleave", function () { hovered = null; sync(); });
     window.addEventListener("blur", function () { window.setTimeout(sync, 0); });
     window.addEventListener("focus", function () { window.setTimeout(sync, 0); });
     document.addEventListener("mousedown", function () { window.setTimeout(sync, 0); }, true);
@@ -375,7 +378,8 @@
       if (b && b.scrollTop !== lastBox) b.scrollTop = lastBox;
       asked = mark;
     }
-    window.addEventListener("blur", function () { window.setTimeout(function () { if (frame() && live()) { stolen = Date.now(); restore(); } }, 0); });
+    // A frame that takes the focus while the pointer is over it was clicked by the person (a click inside a frame does not reach this page's listeners), so that counts as touching the page: the sign-in of the control panel kept losing the focus, and the browser's list of saved passwords closed, when it was clicked in the first 12 seconds (run 33).
+    window.addEventListener("blur", function () { window.setTimeout(function () { var f = frame(); if (f && f.matches(":hover")) { touched = true; return; } if (f && live()) { stolen = Date.now(); restore(); } }, 0); });
     document.addEventListener("scroll", function (ev) {
       var t = ev.target === document ? window : ev.target, now = Date.now();
       if (now - asked > 150 && live() && (frame() || now - stolen < 3000)) { if (frame()) stolen = now; restore(); return; }

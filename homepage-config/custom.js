@@ -281,8 +281,10 @@
     if (hovered && hovered.getClientRects().length) lock(hovered); else unlock();
   }
   if (window.matchMedia && window.matchMedia("(hover: hover)").matches) {
+    /* A frame keeps the keyboard focus only while the pointer is over it, so the page takes keys and the wheel again when the pointer moves to another part of the page. The frames of the Customize tab are left alone: the control panel holds a sign-in form, and the browser draws its list of saved passwords as a window of its own; moving the pointer onto that list made the page blur the frame, and the list closed at once (run 33, Brave on Windows). The terminal keeps what is typed in it the same way. */
+    var KEEP_FOCUS = "#customize-card iframe, #terminal-card iframe";
     function leave(was) {
-      if (was && document.activeElement === was) { try { was.blur(); } catch (e) {  } }
+      if (was && document.activeElement === was && !(was.matches && was.matches(KEEP_FOCUS))) { try { was.blur(); } catch (e) {  } }
     }
     document.addEventListener("mouseover", function (ev) {
       var over = ev.target && ev.target.closest ? ev.target.closest(LOCKED) : null, now = over ? (over.tagName === "IFRAME" ? over : over.querySelector("iframe")) : null, was = hovered;
@@ -290,7 +292,8 @@
       if (was && was !== now) leave(was);
       sync();
     });
-    root.addEventListener("mouseleave", function () { var was = hovered; hovered = null; leave(was); sync(); });
+    /* The pointer left the page: onto another window, or onto a list the browser draws over it (saved passwords, a select). No frame is blurred then, or that list would close. */
+    root.addEventListener("mouseleave", function () { hovered = null; sync(); });
     window.addEventListener("blur", function () { window.setTimeout(sync, 0); });
     window.addEventListener("focus", function () { window.setTimeout(sync, 0); });
     document.addEventListener("mousedown", function () { window.setTimeout(sync, 0); }, true);
@@ -486,7 +489,8 @@
       if (b && b.scrollTop !== lastBox) b.scrollTop = lastBox;
       asked = mark;
     }
-    window.addEventListener("blur", function () { window.setTimeout(function () { if (frame() && live()) { stolen = Date.now(); restore(); } }, 0); });
+    // A frame that takes the focus while the pointer is over it was clicked by the person (a click inside a frame does not reach this page's listeners), so that counts as touching the page: the sign-in of the control panel kept losing the focus, and the browser's list of saved passwords closed, when it was clicked in the first 12 seconds (run 33).
+    window.addEventListener("blur", function () { window.setTimeout(function () { var f = frame(); if (f && f.matches(":hover")) { touched = true; return; } if (f && live()) { stolen = Date.now(); restore(); } }, 0); });
     document.addEventListener("scroll", function (ev) {
       var t = ev.target === document ? window : ev.target, now = Date.now();
       if (now - asked > 150 && live() && (frame() || now - stolen < 3000)) { if (frame()) stolen = now; restore(); return; }
@@ -2226,6 +2230,8 @@
   var HINT = "Drag cards or pull their edges. Save keeps it.";
   var SNAP = 12, SNAP_OVER = 40;
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { group: [240, 80], top: [80, 0], link: [80, 32], bgroup: [240, 80] };
+  // The limits of the control panel (SIZE_LIMITS and LINK_H_MIN in 05_layout_cards.py). A link's height is that of its box inside the list item, which has a padding of its own, so it can be lower than 40 (run 33: the panel refused 34 for a link of the Others group).
+  var MINW = 80, MINH = 40, LINK_BOX_MIN = 20;
   // The tabs that only hold links: their groups sit in a grid of columns (see custom.css), and become a row that wraps once one of them has a width of its own.
   var LINK_TAB = '#layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))';
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
@@ -2437,6 +2443,7 @@
   }
   function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0 || gridChanged(); }
   function refresh() {
+    if (typeof gridSpans === "function") gridSpans();
     dirty = mode && !settling && (cardsChanged() || linksChanged() || lkChanged());
     draw();
     westSync();
@@ -2803,7 +2810,7 @@
   }
   function clearSize(n) {
     var f = firstBox(n);
-    ["width", "max-width", "flex", "min-height", "grid-column"].forEach(function (p) { n.style.removeProperty(p); });
+    ["width", "max-width", "flex", "min-height", "grid-column", "--hl-span"].forEach(function (p) { n.style.removeProperty(p); });
     if (f) { f.style.removeProperty("min-height"); f.style.removeProperty("box-sizing"); }
     rowTops();
   }
@@ -2867,12 +2874,23 @@
   // The height shown is that of the outer box, the one the handles sit on, so the number matches what is seen even where the item has padding of its own.
   function visibleH(n) { return Math.round(cssBox(n).height); }
   // A group, or a group of links, is saved as a share of its row, so it looks the same at every width of the window. The groups of links have a gap of 18 px between them that is not part of the share.
-  var SHARE_GAP = 18, SHARE_MIN = 5;
+  // A group of cards is saved in columns of its tab instead (edit-mode-77): the tab has one set of 24 column lines across the row of groups, a group covers a whole number of them, and the grid of its cards uses the same columns (--hl-span, see gridSpan), so cards of different groups that sit on one column line line up. SHARE_COLS must match the panel.
+  var SHARE_GAP = 18, SHARE_MIN = 5, SHARE_COLS = 24, SHARE_COL_MIN = 2;
+  function shareUnit(n) { return kindOf(n) === "group" ? SHARE_COLS : 100; }
   function rowRoom(n) {
     var p = n.parentNode, cs = window.getComputedStyle(p), room = cssBox(p).width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     return Math.max(100, room - (kindOf(n) === "bgroup" ? SHARE_GAP : 0));
   }
-  function shareOf(n, w) { return Math.min(100, Math.max(SHARE_MIN, Math.round(w * 100 / rowRoom(n)))); }
+  function shareOf(n, w) { var u = shareUnit(n); return Math.min(u, Math.max(u === SHARE_COLS ? SHARE_COL_MIN : SHARE_MIN, Math.round(w * u / rowRoom(n)))); }
+  // The width a share gives, in CSS pixels, and the columns a group of cards then covers (read by its grid).
+  function shareWidth(n, share) { return share * rowRoom(n) / shareUnit(n); }
+  // A group of cards gets the same width as its saved rule (a share of the row in columns, not a number of pixels), so Edit mode and the saved page put it on the same column lines.
+  function showShare(n, share) {
+    showSize(n, shareWidth(n, share), 0);
+    if (kindOf(n) !== "group") return;
+    n.style.setProperty("width", "calc((100%) * " + share + " / " + SHARE_COLS + ")", "important");
+    n.style.setProperty("--hl-span", String(share));
+  }
   function shareKind(n) { var k = kindOf(n); return k === "group" || k === "bgroup"; }
   // When the groups flow in rows that wrap (on the normal page already, or once a group is resized in Edit mode), a group without a width of its own stretches to fill its row. So that the groups stay where the normal page has them, and only the group that is pulled changes, every group keeps the width it has on the normal page, measured in the layout the normal page has (normalFree). Such a width is not a change until a group is resized; then all of them are saved with it, so the page looks the same after Save.
   // On a page whose groups sit in the two-column layout, the widths are only kept when a group is resized (force), because a width of its own takes a group out of that layout (edit-mode-74).
@@ -2903,9 +2921,9 @@
     });
     function put(round) {
       todo.forEach(function (t) {
-        var share = Math.max(SHARE_MIN, Math.min(100, round(t.w * 100 / t.room + (round === Math.floor ? 0.01 : 0))));
-        showSize(t.g, share * t.room / 100, 0);
-        sized[t.key] = { w: share * t.room / 100 };
+        var u = shareUnit(t.g), share = Math.max(u === SHARE_COLS ? SHARE_COL_MIN : SHARE_MIN, Math.min(u, round(t.w * u / t.room + (round === Math.floor ? 0.01 : 0))));
+        showShare(t.g, share);
+        sized[t.key] = { w: share * t.room / u };
       });
     }
     var tops = todo.map(function (t) { return Math.round(cssBox(t.g).top); });
@@ -2917,7 +2935,9 @@
   function shareFix(n) {
     var cur = sized[n.getAttribute("data-hl-size")];
     if (!shareKind(n) || !cur || typeof cur.w !== "number") return;
-    showSize(n, Math.round(shareOf(n, cur.w) * rowRoom(n) / 100), 0);
+    // A group of cards takes its width in columns exactly (not rounded to the pixel), so it starts and ends on the column lines of its tab.
+    if (kindOf(n) === "group") showShare(n, shareOf(n, cur.w));
+    else showSize(n, Math.round(shareOf(n, cur.w) * rowRoom(n) / 100), 0);
   }
   function sizesOut() {
     var out = {};
@@ -2925,9 +2945,21 @@
       var v = sized[key], el = null;
       if (v && typeof v === "object" && typeof v.w === "number" && (key.indexOf("group:") === 0 || key.indexOf("bgroup:") === 0)) {
         Array.prototype.some.call(document.querySelectorAll("[data-hl-size]"), function (n) { if (n.getAttribute("data-hl-size") === key) { el = n; return true; } return false; });
-        if (el) { v = { w: shareOf(el, v.w), u: "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
+        if (el) { v = { w: shareOf(el, v.w), u: kindOf(el) === "group" ? "c" : "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
       }
-      out[key] = v;
+      out[key] = inLimits(key, v);
+    });
+    return out;
+  }
+  // Every size sent is a whole number inside the limits of the control panel, so a Save is never refused for a size the page itself made (a fraction, or a link box lower than 40).
+  function inLimits(key, v) {
+    if (!v || typeof v !== "object" || /^l?flow:/.test(key)) return v;
+    var out = {}, link = key.indexOf("link:") === 0;
+    Object.keys(v).forEach(function (d) {
+      var x = v[d];
+      if (typeof x === "number" && d === "w" && v.u !== "%" && v.u !== "c") x = Math.min(MAXW, Math.max(MINW, Math.round(x)));
+      else if (typeof x === "number" && d === "h") x = Math.min(MAXH, Math.max(link ? LINK_BOX_MIN : MINH, Math.round(x)));
+      out[d] = x;
     });
     return out;
   }
@@ -3032,14 +3064,15 @@
     if (!d.on) return;
     d.ghost.remove();
     document.documentElement.classList.remove("hl-dragmode");
-    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh, d.put ? d.put.shown : 0);
+    // The height noted is that of the item's box (fitHeight takes away what the item shows above it), so it is compared with the box at the start: a pull that ends where it began is no change (run 33: a link pulled back to its own height was saved as 34 px).
+    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh - (d.extra || 0), d.put ? d.put.shown : 0);
     if (d.w) shareFix(d.el);
     if (d.nb && d.nbn !== undefined) {
       // The two groups keep the share of the row they had together, so the saved shares add up to the same row and the right edge stays.
       var both = shareOf(d.nb, d.nbw) + shareOf(d.el, d.sw), mine = sized[d.el.getAttribute("data-hl-size")];
-      var nbw = mine && typeof mine.w === "number" ? Math.max(SHARE_MIN, both - shareOf(d.el, mine.w)) * rowRoom(d.nb) / 100 : d.nbn;
-      showSize(d.nb, Math.round(nbw), 0);
-      noteSize(d.nb, Math.round(nbw), undefined, d.nbw, 0, nbw);
+      var nbs = mine && typeof mine.w === "number" ? Math.max(SHARE_COL_MIN, both - shareOf(d.el, mine.w)) : null, nbw = nbs !== null ? shareWidth(d.nb, nbs) : d.nbn;
+      if (nbs !== null) showShare(d.nb, nbs); else showSize(d.nb, Math.round(nbw), 0);
+      noteSize(d.nb, nbs !== null ? nbw : Math.round(nbw), undefined, d.nbw, 0, nbw);
       delete snapped[d.nb.getAttribute("data-hl-size")];
     }
     noteFlow(d.el);
@@ -3178,6 +3211,8 @@
     if (!useW && !useH) return;
     if (west) dx = -dx;
     if (north) dy = -dy;
+    // A group of cards is as wide as a whole number of columns of its tab, so an arrow key on its side makes it one column wider or narrower (a step of 20 px was less than half a column and always rounded back).
+    if (useW && k === "group") dx = (dx > 0 ? 1 : -1) * rowRoom(n) / SHARE_COLS;
     var flowed = useW && flowOn(n);
     var w = useW ? Math.min(MAXW, Math.max(fl[0], whole(r.width) + dx)) : undefined;
     var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n))), whole(r.height) + dy)) : undefined;
@@ -3198,8 +3233,8 @@
     if (nb && put) {
       // As with the pointer: the group on the left gives up the room, and the two keep their share of the row together.
       var both = shareOf(nb, nbw) + shareOf(n, sw), mine = sized[n.getAttribute("data-hl-size")];
-      var nw2 = Math.round(Math.max(SHARE_MIN, both - shareOf(n, mine && typeof mine.w === "number" ? mine.w : w)) * rowRoom(nb) / 100);
-      showSize(nb, nw2, 0);
+      var nbs2 = Math.max(SHARE_COL_MIN, both - shareOf(n, mine && typeof mine.w === "number" ? mine.w : w)), nw2 = shareWidth(nb, nbs2);
+      showShare(nb, nbs2);
       noteSize(nb, nw2, undefined, nbw, 0, nw2);
       delete snapped[nb.getAttribute("data-hl-size")];
     }
@@ -3965,39 +4000,60 @@
     }
     return b;
   }
-  // The two buttons of a group stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add" and "Edit", then "+" and "Edit". The full words stay in the label for screen readers.
-  var TIERS = [["+ Add link", "Edit group"], ["+ Add", "Edit"], ["+", "Edit"]];
+  // The three buttons of a group (+ Add link, Same size, Edit group, from the right) stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add", "Same" and "Edit", then "+", "Same" and "Edit". The full words stay in the label for screen readers.
+  var TIERS = [["+ Add link", "Same size", "Edit group"], ["+ Add", "Same", "Edit"], ["+", "Same", "Edit"]];
   var NAME_MIN = 100;  // a name cut shorter than this shows only a few letters, so the buttons go to a line of their own instead
-  function fit(g, a, e, grip) {
+  function fit(g, a, e, grip, m) {
     var h = g.querySelector(".bookmark-group-name"), r = document.createRange(), end = 0, i;
     g.classList.remove("hl-lwrap");
     if (h) h.classList.remove("hl-nocount");
-    a.style.removeProperty("top");
-    e.style.removeProperty("top");
+    [a, m, e].forEach(function (b) { b.style.removeProperty("top"); });
     if (h) {
       h.classList.remove("hl-trim");
       r.selectNodeContents(h);
       end = r.getBoundingClientRect().right;
     }
+    function words(t) { [a, m, e].forEach(function (b, k) { if (b.textContent !== t[k]) b.textContent = t[k]; }); }
+    function line(right) {
+      a.style.right = right + "px";
+      m.style.right = (right + a.offsetWidth + 8) + "px";
+      e.style.right = (right + a.offsetWidth + 8 + m.offsetWidth + 8) + "px";
+    }
+    g.classList.remove("hl-lsame-under");
+    var base = 44 + (grip ? grip.offsetWidth + 8 : 0);
     for (i = 0; i < TIERS.length; i++) {
-      if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
-      if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
-      var base = 44 + (grip ? grip.offsetWidth + 8 : 0);
-      a.style.right = base + "px";
-      e.style.right = (base + a.offsetWidth + 8) + "px";
+      words(TIERS[i]);
+      line(base);
       if (e.getBoundingClientRect().left >= end + 40) break;
+    }
+    // No room for the three buttons beside the name, but room for + Add link and Edit group: those two stay on the line of the name, as they were before Same size was added (run 33), and Same size goes on a line of its own under the name, at the right.
+    if (h && i === TIERS.length) {
+      for (i = 0; i < TIERS.length; i++) {
+        words(TIERS[i]);
+        a.style.right = base + "px";
+        e.style.right = (base + a.offsetWidth + 8) + "px";
+        if (e.getBoundingClientRect().left >= end + 40) break;
+      }
+      if (i < TIERS.length) {
+        if (m.textContent !== TIERS[0][1]) m.textContent = TIERS[0][1];
+        g.classList.add("hl-lsame-under");
+        var zz = pageZoom();
+        m.style.setProperty("top", (Math.ceil((h.getBoundingClientRect().bottom - g.getBoundingClientRect().top) / zz) + 6) + "px");
+        m.style.right = "14px";
+        if (h.title) h.removeAttribute("title");
+        return;
+      }
+      words(TIERS[TIERS.length - 1]);
+      line(base);
     }
     // In a group so narrow that even the shortest buttons would leave the name less than NAME_MIN, the buttons go on a line of their own under the name, so the name shows in full (edit-mode-72; at 260 pixels it had been cut to a few letters).
     if (h && e.getBoundingClientRect().left < end + 40 && e.getBoundingClientRect().left - h.getBoundingClientRect().left - 12 < NAME_MIN * pageZoom()) {
       g.classList.add("hl-lwrap");
       var z = pageZoom(), gr = g.getBoundingClientRect(), top = Math.ceil((h.getBoundingClientRect().bottom - gr.top) / z) + 6;
-      a.style.setProperty("top", top + "px");
-      e.style.setProperty("top", top + "px");
+      [a, m, e].forEach(function (b) { b.style.setProperty("top", top + "px"); });
       for (i = 0; i < TIERS.length; i++) {
-        if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
-        if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
-        a.style.right = "14px";
-        e.style.right = (14 + a.offsetWidth + 8) + "px";
+        words(TIERS[i]);
+        line(14);
         if (e.getBoundingClientRect().left >= g.getBoundingClientRect().left + 8 * z) break;
       }
       r.selectNodeContents(h);
@@ -4020,15 +4076,54 @@
       h.title = bname(g);
     } else if (h && h.title) h.removeAttribute("title");
   }
+  // Same size for a group of links, the way it works for the cards of a group (gridSame): links that sit side by side share the width of their row equally, which for a list of links means the equal columns of the list, so every width of its own is taken away; and every link takes the height of the tallest link, so none is shorter than its content. It is a change like a pull: Save keeps it, Cancel takes it back, and Undo in the panel takes a Save back.
+  function linkSame(name) {
+    if (!mode || busy || waiting()) return;
+    var g = bgroups().filter(function (x) { return bname(x) === name; })[0];
+    var lis = g ? bmarks(g).filter(function (li) { return kindOf(li) === "link"; }) : [];
+    if (!lis.length) return;
+    // The height to give is that of the tallest link as it is shown now (its own height, pulled or saved, counts), as for the cards.
+    var tall = Math.ceil(Math.max.apply(null, lis.map(function (li) { return cssBox(li).height; })) - 0.02);
+    // Then every size is taken away, the saved one too (it steps aside, as after a double click), and it is noted which links had one: only those, and the links that get a height, are a change.
+    var had = lis.map(function (li) {
+      var key = li.getAttribute("data-hl-size"), pulled = !!sized[key];
+      clearSize(li);
+      var a = cssBox(li);
+      li.setAttribute("data-hl-reset", "1");
+      greset[key] = true;
+      var b = cssBox(li);
+      return pulled || Math.abs(a.width - b.width) >= 0.5 || Math.abs(a.height - b.height) >= 0.5;
+    });
+    var ul = listOfLinks(g);
+    if (ul && ul.hasAttribute("data-hl-flow")) { ul.removeAttribute("data-hl-flow"); ul.style.removeProperty("--hl-n"); ul.style.removeProperty("--hl-m"); }
+    var nat = lis.map(function (li) { return naturalHeight(li); });
+    tall = Math.max(tall, Math.ceil(Math.max.apply(null, nat) - 0.02));
+    lis.forEach(function (li, i) {
+      var key = li.getAttribute("data-hl-size"), h = tall - nat[i] < 1 ? null : fitHeight(li, tall);
+      if (h === null && !had[i]) {
+        li.removeAttribute("data-hl-reset");
+        delete greset[key];
+        delete sized[key];
+        return;
+      }
+      sized[key] = { w: null, h: h };
+    });
+    rowTops();
+    discard = 0;
+    refresh();
+  }
   function linkDecorate() {
     bgroups().forEach(function (g) {
       var n = bname(g), known = !!linkGroup(n);
-      ["hl-gadd hl-gadd-solo hl-ladd", "hl-gadd hl-gedit"].forEach(function (cls) {
+      ["hl-gadd hl-gadd-solo hl-ladd", "hl-gadd hl-lsame", "hl-gadd hl-gedit"].forEach(function (cls) {
         var cur = g.querySelector(":scope > ." + cls.split(" ").join("."));
         if (!known && cur) cur.remove();
       });
       if (!known) return;
-      var a = pill(g, "hl-gadd hl-gadd-solo hl-ladd", "+ Add link", addLink), e = pill(g, "hl-gadd hl-gedit", "Edit group", editGroup);
+      var a = pill(g, "hl-gadd hl-gadd-solo hl-ladd", "+ Add link", addLink), e = pill(g, "hl-gadd hl-gedit", "Edit group", editGroup), m = pill(g, "hl-gadd hl-lsame", "Same size", linkSame);
+      m.setAttribute("data-group", n);
+      m.setAttribute("aria-label", "Give the links of " + n + " the same size");
+      m.title = "Give the links of this group the same size: the links of a row share its width, and all take the height of the tallest link";
       a.setAttribute("data-group", n);
       a.setAttribute("aria-label", "Add a link to " + n);
       e.setAttribute("data-group", n);
@@ -4048,7 +4143,7 @@
       g.setAttribute("data-hl-move", pin ? "0" : "1");
       // A group of links only has a size of its own on a tab that holds nothing but links (see LINK_TAB); its links have one anywhere.
       sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) && !pin ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
-      fit(g, a, e, gg);
+      fit(g, a, e, gg, m);
       bmarks(g).forEach(function (li) {
         var name = bmName(li), can = !!linkByName(name), pen = li.querySelector(":scope > .hl-bedit");
         li.setAttribute("data-hl-move", can ? "1" : "0");
@@ -5162,7 +5257,8 @@
     if (a) b.style.right = (parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8) + "px";
   }
   // ---- Grid editor: the cards of every group, and the row of charts on the Stats tab, laid out by GridStack ----
-  // GridStack is loaded from the control panel while Edit mode is open, and is never part of the normal page. What it shows is saved by the panel as plain CSS Grid rules (24 columns, rows of 5 pixels), so the saved layout needs no script.
+  // GridStack is loaded from the control panel while Edit mode is open, and is never part of the normal page. What it shows is saved by the panel as plain CSS Grid rules (rows of 5 pixels), so the saved layout needs no script.
+  // Columns (edit-mode-77): a tab has one set of 24 column lines across its row of groups. A group with a width of its own covers a whole number of them (--hl-span, written by the panel), and its cards are laid out on those same columns, so a card of one group on a column line lines up with a card of another group on that line. A group without a width (and the row of charts) has all 24. L.cols is the number of columns of a list.
   var GRID = { cols: 24, row: 5, gap: 4, min: 80 }, GRID_CHARTS = "@charts", GRID_CHART_IDS = ["docker-cpu", "docker-mem", "temp", "plays"];
   var GRID_ICONS = {
     lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
@@ -5177,6 +5273,31 @@
   function gridTab() { return gridCandidates().length > 0; }
   function gridActive() { return gridLists.length > 0; }
   function gridWide() { return !window.matchMedia(NARROW).matches; }
+  // The columns of its tab a group covers: its width in columns, or all of them.
+  function gridSpan(g) {
+    var v = g ? parseInt(window.getComputedStyle(g).getPropertyValue("--hl-span"), 10) : NaN;
+    return v >= 1 && v <= GRID.cols ? v : GRID.cols;
+  }
+  // The columns of a list: those of its saved layout, or those its group covers.
+  function gridColsOf(ul) {
+    var cs = window.getComputedStyle(ul);
+    if (cs.getPropertyValue("--hl-grid").trim() === "1" && cs.display === "grid") {
+      var n = cs.gridTemplateColumns.trim().split(/\s+/).length;
+      if (n >= 1 && n <= GRID.cols) return n;
+    }
+    return gridSpan(ul.closest(".services-group"));
+  }
+  // The cards of a layout of `have` columns on `want` columns: every edge goes to the nearest column line, so cards that touch still touch and none overlap. Must match grid_scale of the panel.
+  function gridScale(items, have, want) {
+    return items.map(function (it) {
+      var x = Math.min(want - 1, Math.round(it.x * want / have)), r = Math.min(want, Math.max(x + 1, Math.round((it.x + it.w) * want / have)));
+      var o = {};
+      Object.keys(it).forEach(function (k) { o[k] = it[k]; });
+      o.x = x;
+      o.w = r - x;
+      return o;
+    });
+  }
 
   // The charts of the Stats tab that can be arranged: the four that are drawn, once there is data for them.
   function gridChartCards() {
@@ -5196,10 +5317,10 @@
       if (!n || !gi || gi.locked || !ul || !cards.length || ul.querySelectorAll(":scope > li").length !== cards.length) return;
       if (!cards.every(function (c) { return c.id && /^[A-Za-z0-9_-]+$/.test(c.id) && !locked[c.getAttribute("data-name")]; })) return;
       if (gridPlayerShut() && cards.some(function (c) { return c.id === GRID_PLAYER; })) return;
-      out.push({ name: n, ul: ul, cards: cards });
+      out.push({ name: n, ul: ul, cards: cards, cols: gridColsOf(ul) });
     });
     var charts = gridChartCards();
-    if (charts.length) out.push({ name: GRID_CHARTS, charts: true, box: document.getElementById("hl-graphs"), cards: charts });
+    if (charts.length) out.push({ name: GRID_CHARTS, charts: true, box: document.getElementById("hl-graphs"), cards: charts, cols: GRID.cols });
     return out;
   }
 
@@ -5235,7 +5356,7 @@
   // Boxes are read in CSS pixels (cssBox), the unit of the rows: on a page zoomed to fit the screen (0.9 or 1.1) the zoomed boxes had given every card about 10 % fewer or more rows (edit-mode-74).
   function gridMeasure(L) {
     var g = GRID, base = L.box || L.ul, r = cssBox(base), saved = window.getComputedStyle(base).getPropertyValue("--hl-grid").trim() === "1";
-    var cw = (saved ? r.width : r.width + 2 * g.gap) / g.cols, ox = saved ? r.left + g.gap : r.left, oy = saved && L.charts ? r.top + g.gap : r.top;
+    var cw = (saved ? r.width : r.width + 2 * g.gap) / L.cols, ox = saved ? r.left + g.gap : r.left, oy = saved && L.charts ? r.top + g.gap : r.top;
     L.saved = saved;
     // A chart is measured where it is, before it is put into an item of its own; the lock of a chart is on the chart, the lock of a card on its list item.
     var pairs = L.pairs || L.cards.map(function (li) { return { el: li, card: li.firstElementChild }; });
@@ -5249,12 +5370,12 @@
       var li = p.el, card = p.card, b = cssBox(card || li);
       var minW = Math.max(1, Math.ceil((g.min + 2 * g.gap) / cw)), minH = Math.max(1, Math.ceil(((card ? gridNatural(card) : b.height) + 2 * g.gap) / g.row));
       var it = { el: li, minW: minW, minH: minH, lock: window.getComputedStyle(L.charts ? card : li).getPropertyValue("--hl-lock").trim() === "1" };
-      if (!b.width || !b.height) { it.w = Math.min(g.cols, 12); it.h = minH; it.auto = true; return it; }
+      if (!b.width || !b.height) { it.w = Math.min(L.cols, Math.ceil(L.cols / 2)); it.h = minH; it.auto = true; return it; }
       // A card of a saved layout is put where its saved rule puts it (grid-column and grid-row, in whole columns and rows). Measured in pixels, a card on a zoomed page could come out half a row off and be shown one row lower than saved (Continue Watching at 1920 px, run 31).
-      var at = L.saved && !L.charts ? gridSavedPlace(li) : null;
+      var at = L.saved && !L.charts ? gridSavedPlace(li, L.cols) : null;
       if (at) { it.x = at[0]; it.w = Math.max(minW, at[1]); it.y = at[2]; it.h = Math.max(minH, at[3]); return it; }
-      it.w = Math.min(g.cols, Math.max(minW, Math.round((b.width + 2 * g.gap) / cw)));
-      it.x = Math.min(g.cols - it.w, Math.max(0, Math.round((b.left - ox) / cw)));
+      it.w = Math.min(L.cols, Math.max(minW, Math.round((b.width + 2 * g.gap) / cw)));
+      it.x = Math.min(L.cols - it.w, Math.max(0, Math.round((b.left - ox) / cw)));
       it.y = Math.max(0, Math.round((b.top - oy) / g.row));
       it.h = Math.max(minH, Math.round((b.height + 2 * g.gap) / g.row));
       return it;
@@ -5262,10 +5383,10 @@
   }
 
   // The place a saved rule gives a card: [x, w, y, h] from "grid-column: x+1 / span w; grid-row: y+1 / span h", or null when the card has no such rule.
-  function gridSavedPlace(li) {
+  function gridSavedPlace(li, cols) {
     var cs = window.getComputedStyle(li), num = function (v) { return /^\d+$/.test(v) ? parseInt(v, 10) : NaN; }, span = function (v) { var m = /^span (\d+)$/.exec(v); return m ? parseInt(m[1], 10) : NaN; };
     var c0 = num(cs.gridColumnStart), w = span(cs.gridColumnEnd), r0 = num(cs.gridRowStart), h = span(cs.gridRowEnd);
-    if (!(c0 >= 1 && w >= 1 && r0 >= 1 && h >= 1) || c0 - 1 + w > GRID.cols) return null;
+    if (!(c0 >= 1 && w >= 1 && r0 >= 1 && h >= 1) || c0 - 1 + w > cols) return null;
     return [c0 - 1, w, r0 - 1, h];
   }
 
@@ -5361,7 +5482,7 @@
     });
     if (!L.charts) { panel.style.setProperty("overflow", "clip", "important"); gridSameButton(L); }
     L.gs = window.GridStack.init({
-      column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
+      column: L.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
       handle: ".hl-cgrip", draggable: { handle: ".hl-cgrip", appendTo: "body", scroll: false }, resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
     }, L.ul);
     L.gs.on("dragstart resizestart", function (e, el) {
@@ -5437,17 +5558,47 @@
   }
 
   // The Same size button of a group sits between its Add card and Edit group buttons while the grid editor holds the group.
-  function gridSameButton(L) {
-    var g = L.ul.closest(".services-group");
+  function gridSameButton(L) { gridSameFor(L.ul.closest(".services-group"), L.name); }
+  function gridSameFor(g, name) {
     if (!g || g.querySelector(":scope > .hl-gsame")) return;
     var b = el("button", "hl-gbtn hl-gsame", "Same size"), a = g.querySelector(":scope > .hl-gadd");
     b.type = "button";
     b.title = "Give the cards of this group the same size: the cards of a row share its width, and all take the height of the tallest card";
-    b.setAttribute("aria-label", "Give the cards of " + L.name + " the same size");
-    b.addEventListener("click", function () { gridSame(L); });
+    b.setAttribute("aria-label", "Give the cards of " + name + " the same size");
+    b.addEventListener("click", function () { gridSameClick(name); });
     g.appendChild(b);
     b.style.right = (a ? parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8 : 62) + "px";
     gridEditAfter(g);
+  }
+  // The group is looked up when the button is pressed, because the grid is built again when a tab or the player changes.
+  function gridSameClick(name) {
+    var L = gridLists.filter(function (x) { return x.name === name && !x.charts; })[0];
+    if (L) { gridSame(L); return; }
+    // While the Navidrome player is closed its group keeps the layout of Homepage and the grid leaves it (edit-mode-74), so Same size opens the player first; the grid then takes the group, and Same size is done there. The grid is built again for that, so nothing may be unsaved.
+    if (!mode || busy || !gridPlayerShut()) return;
+    if (dirty) { say("Save or cancel first: Same size opens the player of this group, and the grid is built again for it.", true); return; }
+    // The arrow of the player opens it and remembers the choice, as when it is pressed; a page without the arrow is opened the same way by hand.
+    var open = document.querySelector("#" + GRID_PLAYER + " .hl-shrink");
+    if (open) open.click();
+    else {
+      try { window.localStorage.setItem("hl-player-shrunk", "0"); } catch (e) { /* the choice is only not remembered */ }
+      document.documentElement.classList.remove("hl-player-min");
+    }
+    var tries = 0;
+    (function look() {
+      var M = gridLists.filter(function (x) { return x.name === name && !x.charts; })[0];
+      if (M) { gridSame(M); return; }
+      if (++tries < 50 && mode) window.setTimeout(look, 100);
+    })();
+  }
+  // Every group has Same size: the group of the player has it while the player is closed too.
+  function gridSameShut() {
+    if (!mode || !gridWide() || !gridPlayerShut()) return;
+    groups().forEach(function (g) {
+      if (!g.querySelector("#" + GRID_PLAYER) || gridLists.some(function (L) { return L.ul && L.ul.closest(".services-group") === g; })) return;
+      var n = gname(g), gi = groupInfo(n);
+      if (n && gi && !gi.locked) gridSameFor(g, n);
+    });
   }
   // Edit group moves left of the button next to it.
   function gridEditAfter(g) {
@@ -5468,7 +5619,7 @@
     rows.forEach(function (row) {
       var k = row.items.length, x = 0;
       row.items.sort(function (a, b) { return a.x - b.x; }).forEach(function (n, i) {
-        var w = Math.floor(GRID.cols / k) + (i < GRID.cols % k ? 1 : 0);
+        var w = Math.floor(L.cols / k) + (i < L.cols % k ? 1 : 0);
         L.gs.update(n.el, { x: x, y: y, w: w, h: h });
         L.touched[gridKey(n.el)] = true;
         x += w;
@@ -5483,7 +5634,7 @@
   function gridFitSoon(L, lis, was) {
     window.setTimeout(function () {
       if (gridLists.indexOf(L) < 0) return;
-      var g = GRID, z = parseFloat(window.getComputedStyle(document.documentElement).zoom) || 1, cw = L.ul.getBoundingClientRect().width / z / g.cols, changed = false;
+      var g = GRID, z = parseFloat(window.getComputedStyle(document.documentElement).zoom) || 1, cw = L.ul.getBoundingClientRect().width / z / L.cols, changed = false;
       lis.forEach(function (li) {
         var card = li && li.firstElementChild, n = li && li.gridstackNode;
         if (!card || !n || n.locked) return;
@@ -5493,8 +5644,8 @@
         var frameW = card.offsetWidth - card.clientWidth, frameH = card.offsetHeight - card.clientHeight;
         var left = !!was && n.x !== was.x && n.x + n.w === was.x + was.w, up = !!was && n.y !== was.y && n.y + n.h === was.y + was.h;
         // past the edge of the group it grows on the other side as well
-        var w = Math.min(g.cols, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
-        var x = left ? Math.max(0, n.x + n.w - w) : Math.min(n.x, g.cols - w), y0 = n.y, h0 = n.h;
+        var w = Math.min(L.cols, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
+        var x = left ? Math.max(0, n.x + n.w - w) : Math.min(n.x, L.cols - w), y0 = n.y, h0 = n.h;
         // The width is given back first, so the height is measured with the text at that width (at the narrow width it wraps more and asks for more height than it needs). GridStack animates the width, so the animation is off while it is measured.
         var tr = li.style.getPropertyValue("transition"), trp = li.style.getPropertyPriority("transition"), wide = w !== n.w;
         if (wide) { li.style.setProperty("transition", "none", "important"); L.gs.update(li, { x: x, w: w }); changed = true; }
@@ -5579,8 +5730,30 @@
     out.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
     return out;
   }
-  function gridBase() { gridLists.forEach(function (L) { L.start = JSON.stringify(gridLayout(L)); }); }
-  function gridDiffers(L) { return JSON.stringify(gridLayout(L)) !== L.start; }
+  function gridBase() { gridLists.forEach(function (L) { L.start = JSON.stringify(gridLayout(L)); L.startCols = L.cols; }); }
+  function gridDiffers(L) { return L.cols !== L.startCols || JSON.stringify(gridLayout(L)) !== L.start; }
+  // A group that was made wider or narrower in Edit mode covers another number of columns of its tab: its cards are put on them (gridScale), so they keep their place in the group, as the panel does with a layout it has not been sent. The starting point (for Reset of a card) goes with them. A list without a saved layout shows the layout of Homepage after Save, so for it this is no change.
+  function gridSpans() {
+    if (!gridActive() || rz) return;
+    gridLists.forEach(function (L) {
+      if (L.charts || !L.gs) return;
+      var want = gridSpan(L.ul.closest(".services-group"));
+      if (want === L.cols) return;
+      var have = L.cols, at = {};
+      gridScale(gridLayout(L), have, want).forEach(function (it) { at[it.id] = it; });
+      L.cols = want;
+      L.start = JSON.stringify(gridScale(JSON.parse(L.start), have, want));
+      if (!L.saved && !L.wiped && L.startCols === have) L.startCols = want;
+      if (L.gs.engine) L.gs.engine._layouts = undefined;
+      L.gs.column(want, function (column, old, nodes, rest) {
+        rest.forEach(function (n) { var it = at[gridKey(n.el)]; if (it) { n.x = it.x; n.w = it.w; } nodes.push(n); });
+        rest.length = 0;
+      });
+      gridNodes(L).forEach(function (li) { var it = at[gridKey(li)], n = li.gridstackNode; if (it && n && (n.x !== it.x || n.w !== it.w)) L.gs.update(li, { x: it.x, w: it.w }); });
+      gridDlKeep(L);
+      gridHeightFollow(L.gs);
+    });
+  }
   // A list whose saved layout was taken away with Reset grid (wiped) is a change even when no card was moved after it.
   function gridChanged() { return gridLists.some(function (L) { return L.wiped || gridDiffers(L); }); }
 
@@ -5632,8 +5805,8 @@
     var L = gridLists.filter(function (x) { return x.ul === li.parentNode; })[0], n = li.gridstackNode;
     if (!L) return true;
     if (n.locked) { say("This card is locked. Unlock it to move it.", true); return true; }
-    if (e.shiftKey) { L.gs.update(li, { w: Math.min(GRID.cols - n.x, Math.max(n.minW || 1, n.w + step[0])), h: Math.max(n.minH || 1, n.h + step[1]) }); gridFitSoon(L, [li]); }
-    else L.gs.update(li, { x: Math.min(GRID.cols - n.w, Math.max(0, n.x + step[0])), y: Math.max(0, n.y + step[1]) });
+    if (e.shiftKey) { L.gs.update(li, { w: Math.min(L.cols - n.x, Math.max(n.minW || 1, n.w + step[0])), h: Math.max(n.minH || 1, n.h + step[1]) }); gridFitSoon(L, [li]); }
+    else L.gs.update(li, { x: Math.min(L.cols - n.w, Math.max(0, n.x + step[0])), y: Math.max(0, n.y + step[1]) });
     L.touched[gridKey(li)] = true;
     gp.focus();
     say("Now at column " + (li.gridstackNode.x + 1) + ", row " + (li.gridstackNode.y + 1) + ", " + li.gridstackNode.w + " columns wide.");
@@ -5645,8 +5818,10 @@
     var out = {};
     gridLists.forEach(function (L) {
       // After Reset grid the saved layout is removed (null); a card moved or resized after it is saved as a new layout.
-      if (L.wiped) out[L.name] = gridDiffers(L) ? gridLayout(L) : null;
-      else if (gridDiffers(L)) out[L.name] = gridLayout(L);
+      // A layout is sent with the number of columns it is laid out on (the row of charts always has 24).
+      var lay = L.charts ? gridLayout(L) : { cols: L.cols, items: gridLayout(L) };
+      if (L.wiped) out[L.name] = gridDiffers(L) ? lay : null;
+      else if (gridDiffers(L)) out[L.name] = lay;
     });
     return out;
   }
@@ -5790,6 +5965,7 @@
     });
   }
   function gridDraw() {
+    gridSameShut();
     if (!gridMore) return;
     var here = mode && gridTab();
     var saved = gridLists.some(function (L) { return L.saved; });

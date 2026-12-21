@@ -408,6 +408,18 @@ class Sizes(unittest.TestCase):
         """Sizes as the classic editor saved them before it was removed (edit-mode-74): they are only written this way now, never through the dashboard."""
         self.p.write_atomic(self.p.CSS, self.p.sizes_put(self.p.read(self.p.CSS), sizes))
 
+    def first_start(self):
+        """The panel module is shared by the tests: each start-up test starts as a panel that never put its layouts on the columns of their tab (columns_regen runs once)."""
+        mark = os.path.join(self.p.STATE_DIR, "columns-77")
+        if os.path.exists(mark):
+            os.remove(mark)
+
+    def on_columns(self, sizes):
+        """The sizes of the block after the first start of edit-mode-77: Files & Photos, alone in its row at 49 %, covers 12 of the 24 columns of its tab."""
+        out = dict(sizes)
+        out["group:Files & Photos"] = {"w": 12, "h": None, "u": "c"}
+        return out
+
     def old_sizes(self):
         """A sizes block as the version before edit-mode-72 wrote it (from 701 pixels), with a card, a group share, a row that wraps, a chart, a group of links and the clock."""
         sizes = {"card:metube-card": {"w": 726, "h": None}, "card:jellyfin-card": {"w": 758, "h": 413}, "group:Files & Photos": {"w": 49, "h": None, "u": "%"},
@@ -450,31 +462,34 @@ class Sizes(unittest.TestCase):
         before = sizes[:a] + grid + "\n\n" + sizes[a:] + "\n/* the user's rules after the blocks */\n"
         with open(self.p.CSS, "w") as f:
             f.write(before)
+        self.first_start()
         self.p.grid_regen_safe()
         css = self.p.read(self.p.CSS)
         self.assertNotIn("701px", css)
         self.assertLess(css.index(self.p.GRID_B1), css.index(self.p.SIZES_B1), "the blocks stay where they were")
         self.assertTrue(css.endswith("/* the user's rules after the blocks */\n"))
-        self.assertEqual((self.p.grid_get(css), self.p.sizes_get(css)), (self.p.grid_get(before), self.p.sizes_get(before)))
+        self.assertEqual((self.p.grid_get(css), self.p.sizes_get(css)), (self.p.grid_get(before), self.on_columns(self.p.sizes_get(before))),
+                         "every size is kept; the share of a group is put on the columns of its tab (Network & DNS has no width, so its layout keeps its 24 columns)")
         time.sleep(0.01)
-        self.assertEqual((self.p.grid_regen(), self.p.sizes_regen()), (False, False), "the next start writes nothing")
+        self.assertEqual((self.p.columns_regen(), self.p.grid_regen(), self.p.sizes_regen()), ((False, []), False, False), "the next start writes nothing")
         self.assertEqual(self.p.read(self.p.CSS), css)
 
     def test_the_panel_writes_the_sizes_block_again_when_it_starts(self):
         before = self.old_sizes()
         with open(self.p.CSS, "w") as f:
             f.write(before)
+        self.first_start()
         self.p.grid_regen_safe()
         self.assertNotIn("701px", self.p.read(self.p.CSS))
-        self.assertEqual(self.p.sizes_get(self.p.read(self.p.CSS)), self.p.sizes_get(before))
+        self.assertEqual(self.p.sizes_get(self.p.read(self.p.CSS)), self.on_columns(self.p.sizes_get(before)))
 
     def test_a_size_in_any_whole_number_of_pixels_is_kept_and_a_height_also_writes_the_row_rule(self):
         self.size({"group:Files & Photos": {"h": 133}})
         self.assertEqual(self.saved()["group:Files & Photos"]["h"], 133)
         line = [l for l in self.p.read(self.p.CSS).split("\n") if "group:Files & Photos||133|" in l][0]
         self.assertIn('*:has(> [data-hl-group="Files & Photos"]:not([data-hl-reset])) { align-items: flex-start !important; }', line)
-        self.size({"group:Network & DNS": {"w": 40, "u": "%"}})
-        wl = [l for l in self.p.read(self.p.CSS).split("\n") if "group:Network & DNS|40%|" in l][0]
+        self.size({"group:Network & DNS": {"w": 10, "u": "c"}})
+        wl = [l for l in self.p.read(self.p.CSS).split("\n") if "group:Network & DNS|10c|" in l][0]
         self.assertNotIn("align-items", wl, "a width alone does not change how the row lines its items up")
 
     def test_old_sizes_of_cards_rows_of_cards_and_charts_keep_working_and_new_ones_are_refused(self):
@@ -500,8 +515,11 @@ class Sizes(unittest.TestCase):
         self.assertEqual((self.p.read(self.p.CSS), self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS)), before)
 
     def test_a_group_and_a_top_bar_widget_are_saved_and_read_back(self):
-        self.size({"group:Network & DNS": {"h": 120}, "group:Files & Photos": {"w": 46, "u": "%"}, "top:datetime": {"w": 180}})
-        self.assertEqual(self.saved(), {"group:Network & DNS": {"w": None, "h": 120}, "group:Files & Photos": {"w": 46, "h": None, "u": "%"}, "top:datetime": {"w": 180, "h": None}})
+        self.size({"group:Network & DNS": {"h": 120}, "group:Files & Photos": {"w": 11, "u": "c"}, "top:datetime": {"w": 180}})
+        self.assertEqual(self.saved(), {"group:Network & DNS": {"w": None, "h": 120}, "group:Files & Photos": {"w": 11, "h": None, "u": "c"}, "top:datetime": {"w": 180, "h": None}})
+        # A page of an older version sends the share in per cent: it is kept in columns of the tab (46 % of 24 is 11.04).
+        self.size({"group:Files & Photos": {"w": 46, "u": "%"}})
+        self.assertEqual(self.saved()["group:Files & Photos"], {"w": 11, "h": None, "u": "c"})
 
     def test_the_rules_only_apply_from_1000_pixels_like_the_saved_grids(self):
         # They started at 701 pixels (wider than a phone) before edit-mode-72; now they start where the saved grid layouts and Edit mode start.
@@ -515,13 +533,13 @@ class Sizes(unittest.TestCase):
             if "datetime" in line:
                 self.assertTrue(line.startswith("@media (min-width: 1181px) and (max-width: 1479px)"), "the clock and the weather only change size where they have their own row")
         self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; flex: 0 0 auto !important; min-height: 120px !important; }", css)
-        self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: calc((100%) * 46 / 100) !important;', css)
+        self.assertIn('[data-hl-group="Files & Photos"]:not([data-hl-reset]) { width: calc((100%) * 11 / 24) !important;', css, "600 px of a row of 1300 px is 11.08 of its 24 columns")
         self.assertIn('[class*="information-widget-datetime"]:not([data-hl-reset]) { width: 180px !important;', css)
 
     def test_a_group_is_saved_as_a_share_of_its_row_and_a_width_in_pixels_from_before_becomes_a_share(self):
-        self.size({"group:Files & Photos": {"w": 40, "u": "%"}, "group:Network & DNS": {"w": 520}})
-        self.assertEqual(self.saved(), {"group:Files & Photos": {"w": 40, "h": None, "u": "%"}, "group:Network & DNS": {"w": 40, "h": None, "u": "%"}})
-        self.assertIn("/* group:Files & Photos|40%|| */", self.p.read(self.p.CSS))
+        self.size({"group:Files & Photos": {"w": 10, "u": "c"}, "group:Network & DNS": {"w": 520}})
+        self.assertEqual(self.saved(), {"group:Files & Photos": {"w": 10, "h": None, "u": "c"}, "group:Network & DNS": {"w": 10, "h": None, "u": "c"}}, "520 px of a row of 1300 px is 9.6 of its 24 columns")
+        self.assertIn("/* group:Files & Photos|10c|| */", self.p.read(self.p.CSS))
         self.size({"group:Network & DNS": {"w": None}})
         self.assertEqual(list(self.saved()), ["group:Files & Photos"])
 
@@ -530,7 +548,7 @@ class Sizes(unittest.TestCase):
         self.p.write_atomic(self.p.CSS, self.p.sizes_put(css, {"group:Network & DNS": {"w": 560, "h": None}, "card:tailscale-card": {"w": 440, "h": None}}))
         self.size({"top:datetime": {"w": 180}})
         saved = self.saved()
-        self.assertEqual(saved["group:Network & DNS"], {"w": 43, "h": None, "u": "%"})
+        self.assertEqual(saved["group:Network & DNS"], {"w": 10, "h": None, "u": "c"}, "560 px of a row of 1300 px is 10.34 of its 24 columns")
         self.assertEqual(saved["card:tailscale-card"], {"w": 440, "h": None}, "a card stays in pixels")
 
     def test_a_share_is_refused_for_a_card_and_outside_five_to_a_hundred_per_cent(self):
@@ -572,9 +590,9 @@ class Sizes(unittest.TestCase):
             self.refused_size(bad)
 
     def test_a_second_save_changes_only_what_it_sends(self):
-        self.size({"group:Files & Photos": {"w": 40, "u": "%", "h": 120}, "top:datetime": {"w": 180}})
+        self.size({"group:Files & Photos": {"w": 10, "u": "c", "h": 120}, "top:datetime": {"w": 180}})
         self.size({"group:Files & Photos": {"h": 160}, "top:weather": {"w": 200}})
-        self.assertEqual(self.saved(), {"group:Files & Photos": {"w": 40, "h": 160, "u": "%"}, "top:datetime": {"w": 180, "h": None}, "top:weather": {"w": 200, "h": None}})
+        self.assertEqual(self.saved(), {"group:Files & Photos": {"w": 10, "h": 160, "u": "c"}, "top:datetime": {"w": 180, "h": None}, "top:weather": {"w": 200, "h": None}})
 
     def test_none_takes_a_size_away_and_the_block_goes_when_nothing_is_left(self):
         self.size({"group:Files & Photos": {"h": 140}, "top:datetime": {"w": 180}})

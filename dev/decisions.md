@@ -475,3 +475,42 @@ All seven decisions of the run-31 report are **closed**. The user's answers, and
    - **One row more on a zoomed page.** The browser lays boxes out in 1/64 of a screen pixel. On a zoomed page a card whose content is exactly whole rows could read back a fraction of that step taller (Navidrome: 757.0139 px for 757 at 1920 px), which was rounded up to one row more, and the card under it moved one row down (Continue Watching at 1920 px). That step is taken away before the rounding (`gridNatural`). A card of a saved layout also opens on the row and column of its saved rule (`gridSavedPlace`).
 
 **Why.** The user's answers of 20 December 2026 to the seven decisions of the run-31 report.
+
+## The Others group, Same size on every group, and the saved-password list (edit-mode-76, run 33)
+
+**Decision.**
+
+- **A group of links missing from the layout goes on the Links tab.** The user's own `bookmarks.yaml` has a group *Others* that is not in the `layout` of `settings.yaml`. Homepage shows such a group on every tab, in a box of its own (`#bookmarks`) below `#layout-groups`, with other margins (34 px further left, 86 px wider at 1440 px) and no icon, and Edit mode gives a group of links a size only inside a tab of links, so it had no group handles. The user chose (run 33): the control panel puts such a group in the layout, on the tab of the other groups of links (*Links* when there is none), with no icon, after the last group of links (`links_unlisted`). It does so when it starts, as its own Undo step (*Groups of links put on the Links tab: …*), and then restarts Homepage, which keeps its own copy of the layout; and at every Save of the links, from the list being saved (a group removed in that Save is not put back).
+- **The size message came from a link, not from the group.** A link's height is saved for its box inside the list item, which has 12 px of padding on the live page, so a link of 46 px has a box of 34 px; the panel took heights from 40 px only and refused it (*A size must be a whole number of pixels from 40 to 2000*). And a pull that ended where it began was noted as a change, because the box was compared with the list item. Now a pull that ends where it began is no change, link heights are accepted from 20 px (`LINK_H_MIN`, `LINK_BOX_MIN`), and the page rounds every size and keeps it inside the panel's limits before it sends it (`inLimits`).
+- **`icon : …`** (a space before the colon, which YAML and Homepage accept) is read by the panel; the line had been dropped, and the icon lost at the next Save of the links.
+- **Same size on every group.** Groups of links have it, between *+ Add link* and *Edit group*; it works as for cards: equal widths in the row (for a list of links, the equal columns, so every width of its own is taken away) and the height of the tallest link as shown. Save, Cancel and Undo as for a pull; a group that already is the same leaves nothing to save. When the three buttons do not fit beside the name but two do, *Same size* goes on a line under the name, so *+ Add link* and *Edit group* stay where the older tests expect them. The group of the Navidrome player has *Same size* while the player is closed too: it opens the player (the grid holds that group only then, edit-mode-74) and applies there; with unsaved changes it asks to save or cancel first.
+- **Not given Same size:** the Customize and Terminal groups of the Customize tab, which Edit mode does not edit at all (no handles, no Add card, no Edit group); and the row of charts of the Stats tab, which is not a group.
+- **The browser's list of saved passwords.** Two things on the dashboard took the keyboard focus away from the sign-in of the control panel, and the browser closes its list when the field loses the focus:
+  - the page blurred a frame when the pointer left it, also when it left the window; the browser draws the list as a window of its own, so moving the pointer onto the list blurred the frame. The frames of the Customize card and the terminal are never blurred by the pointer now, and no frame is blurred when the pointer leaves the window; the players still give the keys back to the page when the pointer moves onto another part of it;
+  - the guard that keeps a frame from scrolling the page while it loads blurred a frame that took the focus in the first 12 seconds. A frame that takes the focus while the pointer is over it was clicked by the person, and counts as touching the page.
+  The sign-in of the panel is a real form: a username field for the password manager (the panel has none, it is not shown and not sent), the password field (`name`, `id`, `autocomplete="current-password"`) and a submit button. The terminal has no sign-in of its own. Nothing replaces the form while it is open: the tests move the pointer over the box, the page and out of the window for 30 seconds and check the focus and the form all the time. The page itself is reloaded by Homepage when its files change (`/api/hash`), which is not part of this.
+
+**Why.** The user's run-33 requests: Others could not be resized and the bar showed the size message; Same size on every category of every tab; the saved-password list in Brave on Windows closed as soon as the pointer moved onto it.
+
+**Not changed.** The Save and Cancel bar at the bottom right of the window can cover the bottom-right handle of a group that ends there (found at 1000 px); scrolling the page frees it.
+
+## One set of column lines per tab (edit-mode-77, run 34)
+
+**Decision.**
+
+- **The groups stay separate, but the groups in one row share the column lines of the tab.** Every group of cards had a grid of 24 columns of its own. With the 49 % + 51 % rows of the Home tab, the lines of two groups side by side did not match: Jellyfin sat 9.5, 13.1, 18.0 and 24.2 px right of the Monitoring & Management cards at 1000, 1440, 1920 and 2560 px. The user chose this design over one grid for the whole tab (run 34).
+- **A group of cards is saved in whole columns of its tab** (`group:Name|12c||`, the rule `width: calc((100%) * 12 / 24)` and `--hl-span: 12`). Its grid has that many columns: the grid mark carries `c12;` when it is not 24, and the rule writes `repeat(12, …)`. The 24 columns of the tab and the columns of a half-width group then fall on the same lines. A group of links keeps its share in per cent, and the row of charts keeps 24 columns.
+- **The 49/51 rows became 50/50** (12 + 12 columns), at the user's request.
+- **Group edges snap to columns,** and an arrow key on a group edge moves it one column; cards of a half-width group snap to its 12 columns. A width that arrives in per cent (from a page that was open before the update) is turned into columns.
+- **Saved layouts are converted once, automatically.** The panel does it the first time it starts after the update, as one Undo step, *Groups and cards put on the 24 columns of their tab* (marker `columns-77` in the panel's state folder, so an Undo of that step is not done again at the next start). Each edge goes to the nearest column line (`grid_scale`, rounding half up, as JavaScript's `Math.round` does). A card that cannot be converted exactly is named in the step's label, with how far it moved. On the user's layout every card converted exactly, and the Media block is unchanged byte for byte.
+- **The closed player keeps 8 px between its two cards** from 1000 px (it had 2 px more than every other gap), at the user's request.
+- **One layout engine.** Edit mode reads the column count of each group from the page (`gridSpans`), so it shows the same lines as the page and nothing jumps when it opens.
+
+**Why.** The user's run-34 brief (cards of different groups should line up within 1 px) and their answers 1–4.
+
+**Checked.** On a local copy of the page with a test panel on another port: all four widths, normal view and Edit mode, player open and closed, groups folded, the Downloaders row, Stats; Save, Undo, arrow keys. On the live page after `sudo homelab-setup refresh`, measured without signing in: 101 checks, no failures, offsets at most 0.02 px. New tests: `tests/test_edit_mode_34.py`, which fail on the old code.
+
+**Not changed.**
+
+- At 2560 px, Navidrome and Jellyfin are one row (5.5 px) lower in Edit mode than on the page; it is the same with the old code (a natural height of 762.02 px at the zoom of 1.1, more than the 1/64 px that is taken away).
+- The Stats row of charts is not a group, so its cards are 2 px off the lines of the groups below it at 1440 px.
