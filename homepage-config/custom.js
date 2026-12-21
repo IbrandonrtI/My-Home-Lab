@@ -281,8 +281,10 @@
     if (hovered && hovered.getClientRects().length) lock(hovered); else unlock();
   }
   if (window.matchMedia && window.matchMedia("(hover: hover)").matches) {
+    /* A frame keeps the keyboard focus only while the pointer is over it, so the page takes keys and the wheel again when the pointer moves to another part of the page. The frames of the Customize tab are left alone: the control panel holds a sign-in form, and the browser draws its list of saved passwords as a window of its own; moving the pointer onto that list made the page blur the frame, and the list closed at once (run 33, Brave on Windows). The terminal keeps what is typed in it the same way. */
+    var KEEP_FOCUS = "#customize-card iframe, #terminal-card iframe";
     function leave(was) {
-      if (was && document.activeElement === was) { try { was.blur(); } catch (e) {  } }
+      if (was && document.activeElement === was && !(was.matches && was.matches(KEEP_FOCUS))) { try { was.blur(); } catch (e) {  } }
     }
     document.addEventListener("mouseover", function (ev) {
       var over = ev.target && ev.target.closest ? ev.target.closest(LOCKED) : null, now = over ? (over.tagName === "IFRAME" ? over : over.querySelector("iframe")) : null, was = hovered;
@@ -290,7 +292,8 @@
       if (was && was !== now) leave(was);
       sync();
     });
-    root.addEventListener("mouseleave", function () { var was = hovered; hovered = null; leave(was); sync(); });
+    /* The pointer left the page: onto another window, or onto a list the browser draws over it (saved passwords, a select). No frame is blurred then, or that list would close. */
+    root.addEventListener("mouseleave", function () { hovered = null; sync(); });
     window.addEventListener("blur", function () { window.setTimeout(sync, 0); });
     window.addEventListener("focus", function () { window.setTimeout(sync, 0); });
     document.addEventListener("mousedown", function () { window.setTimeout(sync, 0); }, true);
@@ -486,7 +489,8 @@
       if (b && b.scrollTop !== lastBox) b.scrollTop = lastBox;
       asked = mark;
     }
-    window.addEventListener("blur", function () { window.setTimeout(function () { if (frame() && live()) { stolen = Date.now(); restore(); } }, 0); });
+    // A frame that takes the focus while the pointer is over it was clicked by the person (a click inside a frame does not reach this page's listeners), so that counts as touching the page: the sign-in of the control panel kept losing the focus, and the browser's list of saved passwords closed, when it was clicked in the first 12 seconds (run 33).
+    window.addEventListener("blur", function () { window.setTimeout(function () { var f = frame(); if (f && f.matches(":hover")) { touched = true; return; } if (f && live()) { stolen = Date.now(); restore(); } }, 0); });
     document.addEventListener("scroll", function (ev) {
       var t = ev.target === document ? window : ev.target, now = Date.now();
       if (now - asked > 150 && live() && (frame() || now - stolen < 3000)) { if (frame()) stolen = now; restore(); return; }
@@ -2226,6 +2230,8 @@
   var HINT = "Drag cards or pull their edges. Save keeps it.";
   var SNAP = 12, SNAP_OVER = 40;
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { group: [240, 80], top: [80, 0], link: [80, 32], bgroup: [240, 80] };
+  // The limits of the control panel (SIZE_LIMITS and LINK_H_MIN in 05_layout_cards.py). A link's height is that of its box inside the list item, which has a padding of its own, so it can be lower than 40 (run 33: the panel refused 34 for a link of the Others group).
+  var MINW = 80, MINH = 40, LINK_BOX_MIN = 20;
   // The tabs that only hold links: their groups sit in a grid of columns (see custom.css), and become a row that wraps once one of them has a width of its own.
   var LINK_TAB = '#layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))';
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
@@ -2927,7 +2933,19 @@
         Array.prototype.some.call(document.querySelectorAll("[data-hl-size]"), function (n) { if (n.getAttribute("data-hl-size") === key) { el = n; return true; } return false; });
         if (el) { v = { w: shareOf(el, v.w), u: "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
       }
-      out[key] = v;
+      out[key] = inLimits(key, v);
+    });
+    return out;
+  }
+  // Every size sent is a whole number inside the limits of the control panel, so a Save is never refused for a size the page itself made (a fraction, or a link box lower than 40).
+  function inLimits(key, v) {
+    if (!v || typeof v !== "object" || /^l?flow:/.test(key)) return v;
+    var out = {}, link = key.indexOf("link:") === 0;
+    Object.keys(v).forEach(function (d) {
+      var x = v[d];
+      if (typeof x === "number" && d === "w" && v.u !== "%") x = Math.min(MAXW, Math.max(MINW, Math.round(x)));
+      else if (typeof x === "number" && d === "h") x = Math.min(MAXH, Math.max(link ? LINK_BOX_MIN : MINH, Math.round(x)));
+      out[d] = x;
     });
     return out;
   }
@@ -3032,7 +3050,8 @@
     if (!d.on) return;
     d.ghost.remove();
     document.documentElement.classList.remove("hl-dragmode");
-    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh, d.put ? d.put.shown : 0);
+    // The height noted is that of the item's box (fitHeight takes away what the item shows above it), so it is compared with the box at the start: a pull that ends where it began is no change (run 33: a link pulled back to its own height was saved as 34 px).
+    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh - (d.extra || 0), d.put ? d.put.shown : 0);
     if (d.w) shareFix(d.el);
     if (d.nb && d.nbn !== undefined) {
       // The two groups keep the share of the row they had together, so the saved shares add up to the same row and the right edge stays.
@@ -3965,39 +3984,60 @@
     }
     return b;
   }
-  // The two buttons of a group stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add" and "Edit", then "+" and "Edit". The full words stay in the label for screen readers.
-  var TIERS = [["+ Add link", "Edit group"], ["+ Add", "Edit"], ["+", "Edit"]];
+  // The three buttons of a group (+ Add link, Same size, Edit group, from the right) stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add", "Same" and "Edit", then "+", "Same" and "Edit". The full words stay in the label for screen readers.
+  var TIERS = [["+ Add link", "Same size", "Edit group"], ["+ Add", "Same", "Edit"], ["+", "Same", "Edit"]];
   var NAME_MIN = 100;  // a name cut shorter than this shows only a few letters, so the buttons go to a line of their own instead
-  function fit(g, a, e, grip) {
+  function fit(g, a, e, grip, m) {
     var h = g.querySelector(".bookmark-group-name"), r = document.createRange(), end = 0, i;
     g.classList.remove("hl-lwrap");
     if (h) h.classList.remove("hl-nocount");
-    a.style.removeProperty("top");
-    e.style.removeProperty("top");
+    [a, m, e].forEach(function (b) { b.style.removeProperty("top"); });
     if (h) {
       h.classList.remove("hl-trim");
       r.selectNodeContents(h);
       end = r.getBoundingClientRect().right;
     }
+    function words(t) { [a, m, e].forEach(function (b, k) { if (b.textContent !== t[k]) b.textContent = t[k]; }); }
+    function line(right) {
+      a.style.right = right + "px";
+      m.style.right = (right + a.offsetWidth + 8) + "px";
+      e.style.right = (right + a.offsetWidth + 8 + m.offsetWidth + 8) + "px";
+    }
+    g.classList.remove("hl-lsame-under");
+    var base = 44 + (grip ? grip.offsetWidth + 8 : 0);
     for (i = 0; i < TIERS.length; i++) {
-      if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
-      if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
-      var base = 44 + (grip ? grip.offsetWidth + 8 : 0);
-      a.style.right = base + "px";
-      e.style.right = (base + a.offsetWidth + 8) + "px";
+      words(TIERS[i]);
+      line(base);
       if (e.getBoundingClientRect().left >= end + 40) break;
+    }
+    // No room for the three buttons beside the name, but room for + Add link and Edit group: those two stay on the line of the name, as they were before Same size was added (run 33), and Same size goes on a line of its own under the name, at the right.
+    if (h && i === TIERS.length) {
+      for (i = 0; i < TIERS.length; i++) {
+        words(TIERS[i]);
+        a.style.right = base + "px";
+        e.style.right = (base + a.offsetWidth + 8) + "px";
+        if (e.getBoundingClientRect().left >= end + 40) break;
+      }
+      if (i < TIERS.length) {
+        if (m.textContent !== TIERS[0][1]) m.textContent = TIERS[0][1];
+        g.classList.add("hl-lsame-under");
+        var zz = pageZoom();
+        m.style.setProperty("top", (Math.ceil((h.getBoundingClientRect().bottom - g.getBoundingClientRect().top) / zz) + 6) + "px");
+        m.style.right = "14px";
+        if (h.title) h.removeAttribute("title");
+        return;
+      }
+      words(TIERS[TIERS.length - 1]);
+      line(base);
     }
     // In a group so narrow that even the shortest buttons would leave the name less than NAME_MIN, the buttons go on a line of their own under the name, so the name shows in full (edit-mode-72; at 260 pixels it had been cut to a few letters).
     if (h && e.getBoundingClientRect().left < end + 40 && e.getBoundingClientRect().left - h.getBoundingClientRect().left - 12 < NAME_MIN * pageZoom()) {
       g.classList.add("hl-lwrap");
       var z = pageZoom(), gr = g.getBoundingClientRect(), top = Math.ceil((h.getBoundingClientRect().bottom - gr.top) / z) + 6;
-      a.style.setProperty("top", top + "px");
-      e.style.setProperty("top", top + "px");
+      [a, m, e].forEach(function (b) { b.style.setProperty("top", top + "px"); });
       for (i = 0; i < TIERS.length; i++) {
-        if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
-        if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
-        a.style.right = "14px";
-        e.style.right = (14 + a.offsetWidth + 8) + "px";
+        words(TIERS[i]);
+        line(14);
         if (e.getBoundingClientRect().left >= g.getBoundingClientRect().left + 8 * z) break;
       }
       r.selectNodeContents(h);
@@ -4020,15 +4060,54 @@
       h.title = bname(g);
     } else if (h && h.title) h.removeAttribute("title");
   }
+  // Same size for a group of links, the way it works for the cards of a group (gridSame): links that sit side by side share the width of their row equally, which for a list of links means the equal columns of the list, so every width of its own is taken away; and every link takes the height of the tallest link, so none is shorter than its content. It is a change like a pull: Save keeps it, Cancel takes it back, and Undo in the panel takes a Save back.
+  function linkSame(name) {
+    if (!mode || busy || waiting()) return;
+    var g = bgroups().filter(function (x) { return bname(x) === name; })[0];
+    var lis = g ? bmarks(g).filter(function (li) { return kindOf(li) === "link"; }) : [];
+    if (!lis.length) return;
+    // The height to give is that of the tallest link as it is shown now (its own height, pulled or saved, counts), as for the cards.
+    var tall = Math.ceil(Math.max.apply(null, lis.map(function (li) { return cssBox(li).height; })) - 0.02);
+    // Then every size is taken away, the saved one too (it steps aside, as after a double click), and it is noted which links had one: only those, and the links that get a height, are a change.
+    var had = lis.map(function (li) {
+      var key = li.getAttribute("data-hl-size"), pulled = !!sized[key];
+      clearSize(li);
+      var a = cssBox(li);
+      li.setAttribute("data-hl-reset", "1");
+      greset[key] = true;
+      var b = cssBox(li);
+      return pulled || Math.abs(a.width - b.width) >= 0.5 || Math.abs(a.height - b.height) >= 0.5;
+    });
+    var ul = listOfLinks(g);
+    if (ul && ul.hasAttribute("data-hl-flow")) { ul.removeAttribute("data-hl-flow"); ul.style.removeProperty("--hl-n"); ul.style.removeProperty("--hl-m"); }
+    var nat = lis.map(function (li) { return naturalHeight(li); });
+    tall = Math.max(tall, Math.ceil(Math.max.apply(null, nat) - 0.02));
+    lis.forEach(function (li, i) {
+      var key = li.getAttribute("data-hl-size"), h = tall - nat[i] < 1 ? null : fitHeight(li, tall);
+      if (h === null && !had[i]) {
+        li.removeAttribute("data-hl-reset");
+        delete greset[key];
+        delete sized[key];
+        return;
+      }
+      sized[key] = { w: null, h: h };
+    });
+    rowTops();
+    discard = 0;
+    refresh();
+  }
   function linkDecorate() {
     bgroups().forEach(function (g) {
       var n = bname(g), known = !!linkGroup(n);
-      ["hl-gadd hl-gadd-solo hl-ladd", "hl-gadd hl-gedit"].forEach(function (cls) {
+      ["hl-gadd hl-gadd-solo hl-ladd", "hl-gadd hl-lsame", "hl-gadd hl-gedit"].forEach(function (cls) {
         var cur = g.querySelector(":scope > ." + cls.split(" ").join("."));
         if (!known && cur) cur.remove();
       });
       if (!known) return;
-      var a = pill(g, "hl-gadd hl-gadd-solo hl-ladd", "+ Add link", addLink), e = pill(g, "hl-gadd hl-gedit", "Edit group", editGroup);
+      var a = pill(g, "hl-gadd hl-gadd-solo hl-ladd", "+ Add link", addLink), e = pill(g, "hl-gadd hl-gedit", "Edit group", editGroup), m = pill(g, "hl-gadd hl-lsame", "Same size", linkSame);
+      m.setAttribute("data-group", n);
+      m.setAttribute("aria-label", "Give the links of " + n + " the same size");
+      m.title = "Give the links of this group the same size: the links of a row share its width, and all take the height of the tallest link";
       a.setAttribute("data-group", n);
       a.setAttribute("aria-label", "Add a link to " + n);
       e.setAttribute("data-group", n);
@@ -4048,7 +4127,7 @@
       g.setAttribute("data-hl-move", pin ? "0" : "1");
       // A group of links only has a size of its own on a tab that holds nothing but links (see LINK_TAB); its links have one anywhere.
       sizable(g, g.parentNode && g.parentNode.matches && g.parentNode.matches(LINK_TAB) && !pin ? "bgroup:" + slug(n) : "", "Resize the group " + n, true);
-      fit(g, a, e, gg);
+      fit(g, a, e, gg, m);
       bmarks(g).forEach(function (li) {
         var name = bmName(li), can = !!linkByName(name), pen = li.querySelector(":scope > .hl-bedit");
         li.setAttribute("data-hl-move", can ? "1" : "0");
@@ -5437,17 +5516,47 @@
   }
 
   // The Same size button of a group sits between its Add card and Edit group buttons while the grid editor holds the group.
-  function gridSameButton(L) {
-    var g = L.ul.closest(".services-group");
+  function gridSameButton(L) { gridSameFor(L.ul.closest(".services-group"), L.name); }
+  function gridSameFor(g, name) {
     if (!g || g.querySelector(":scope > .hl-gsame")) return;
     var b = el("button", "hl-gbtn hl-gsame", "Same size"), a = g.querySelector(":scope > .hl-gadd");
     b.type = "button";
     b.title = "Give the cards of this group the same size: the cards of a row share its width, and all take the height of the tallest card";
-    b.setAttribute("aria-label", "Give the cards of " + L.name + " the same size");
-    b.addEventListener("click", function () { gridSame(L); });
+    b.setAttribute("aria-label", "Give the cards of " + name + " the same size");
+    b.addEventListener("click", function () { gridSameClick(name); });
     g.appendChild(b);
     b.style.right = (a ? parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8 : 62) + "px";
     gridEditAfter(g);
+  }
+  // The group is looked up when the button is pressed, because the grid is built again when a tab or the player changes.
+  function gridSameClick(name) {
+    var L = gridLists.filter(function (x) { return x.name === name && !x.charts; })[0];
+    if (L) { gridSame(L); return; }
+    // While the Navidrome player is closed its group keeps the layout of Homepage and the grid leaves it (edit-mode-74), so Same size opens the player first; the grid then takes the group, and Same size is done there. The grid is built again for that, so nothing may be unsaved.
+    if (!mode || busy || !gridPlayerShut()) return;
+    if (dirty) { say("Save or cancel first: Same size opens the player of this group, and the grid is built again for it.", true); return; }
+    // The arrow of the player opens it and remembers the choice, as when it is pressed; a page without the arrow is opened the same way by hand.
+    var open = document.querySelector("#" + GRID_PLAYER + " .hl-shrink");
+    if (open) open.click();
+    else {
+      try { window.localStorage.setItem("hl-player-shrunk", "0"); } catch (e) { /* the choice is only not remembered */ }
+      document.documentElement.classList.remove("hl-player-min");
+    }
+    var tries = 0;
+    (function look() {
+      var M = gridLists.filter(function (x) { return x.name === name && !x.charts; })[0];
+      if (M) { gridSame(M); return; }
+      if (++tries < 50 && mode) window.setTimeout(look, 100);
+    })();
+  }
+  // Every group has Same size: the group of the player has it while the player is closed too.
+  function gridSameShut() {
+    if (!mode || !gridWide() || !gridPlayerShut()) return;
+    groups().forEach(function (g) {
+      if (!g.querySelector("#" + GRID_PLAYER) || gridLists.some(function (L) { return L.ul && L.ul.closest(".services-group") === g; })) return;
+      var n = gname(g), gi = groupInfo(n);
+      if (n && gi && !gi.locked) gridSameFor(g, n);
+    });
   }
   // Edit group moves left of the button next to it.
   function gridEditAfter(g) {
@@ -5790,6 +5899,7 @@
     });
   }
   function gridDraw() {
+    gridSameShut();
     if (!gridMore) return;
     var here = mode && gridTab();
     var saved = gridLists.some(function (L) { return L.saved; });

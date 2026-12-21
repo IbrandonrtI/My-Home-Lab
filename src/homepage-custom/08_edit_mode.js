@@ -5,6 +5,8 @@
   var HINT = "Drag cards or pull their edges. Save keeps it.";
   var SNAP = 12, SNAP_OVER = 40;
   var STEP = 20, MAXW = 2400, MAXH = 2000, FLOOR = { group: [240, 80], top: [80, 0], link: [80, 32], bgroup: [240, 80] };
+  // The limits of the control panel (SIZE_LIMITS and LINK_H_MIN in 05_layout_cards.py). A link's height is that of its box inside the list item, which has a padding of its own, so it can be lower than 40 (run 33: the panel refused 34 for a link of the Others group).
+  var MINW = 80, MINH = 40, LINK_BOX_MIN = 20;
   // The tabs that only hold links: their groups sit in a grid of columns (see custom.css), and become a row that wraps once one of them has a width of its own.
   var LINK_TAB = '#layout-groups:not(:has(#navidrome-card)):not(:has(#customize-card)):not(:has(li[id^="stat-"]))';
   var frame = null, origin = "", ready = false, needLogin = false, waiters = [], pending = {}, seq = 0, connectTimer = 0;
@@ -706,7 +708,19 @@
         Array.prototype.some.call(document.querySelectorAll("[data-hl-size]"), function (n) { if (n.getAttribute("data-hl-size") === key) { el = n; return true; } return false; });
         if (el) { v = { w: shareOf(el, v.w), u: "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
       }
-      out[key] = v;
+      out[key] = inLimits(key, v);
+    });
+    return out;
+  }
+  // Every size sent is a whole number inside the limits of the control panel, so a Save is never refused for a size the page itself made (a fraction, or a link box lower than 40).
+  function inLimits(key, v) {
+    if (!v || typeof v !== "object" || /^l?flow:/.test(key)) return v;
+    var out = {}, link = key.indexOf("link:") === 0;
+    Object.keys(v).forEach(function (d) {
+      var x = v[d];
+      if (typeof x === "number" && d === "w" && v.u !== "%") x = Math.min(MAXW, Math.max(MINW, Math.round(x)));
+      else if (typeof x === "number" && d === "h") x = Math.min(MAXH, Math.max(link ? LINK_BOX_MIN : MINH, Math.round(x)));
+      out[d] = x;
     });
     return out;
   }
@@ -811,7 +825,8 @@
     if (!d.on) return;
     d.ghost.remove();
     document.documentElement.classList.remove("hl-dragmode");
-    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh, d.put ? d.put.shown : 0);
+    // The height noted is that of the item's box (fitHeight takes away what the item shows above it), so it is compared with the box at the start: a pull that ends where it began is no change (run 33: a link pulled back to its own height was saved as 34 px).
+    noteSize(d.el, d.w ? d.nw : undefined, d.h ? d.nh : undefined, d.sw, d.sh - (d.extra || 0), d.put ? d.put.shown : 0);
     if (d.w) shareFix(d.el);
     if (d.nb && d.nbn !== undefined) {
       // The two groups keep the share of the row they had together, so the saved shares add up to the same row and the right edge stays.

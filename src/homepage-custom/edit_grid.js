@@ -274,17 +274,47 @@
   }
 
   // The Same size button of a group sits between its Add card and Edit group buttons while the grid editor holds the group.
-  function gridSameButton(L) {
-    var g = L.ul.closest(".services-group");
+  function gridSameButton(L) { gridSameFor(L.ul.closest(".services-group"), L.name); }
+  function gridSameFor(g, name) {
     if (!g || g.querySelector(":scope > .hl-gsame")) return;
     var b = el("button", "hl-gbtn hl-gsame", "Same size"), a = g.querySelector(":scope > .hl-gadd");
     b.type = "button";
     b.title = "Give the cards of this group the same size: the cards of a row share its width, and all take the height of the tallest card";
-    b.setAttribute("aria-label", "Give the cards of " + L.name + " the same size");
-    b.addEventListener("click", function () { gridSame(L); });
+    b.setAttribute("aria-label", "Give the cards of " + name + " the same size");
+    b.addEventListener("click", function () { gridSameClick(name); });
     g.appendChild(b);
     b.style.right = (a ? parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8 : 62) + "px";
     gridEditAfter(g);
+  }
+  // The group is looked up when the button is pressed, because the grid is built again when a tab or the player changes.
+  function gridSameClick(name) {
+    var L = gridLists.filter(function (x) { return x.name === name && !x.charts; })[0];
+    if (L) { gridSame(L); return; }
+    // While the Navidrome player is closed its group keeps the layout of Homepage and the grid leaves it (edit-mode-74), so Same size opens the player first; the grid then takes the group, and Same size is done there. The grid is built again for that, so nothing may be unsaved.
+    if (!mode || busy || !gridPlayerShut()) return;
+    if (dirty) { say("Save or cancel first: Same size opens the player of this group, and the grid is built again for it.", true); return; }
+    // The arrow of the player opens it and remembers the choice, as when it is pressed; a page without the arrow is opened the same way by hand.
+    var open = document.querySelector("#" + GRID_PLAYER + " .hl-shrink");
+    if (open) open.click();
+    else {
+      try { window.localStorage.setItem("hl-player-shrunk", "0"); } catch (e) { /* the choice is only not remembered */ }
+      document.documentElement.classList.remove("hl-player-min");
+    }
+    var tries = 0;
+    (function look() {
+      var M = gridLists.filter(function (x) { return x.name === name && !x.charts; })[0];
+      if (M) { gridSame(M); return; }
+      if (++tries < 50 && mode) window.setTimeout(look, 100);
+    })();
+  }
+  // Every group has Same size: the group of the player has it while the player is closed too.
+  function gridSameShut() {
+    if (!mode || !gridWide() || !gridPlayerShut()) return;
+    groups().forEach(function (g) {
+      if (!g.querySelector("#" + GRID_PLAYER) || gridLists.some(function (L) { return L.ul && L.ul.closest(".services-group") === g; })) return;
+      var n = gname(g), gi = groupInfo(n);
+      if (n && gi && !gi.locked) gridSameFor(g, n);
+    });
   }
   // Edit group moves left of the button next to it.
   function gridEditAfter(g) {
@@ -627,6 +657,7 @@
     });
   }
   function gridDraw() {
+    gridSameShut();
     if (!gridMore) return;
     var here = mode && gridTab();
     var saved = gridLists.some(function (L) { return L.saved; });

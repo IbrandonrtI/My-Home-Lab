@@ -98,6 +98,7 @@ SIZES_B1 = "/* >>> homelab sizes >>> written by the control panel; change it wit
 SIZES_B2 = "/* <<< homelab sizes <<< */"
 SIZE_STEP = 20  # the step of the arrow keys on the dashboard; a size pulled with the mouse can be any whole number of pixels
 SIZE_LIMITS = {"w": (80, 2400), "h": (40, 2000)}  # a card of the widest size takes the whole row of a list in columns; must match MAXW in the page script
+LINK_H_MIN = 20  # a link's height is that of its box inside the list item, which has a padding of its own (12 pixels on the live page), so it can be lower than 40; must match LINK_BOX_MIN in the page script (run 33: 34 was refused)
 SIZE_MARK = re.compile(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*%?)\|(\d*)(?:\|(\d*))? \*/")
 SHARE_LIMITS = (5, 100)  # a group or a group of links can be given a share of its row instead of pixels, in per cent
 SHARE_KINDS = ("group", "bgroup")
@@ -337,6 +338,8 @@ def sizes_apply(tx, changes, lines):
             if dim not in val or (dim == "w" and val.get("u") == "%"):
                 continue
             v = val[dim]
+            if dim == "h" and key.startswith("link:"):
+                lo = LINK_H_MIN
             if v is None:
                 cur[dim] = None
                 if dim == "w":
@@ -493,6 +496,10 @@ def grid_regen_safe():
         sizes_regen()
     except Exception as e:
         sys.stderr.write("sizes: %r\n" % (e,))
+    try:
+        links_regen()
+    except Exception as e:
+        sys.stderr.write("links: %r\n" % (e,))
 
 
 def grid_items(group, items, ids):
