@@ -493,4 +493,3 @@ Test this on the live page, with the same rules as AK and AL.
 - **AO3.** Stats tab, grid editor: pull Folder Sizes in by its top-right and its top-left corner. It keeps the width its table needs and is no taller than its text needs at that width (it is not cut either). Cancel.
 - **AO4.** Home tab: Continue Watching has only the bottom handle (no e, se, w or sw). Pull it 40 px down: it grows by 40 px and keeps its width. Cancel.
 - **AO5.** The *Classic editor* button is in the Edit bar on the Home and Stats tabs. It switches to the classic editor (resize zones, no grid) and *Grid editor* switches back; the choice is kept after a reload. In the classic editor every card can be resized and moved. The Downloaders row has its move handle and no resize zones, and can be moved. Cancel; Save stays disabled.
-
