@@ -1,13 +1,14 @@
 # Edit mode report, run 34 (edit-mode-77)
 
-Branch `edit-mode-76-fixes`, new commits on top of `8b84a60`. Not pushed.
+Branch `edit-mode-76-fixes`, commits `164e858` and the docs commit after it, on top of `8b84a60`. Not pushed.
 
 ## Summary
 
 - **The problem:** every group of cards had its own 24 columns, so the column lines of different groups did not match. The Jellyfin card (Media & Entertainment) started 9.5 / 13.1 / 18.0 / 24.2 px to the right of the cards of Monitoring & Management at 1000 / 1440 / 1920 / 2560 px.
 - **Fixed (you chose the design):** every tab has one set of 24 column lines. A group of cards is a whole number of those columns wide, and its cards use the same columns. A card in one group that sits on a column line lines up with a card of another group on that line.
 - **Your saved layout:** the panel converts it by itself, once, at its first start after the refresh, as one Undo step. Every card converts exactly. As you agreed, the two rows of 49 % + 51 % become 12 + 12 columns.
-- **Tested on a local copy only.** Nothing was copied to the live folder. **The new page and the new panel go live together with `sudo homelab-setup refresh`.**
+- **Tested on a local copy first.** I copied nothing to the live folder; you put the new page and panel live together with `sudo homelab-setup refresh`.
+- **Live after the refresh** (measured without signing in): every offset is 0 px (at most 0.02), the closed player's gap is 8 px, and all 101 checks pass. See *Live re-test after the refresh*.
 
 ## Step 0
 
@@ -175,7 +176,29 @@ git switch edit-mode-76-fixes
 
 ## Live re-test after the refresh
 
-Pending: you run `sudo homelab-setup refresh`, then I measure the live page without signing in at 1000, 1440, 1920 and 2560 px.
+You ran `sudo homelab-setup refresh`. I then measured the live page without signing in: a fresh browser, nothing saved, and every request to the panel blocked. Script: `~/edit-test-34/live_after.py`; results: `~/edit-test-34/live-after.json`.
+
+**101 checks, 0 failures.** The live `custom.css` shows the conversion ran: Network & DNS, Monitoring & Management, Files & Photos and Calendar are `12c`, Media & Entertainment is `24c`, and no `49%` or `51%` is left.
+
+Offsets in px (before → after):
+
+| Width | Jellyfin vs Monitoring, left | Navidrome vs Network & DNS, right (open / closed) | Closed player gap |
+| --- | --- | --- | --- |
+| 1000 | 9.5 → 0 | 0 / 0 | 8.0 |
+| 1440 | 13.1 → 0 | 0 / 0 | 8.0 |
+| 1920 | 18.0 → 0 | 0 / 0 | 7.98 |
+| 2560 | 24.2 → 0 | 0 / 0.02 | 8.0 |
+
+Per tab:
+
+| Tab | Cards measured | On a column line | Overlap | Clipped | Sideways scroll | Page errors |
+| --- | --- | --- | --- | --- | --- | --- |
+| Home, player open | 15 at each width | all | none | none | none | none |
+| Home, player closed | 15 at each width | all | none | none | none | none |
+| Stats | 12 at each width | all | none | none | none | none |
+| Links | links only, no cards: the card check has nothing to measure | – | – | – | none | none |
+
+Not done on the live page, because it would need signing in or saving: Edit mode, Save, Undo, arrow keys, and folding a group. Those were tested on the local copy (above).
 
 ## Still open
 
@@ -201,11 +224,12 @@ After the refresh, at your usual window width:
 
 - **New tests:** `tests/test_edit_mode_34.py`, 14 tests, all pass. On the old code all 14 fail: 3 on their checks and 11 with errors, because the old panel lacks the new functions.
   - Three browser tests measure the left and right edges of cards across groups at 1000, 1440, 1920 and 2560 px: in the normal view, in Edit mode, and after an arrow key, Save and a reload.
-- **Unit tests:** the whole suite, 12 did not pass, none of them caused by this run:
+- **Unit tests:** the whole suite (911 tests), run twice. Nothing that failed was caused by this run:
   - `test_backup_folders` (5) and `test_immich_graphics` (4): the test machine, as in run 33;
   - `test_the_browser_scripts_parse`: `node` is not installed;
   - `test_refresh_adds_it_to_an_older_file`: it compares with the last commit;
   - `test_a_double_click_on_a_handle_takes_the_saved_size_back_to_automatic`: the old flake (a link of 56.00001 px instead of 56). Run alone it passed 3 times in 3.
+  - `test_edit_mode_33.SameSizeOnTheClosedPlayer` (failed in the second full run only): the test checks that the player is closed as soon as the Edit button exists, but the page closes it when the Navidrome card appears. That is a race. It fails just as often on the old code (8b84a60): 7 in 15 runs, against 7 in 15 on the new code.
 - **Old tests brought to the new saved form.** None of their limits was made looser.
   - `test_arrange` (7 tests): a group's width is expected in exact columns (`10c`, `11c`, `12c`) where it was in per cent. Three new checks: a per-cent share sent by an older page becomes columns, the first start converts the layout, and the next start writes nothing.
   - `test_edit_mode`: the tests' own reader of the sizes block now reads `12c`.

@@ -494,3 +494,23 @@ All seven decisions of the run-31 report are **closed**. The user's answers, and
 
 **Not changed.** The Save and Cancel bar at the bottom right of the window can cover the bottom-right handle of a group that ends there (found at 1000 px); scrolling the page frees it.
 
+## One set of column lines per tab (edit-mode-77, run 34)
+
+**Decision.**
+
+- **The groups stay separate, but the groups in one row share the column lines of the tab.** Every group of cards had a grid of 24 columns of its own. With the 49 % + 51 % rows of the Home tab, the lines of two groups side by side did not match: Jellyfin sat 9.5, 13.1, 18.0 and 24.2 px right of the Monitoring & Management cards at 1000, 1440, 1920 and 2560 px. The user chose this design over one grid for the whole tab (run 34).
+- **A group of cards is saved in whole columns of its tab** (`group:Name|12c||`, the rule `width: calc((100%) * 12 / 24)` and `--hl-span: 12`). Its grid has that many columns: the grid mark carries `c12;` when it is not 24, and the rule writes `repeat(12, …)`. The 24 columns of the tab and the columns of a half-width group then fall on the same lines. A group of links keeps its share in per cent, and the row of charts keeps 24 columns.
+- **The 49/51 rows became 50/50** (12 + 12 columns), at the user's request.
+- **Group edges snap to columns,** and an arrow key on a group edge moves it one column; cards of a half-width group snap to its 12 columns. A width that arrives in per cent (from a page that was open before the update) is turned into columns.
+- **Saved layouts are converted once, automatically.** The panel does it the first time it starts after the update, as one Undo step, *Groups and cards put on the 24 columns of their tab* (marker `columns-77` in the panel's state folder, so an Undo of that step is not done again at the next start). Each edge goes to the nearest column line (`grid_scale`, rounding half up, as JavaScript's `Math.round` does). A card that cannot be converted exactly is named in the step's label, with how far it moved. On the user's layout every card converted exactly, and the Media block is unchanged byte for byte.
+- **The closed player keeps 8 px between its two cards** from 1000 px (it had 2 px more than every other gap), at the user's request.
+- **One layout engine.** Edit mode reads the column count of each group from the page (`gridSpans`), so it shows the same lines as the page and nothing jumps when it opens.
+
+**Why.** The user's run-34 brief (cards of different groups should line up within 1 px) and their answers 1–4.
+
+**Checked.** On a local copy of the page with a test panel on another port: all four widths, normal view and Edit mode, player open and closed, groups folded, the Downloaders row, Stats; Save, Undo, arrow keys. On the live page after `sudo homelab-setup refresh`, measured without signing in: 101 checks, no failures, offsets at most 0.02 px. New tests: `tests/test_edit_mode_34.py`, which fail on the old code.
+
+**Not changed.**
+
+- At 2560 px, Navidrome and Jellyfin are one row (5.5 px) lower in Edit mode than on the page; it is the same with the old code (a natural height of 762.02 px at the zoom of 1.1, more than the 1/64 px that is taken away).
+- The Stats row of charts is not a group, so its cards are 2 px off the lines of the groups below it at 1440 px.
