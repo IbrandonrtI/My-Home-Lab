@@ -90,6 +90,10 @@ class ContinueWatching(unittest.TestCase):
     def shown(self, pg):
         return pg.evaluate("(() => { const e = document.getElementById('hl-watching'); return !!e && e.getBoundingClientRect().height > 0; })()")
 
+    def empty(self, pg):
+        """The card is shown with one empty tile and no title in it (edit-mode-74: with nothing to continue the card keeps its place, so a saved layout has no gap)."""
+        return self.shown(pg) and pg.evaluate("(() => { const e = document.getElementById('hl-watching'); return e.querySelectorAll('.hl-wt-none').length === 1 && e.querySelectorAll('.hl-wt-card').length === 1 && e.textContent.includes('Nothing to continue'); })()")
+
     def test_the_row_shows_each_title_with_its_progress(self):
         pg = self.open(data())
         self.assertTrue(self.shown(pg))
@@ -122,9 +126,11 @@ class ContinueWatching(unittest.TestCase):
         pg = self.open(data())
         self.assertEqual(pg.evaluate("getComputedStyle(document.querySelector('#watching-card .service-card')).display"), "none")
 
-    def test_the_card_goes_when_there_is_nothing_to_show(self):
+    def test_the_card_stays_with_an_empty_tile_when_there_is_nothing_to_show(self):
         pg = self.open(data(items=[]))
-        self.assertEqual(pg.evaluate("getComputedStyle(document.getElementById('watching-card')).display"), "none")
+        self.assertNotEqual(pg.evaluate("getComputedStyle(document.getElementById('watching-card')).display"), "none")
+        self.assertTrue(self.empty(pg))
+        self.assertEqual(pg.evaluate("document.getElementById('watching-card').firstElementChild.id"), "hl-watching", "the box of the card is its first child")
 
     def test_without_the_card_nothing_is_added_to_the_page(self):
         pg = self.open(data(), page="nocard.html")
@@ -154,14 +160,14 @@ class ContinueWatching(unittest.TestCase):
         pg.wait_for_timeout(3500)
         self.assertEqual(pg.evaluate("document.querySelectorAll('#hl-watching').length"), 1)
 
-    def test_nothing_half_watched_means_no_row(self):
-        self.assertFalse(self.shown(self.open(data(items=[]))))
+    def test_nothing_half_watched_means_an_empty_tile(self):
+        self.assertTrue(self.empty(self.open(data(items=[]))))
 
-    def test_an_old_file_hides_the_row(self):
-        self.assertFalse(self.shown(self.open(data(age=3 * 3600))))
+    def test_an_old_file_shows_the_empty_tile(self):
+        self.assertTrue(self.empty(self.open(data(age=3 * 3600))))
 
-    def test_no_file_means_no_row(self):
-        self.assertFalse(self.shown(self.open(None, posters={})))
+    def test_no_file_means_an_empty_tile(self):
+        self.assertTrue(self.empty(self.open(None, posters={})))
 
     def test_other_tabs_do_not_get_the_row(self):
         self.assertFalse(self.shown(self.open(data(), page="other.html")))

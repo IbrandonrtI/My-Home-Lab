@@ -45,7 +45,7 @@
     return call("link", { link: { op: "save", version: info.linksVersion || "", groups: groups } });
   }
   function dragLabel(d) {
-    return d.kind === "group" ? gname(d.el) : d.kind === "bgroup" ? bname(d.el) : d.kind === "link" ? bmName(d.el) : d.el.getAttribute("data-name");
+    return d.kind === "group" ? gname(d.el) : d.kind === "bgroup" ? bname(d.el) : bmName(d.el);
   }
   // Drops a link into the group under the pointer, before the link the pointer is above.
   function placeLink(d, x, y) {
@@ -254,8 +254,13 @@
   }
   // The two buttons of a group stay clear of its name and its count: when the group is narrow they get shorter, first "+ Add" and "Edit", then "+" and "Edit". The full words stay in the label for screen readers.
   var TIERS = [["+ Add link", "Edit group"], ["+ Add", "Edit"], ["+", "Edit"]];
+  var NAME_MIN = 100;  // a name cut shorter than this shows only a few letters, so the buttons go to a line of their own instead
   function fit(g, a, e, grip) {
     var h = g.querySelector(".bookmark-group-name"), r = document.createRange(), end = 0, i;
+    g.classList.remove("hl-lwrap");
+    if (h) h.classList.remove("hl-nocount");
+    a.style.removeProperty("top");
+    e.style.removeProperty("top");
     if (h) {
       h.classList.remove("hl-trim");
       r.selectNodeContents(h);
@@ -268,6 +273,32 @@
       a.style.right = base + "px";
       e.style.right = (base + a.offsetWidth + 8) + "px";
       if (e.getBoundingClientRect().left >= end + 40) break;
+    }
+    // In a group so narrow that even the shortest buttons would leave the name less than NAME_MIN, the buttons go on a line of their own under the name, so the name shows in full (edit-mode-72; at 260 pixels it had been cut to a few letters).
+    if (h && e.getBoundingClientRect().left < end + 40 && e.getBoundingClientRect().left - h.getBoundingClientRect().left - 12 < NAME_MIN * pageZoom()) {
+      g.classList.add("hl-lwrap");
+      var z = pageZoom(), gr = g.getBoundingClientRect(), top = Math.ceil((h.getBoundingClientRect().bottom - gr.top) / z) + 6;
+      a.style.setProperty("top", top + "px");
+      e.style.setProperty("top", top + "px");
+      for (i = 0; i < TIERS.length; i++) {
+        if (a.textContent !== TIERS[i][0]) a.textContent = TIERS[i][0];
+        if (e.textContent !== TIERS[i][1]) e.textContent = TIERS[i][1];
+        a.style.right = "14px";
+        e.style.right = (14 + a.offsetWidth + 8) + "px";
+        if (e.getBoundingClientRect().left >= g.getBoundingClientRect().left + 8 * z) break;
+      }
+      r.selectNodeContents(h);
+      // On its own line the name is only cut when it is wider than the group, left of the handle. When the name fits but not the number of links shown after it, the number is left out instead (the cut with dots hid it too).
+      var room = ((grip ? grip.getBoundingClientRect().left : gr.right - 44 * z) - h.getBoundingClientRect().left) / z - 12;
+      if (h.scrollWidth > room && r.getBoundingClientRect().width <= room * z) {
+        h.classList.add("hl-nocount");
+        if (h.title) h.removeAttribute("title");
+      } else if (h.scrollWidth > room) {
+        g.style.setProperty("--hl-name-max", Math.max(60, room) + "px");
+        h.classList.add("hl-trim");
+        h.title = bname(g);
+      } else if (h.title) h.removeAttribute("title");
+      return;
     }
     // A name that is still too long is cut with "..." before the buttons. The full name is the tooltip.
     if (h && e.getBoundingClientRect().left < end + 40) {

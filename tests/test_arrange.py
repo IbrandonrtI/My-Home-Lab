@@ -158,7 +158,8 @@ class Arrange(unittest.TestCase):
         return {"id": i, "x": x, "y": y, "w": w, "h": h, "lock": bool(lock)}
 
     def test_the_charts_are_saved_as_a_grid_and_their_older_sizes_are_taken_away(self):
-        self.p.api_arrange({"tab": "Stats", "groups": [], "sizes": {"graph:temp": {"w": 400, "h": 260}, "graph:plays": {"o": 1}}})
+        # Sizes of charts as the classic editor saved them before it was removed (edit-mode-74).
+        self.p.write_atomic(self.p.CSS, self.p.sizes_put(self.p.read(self.p.CSS), {"graph:temp": {"w": 400, "h": 260}, "graph:plays": {"w": None, "h": None, "o": 1}}))
         self.assertIn("graph:temp", self.p.sizes_get(self.p.read(self.p.CSS)))
         self.charts([self.chart("temp", 0, 0, 12, 23), self.chart("plays", 12, 0, 12, 23, 1), self.chart("docker-cpu", 0, 23, 12, 21), self.chart("docker-mem", 12, 23, 12, 21)])
         css = self.p.read(self.p.CSS)
@@ -169,6 +170,35 @@ class Arrange(unittest.TestCase):
         self.assertIn("height: 220px !important", css)
         self.assertEqual(self.p.undo(), "Dashboard arranged")
         self.assertIn("graph:temp", self.p.sizes_get(self.p.read(self.p.CSS)))
+
+    def test_a_card_can_end_far_down_a_tall_group_but_no_card_is_taller_than_400_rows(self):
+        # At 1440 pixels the cards of the media group are stacked, and its last card ended at row 472; the Save was refused because no card could end below row 400 (run 31).
+        low = [{"id": "tailscale-card", "x": 0, "y": 450, "w": 24, "h": 30, "lock": False}]
+        self.p.api_arrange({"tab": "Home", "groups": [], "grids": {"Network & DNS": low}})
+        self.assertEqual(self.p.grid_get(self.p.read(self.p.CSS))["Network & DNS"], low)
+        for bad in ({"y": 0, "h": 401}, {"y": 3990, "h": 20}):
+            item = dict(low[0], **bad)
+            with self.assertRaises(self.p.Fail):
+                self.p.api_arrange({"tab": "Home", "groups": [], "grids": {"Network & DNS": [item]}})
+
+    def test_a_group_with_the_downloaders_row_ends_at_its_last_card_shown(self):
+        # The apps of a closed Downloaders row are hidden and stay below every other card, so the list has no fixed height (edit-mode-74).
+        items = [{"id": "navidrome-card", "x": 0, "y": 0, "w": 24, "h": 30, "lock": False}, {"id": "downloaders-card", "x": 0, "y": 30, "w": 24, "h": 10, "lock": False},
+                 {"id": "metube-card", "x": 0, "y": 40, "w": 12, "h": 14, "lock": False}]
+        rule = self.p.grid_rule("Media & Entertainment", items)
+        self.assertIn("height: auto !important; margin-bottom: -8px !important;", rule)
+        self.assertNotRegex(rule, r"height: \d+px !important")
+        other = self.p.grid_rule("Files & Photos", [{"id": "immich-card", "x": 0, "y": 0, "w": 24, "h": 25, "lock": False}])
+        self.assertIn("height: 117px !important;", other)
+
+    def test_the_rules_of_the_group_of_the_navidrome_player_apply_only_while_the_player_is_open(self):
+        items = [{"id": "navidrome-card", "x": 0, "y": 0, "w": 24, "h": 30, "lock": False}]
+        rule = self.p.grid_rule("Media & Entertainment", items)
+        sels = [l.strip().split(" {")[0] for l in rule.splitlines() if "{" in l and not l.startswith("@media")]
+        self.assertTrue(sels and all(x.startswith("html:not(.hl-player-min) body #inner_wrapper") for x in sels), sels)
+        other = self.p.grid_rule("Files & Photos", [{"id": "immich-card", "x": 0, "y": 0, "w": 24, "h": 25, "lock": False}])
+        self.assertNotIn("hl-player-min", other)
+        self.assertEqual(self.p.grid_get(self.p.grid_put("", {"Media & Entertainment": items})), {"Media & Entertainment": items})
 
     def test_the_layout_of_the_charts_is_read_back_and_can_be_taken_away(self):
         self.charts([self.chart("temp", 0, 0, 24, 20)])
@@ -184,6 +214,65 @@ class Arrange(unittest.TestCase):
         self.assertEqual([(i["id"], i["x"], i["y"], i["w"], i["h"], i["lock"]) for i in got], [("temp", 0, 4, 12, 20, False), ("plays", 12, 0, 12, 20, True)])
         new = self.p.grid_get(self.p.grid_put("", {"@charts": got}))["@charts"]
         self.assertEqual(new, got)
+
+    def test_the_saved_layouts_start_at_1000_pixels(self):
+        self.charts([self.chart("temp", 0, 0, 24, 20)])
+        css = self.p.read(self.p.CSS)
+        block = css[css.index(self.p.GRID_B1):]
+        self.assertIn("@media (min-width: 1000px) {", block)
+        self.assertNotIn("701px", block)
+
+    def old_block(self, grids):
+        """The grid block as the version before edit-mode-71 wrote it: the same rules, from 701 pixels."""
+        return self.p.grid_put("", grids).replace("@media (min-width: 1000px) {", "@media (min-width: 701px) {")
+
+    def test_an_old_grid_block_is_written_again_from_its_marks_once_and_every_layout_is_kept(self):
+        grids = {"@charts": [self.chart("temp", 0, 0, 12, 20), self.chart("plays", 12, 0, 12, 20, 1)],
+                 "Network & DNS": [{"id": "tailscale-card", "x": 0, "y": 0, "w": 12, "h": 30, "lock": False}, {"id": "adguard-card", "x": 12, "y": 0, "w": 12, "h": 41, "lock": True}]}
+        before = "/* the user's own rules */\nbody { color: red; }\n\n" + self.old_block(grids)
+        with open(self.p.CSS, "w") as f:
+            f.write(before)
+        self.assertIn("701px", before)
+        self.assertTrue(self.p.grid_regen())
+        css = self.p.read(self.p.CSS)
+        self.assertEqual(self.p.grid_get(css), self.p.grid_get(before))
+        self.assertEqual(css, before.replace("@media (min-width: 701px) {", "@media (min-width: 1000px) {"), "written again in its place: only the width changes")
+        self.assertNotIn("701px", css)
+        self.assertEqual(css.count("@media (min-width: 1000px) {"), 2)
+        self.assertTrue(css.startswith("/* the user's own rules */\nbody { color: red; }\n"))
+        # The second start finds the new form and writes nothing.
+        time.sleep(0.01)
+        self.assertFalse(self.p.grid_regen())
+        self.assertEqual(self.p.read(self.p.CSS), css)
+        self.assertIn("written again", self.p.undo())
+        self.assertEqual(self.p.read(self.p.CSS), before)
+
+    def test_a_layout_saved_with_rows_of_ten_pixels_is_written_again_in_rows_of_five(self):
+        old = "/* >>> homelab grid >>> written by the control panel; change it with Edit on the dashboard */\n@media (min-width: 701px) { }\n/* grid:@charts|temp:0,2,12,10,0;plays:12,0,12,10,1 */\n/* <<< homelab grid <<< */\n"
+        with open(self.p.CSS, "w") as f:
+            f.write(old)
+        self.assertTrue(self.p.grid_regen())
+        css = self.p.read(self.p.CSS)
+        self.assertEqual(self.p.grid_get(css), self.p.grid_get(old))
+        self.assertIn("|r5;temp:0,4,12,20,0;plays:12,0,12,20,1 */", css)
+
+    def test_an_old_block_that_would_not_read_back_the_same_is_left_as_it_is(self):
+        # A mark with no cards cannot be written again (an empty layout is not written), so the block stays and nothing is lost.
+        old = self.old_block({"@charts": [self.chart("temp", 0, 0, 12, 20)]}).replace("/* <<< homelab grid", "/* grid:Files & Photos|r5; */\n/* <<< homelab grid")
+        with open(self.p.CSS, "w") as f:
+            f.write(old)
+        self.assertFalse(self.p.grid_regen())
+        self.assertEqual(self.p.read(self.p.CSS), old)
+
+    def test_nothing_is_written_when_there_is_no_grid_block(self):
+        with open(self.p.CSS, "w") as f:
+            f.write("body { color: red; }\n")
+        self.assertFalse(self.p.grid_regen())
+        self.assertEqual(self.p.read(self.p.CSS), "body { color: red; }\n")
+
+    def test_the_panel_writes_the_grid_block_again_when_it_starts(self):
+        with open(os.path.join(helpers.ROOT, "src", "homelab-panel", "14_docker_commands.py"), encoding="utf-8") as f:
+            self.assertIn("threading.Thread(target=grid_regen_safe, daemon=True).start()", f.read())
 
     def test_a_chart_layout_with_an_unknown_chart_or_a_bad_place_is_refused(self):
         for bad in ([self.chart("nope", 0, 0, 12, 20)], [self.chart("temp", 20, 0, 12, 20)], [self.chart("temp", 0, 0, 12, 20), self.chart("plays", 6, 5, 12, 20)], [self.chart("temp", 0, 0, 12, 20), self.chart("temp", 12, 0, 12, 20)], [self.chart("temp", 0, 0, 0, 20)]):
@@ -315,18 +404,94 @@ class Sizes(unittest.TestCase):
     def saved(self):
         return self.p.sizes_get(self.p.read(self.p.CSS))
 
+    def seed(self, sizes):
+        """Sizes as the classic editor saved them before it was removed (edit-mode-74): they are only written this way now, never through the dashboard."""
+        self.p.write_atomic(self.p.CSS, self.p.sizes_put(self.p.read(self.p.CSS), sizes))
+
+    def old_sizes(self):
+        """A sizes block as the version before edit-mode-72 wrote it (from 701 pixels), with a card, a group share, a row that wraps, a chart, a group of links and the clock."""
+        sizes = {"card:metube-card": {"w": 726, "h": None}, "card:jellyfin-card": {"w": 758, "h": 413}, "group:Files & Photos": {"w": 49, "h": None, "u": "%"},
+                 "flow:Media & Entertainment": {"w": 2, "h": None}, "graph:temp": {"w": None, "h": 301}, "bgroup:work": {"w": 40, "h": None, "u": "%"}, "top:datetime": {"w": 180, "h": None}}
+        css = self.p.sizes_put("/* the user's own rules */\nbody { color: red; }\n", sizes)
+        return css.replace("(min-width: 1000px)", "(min-width: 701px)")
+
+    def test_an_old_sizes_block_is_written_again_from_its_marks_once_and_every_size_is_kept(self):
+        before = self.old_sizes()
+        self.assertIn("701px", before)
+        with open(self.p.CSS, "w") as f:
+            f.write(before)
+        self.assertTrue(self.p.sizes_regen())
+        css = self.p.read(self.p.CSS)
+        self.assertEqual(self.p.sizes_get(css), self.p.sizes_get(before))
+        self.assertNotIn("701px", css)
+        self.assertIn("@media (min-width: 1000px) { html body #inner_wrapper #metube-card", css)
+        self.assertIn("@media (min-width: 1181px) and (max-width: 1479px)", css, "the clock keeps its own range")
+        self.assertTrue(css.startswith("/* the user's own rules */\nbody { color: red; }\n"))
+        time.sleep(0.01)
+        self.assertFalse(self.p.sizes_regen(), "the second start writes nothing")
+        self.assertEqual(self.p.read(self.p.CSS), css)
+        self.assertIn("Saved sizes written again", self.p.undo())
+        self.assertEqual(self.p.read(self.p.CSS), before)
+
+    def test_an_old_sizes_block_that_would_not_read_back_the_same_is_left_as_it_is(self):
+        # A mark with no size at all is not written again (an empty size is dropped), so the block stays and nothing is lost.
+        old = self.old_sizes().replace("/* <<< homelab sizes", "/* card:nextcloud-card||| */\n/* <<< homelab sizes")
+        with open(self.p.CSS, "w") as f:
+            f.write(old)
+        self.assertFalse(self.p.sizes_regen())
+        self.assertEqual(self.p.read(self.p.CSS), old)
+
+    def test_a_start_with_both_blocks_written_again_leaves_them_in_place_and_the_next_start_writes_nothing(self):
+        # The grid block before the sizes block, as on the dashboard after run 28, both from 701 pixels.
+        grids = {"Network & DNS": [{"id": "tailscale-card", "x": 0, "y": 0, "w": 12, "h": 30, "lock": False}]}
+        grid = self.p.grid_put("", grids).replace("(min-width: 1000px)", "(min-width: 701px)").strip("\n")
+        sizes = self.old_sizes()
+        a = sizes.index(self.p.SIZES_B1)
+        before = sizes[:a] + grid + "\n\n" + sizes[a:] + "\n/* the user's rules after the blocks */\n"
+        with open(self.p.CSS, "w") as f:
+            f.write(before)
+        self.p.grid_regen_safe()
+        css = self.p.read(self.p.CSS)
+        self.assertNotIn("701px", css)
+        self.assertLess(css.index(self.p.GRID_B1), css.index(self.p.SIZES_B1), "the blocks stay where they were")
+        self.assertTrue(css.endswith("/* the user's rules after the blocks */\n"))
+        self.assertEqual((self.p.grid_get(css), self.p.sizes_get(css)), (self.p.grid_get(before), self.p.sizes_get(before)))
+        time.sleep(0.01)
+        self.assertEqual((self.p.grid_regen(), self.p.sizes_regen()), (False, False), "the next start writes nothing")
+        self.assertEqual(self.p.read(self.p.CSS), css)
+
+    def test_the_panel_writes_the_sizes_block_again_when_it_starts(self):
+        before = self.old_sizes()
+        with open(self.p.CSS, "w") as f:
+            f.write(before)
+        self.p.grid_regen_safe()
+        self.assertNotIn("701px", self.p.read(self.p.CSS))
+        self.assertEqual(self.p.sizes_get(self.p.read(self.p.CSS)), self.p.sizes_get(before))
+
     def test_a_size_in_any_whole_number_of_pixels_is_kept_and_a_height_also_writes_the_row_rule(self):
-        self.size({"card:tailscale-card": {"w": 447, "h": 133}, "graph:temp": {"h": 301}})
-        got = self.saved()
-        self.assertEqual((got["card:tailscale-card"]["w"], got["card:tailscale-card"]["h"], got["graph:temp"]["h"]), (447, 133, 301))
+        self.size({"group:Files & Photos": {"h": 133}})
+        self.assertEqual(self.saved()["group:Files & Photos"]["h"], 133)
+        line = [l for l in self.p.read(self.p.CSS).split("\n") if "group:Files & Photos||133|" in l][0]
+        self.assertIn('*:has(> [data-hl-group="Files & Photos"]:not([data-hl-reset])) { align-items: flex-start !important; }', line)
+        self.size({"group:Network & DNS": {"w": 40, "u": "%"}})
+        wl = [l for l in self.p.read(self.p.CSS).split("\n") if "group:Network & DNS|40%|" in l][0]
+        self.assertNotIn("align-items", wl, "a width alone does not change how the row lines its items up")
+
+    def test_old_sizes_of_cards_rows_of_cards_and_charts_keep_working_and_new_ones_are_refused(self):
+        # The classic editor that saved them is gone (edit-mode-74): the grid saves cards and charts with the layout of their group.
+        self.seed({"card:tailscale-card": {"w": 447, "h": 133}, "graph:temp": {"w": None, "h": 301}, "flow:Network & DNS": {"w": 2, "h": None}})
         css = self.p.read(self.p.CSS)
         line = [l for l in css.split("\n") if "card:tailscale-card|447|133|" in l][0]
         self.assertIn("html body #inner_wrapper#inner_wrapper *:has(> #tailscale-card:not([data-hl-reset])) { align-items: flex-start !important; }", line)
         gl = [l for l in css.split("\n") if "graph:temp||301|" in l][0]
         self.assertIn('#hl-graphs:has([data-hl-graph="temp"]:not([data-hl-reset])) { align-items: flex-start !important; }', gl)
-        self.size({"card:adguard-card": {"w": 447}})
-        wl = [l for l in self.p.read(self.p.CSS).split("\n") if "card:adguard-card|447|" in l][0]
-        self.assertNotIn("align-items", wl, "a width alone does not change how the row lines its items up")
+        for key, val in (("card:tailscale-card", {"w": 400}), ("card:adguard-card", {"h": 120}), ("graph:temp", {"h": 260}), ("graph:plays", {"o": 1}), ("flow:Network & DNS", {"w": 3}), ("flow:Files & Photos", {"w": 1})):
+            self.refused_size({key: val})
+        # Another size saved keeps them as they are, and they can still be taken away.
+        self.size({"top:datetime": {"w": 180}})
+        self.assertEqual(sorted(self.saved()), ["card:tailscale-card", "flow:Network & DNS", "graph:temp", "top:datetime"])
+        self.size({"card:tailscale-card": None, "graph:temp": None})
+        self.assertEqual(sorted(self.saved()), ["top:datetime"], "the row that wraps goes with the last card width of its group")
 
     def refused_size(self, sizes):
         before = (self.p.read(self.p.CSS), self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS))
@@ -334,16 +499,19 @@ class Sizes(unittest.TestCase):
             self.size(sizes)
         self.assertEqual((self.p.read(self.p.CSS), self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS)), before)
 
-    def test_a_card_a_group_and_a_top_bar_widget_are_saved_and_read_back(self):
-        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 46, "u": "%"}, "top:datetime": {"w": 180}})
-        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 46, "h": None, "u": "%"}, "top:datetime": {"w": 180, "h": None}})
+    def test_a_group_and_a_top_bar_widget_are_saved_and_read_back(self):
+        self.size({"group:Network & DNS": {"h": 120}, "group:Files & Photos": {"w": 46, "u": "%"}, "top:datetime": {"w": 180}})
+        self.assertEqual(self.saved(), {"group:Network & DNS": {"w": None, "h": 120}, "group:Files & Photos": {"w": 46, "h": None, "u": "%"}, "top:datetime": {"w": 180, "h": None}})
 
-    def test_the_rules_only_apply_to_a_window_wider_than_a_phone(self):
-        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "group:Files & Photos": {"w": 600}, "top:datetime": {"w": 180}})
+    def test_the_rules_only_apply_from_1000_pixels_like_the_saved_grids(self):
+        # They started at 701 pixels (wider than a phone) before edit-mode-72; now they start where the saved grid layouts and Edit mode start.
+        self.seed({"card:tailscale-card": {"w": 440, "h": 120}})
+        self.size({"group:Files & Photos": {"w": 600}, "top:datetime": {"w": 180}})
         css = self.p.read(self.p.CSS)
+        self.assertNotIn("701px", css)
         for line in css.split("\n"):
             if line.endswith("*/") and "|" in line:
-                self.assertTrue(line.startswith("@media (min-width: 701px)") or line.startswith("@media (min-width: 1181px)"), line)
+                self.assertTrue(line.startswith("@media (min-width: 1000px)") or line.startswith("@media (min-width: 1181px)"), line)
             if "datetime" in line:
                 self.assertTrue(line.startswith("@media (min-width: 1181px) and (max-width: 1479px)"), "the clock and the weather only change size where they have their own row")
         self.assertIn("#tailscale-card:not([data-hl-reset]) { width: 440px !important; max-width: 100% !important; flex: 0 0 auto !important; min-height: 120px !important; }", css)
@@ -372,89 +540,89 @@ class Sizes(unittest.TestCase):
         self.refused_size({"group:Files & Photos": {"w": 40.5, "u": "%"}})
 
     def test_the_widest_size_of_a_card_takes_the_whole_row_of_a_list_in_columns(self):
-        self.size({"card:navidrome-card": {"w": 2400}, "card:tailscale-card": {"w": 440}, "group:Files & Photos": {"w": 2400}})
+        self.seed({"card:navidrome-card": {"w": 2400, "h": None}, "card:tailscale-card": {"w": 440, "h": None}, "group:Files & Photos": {"w": 2400, "h": None}})
         css = self.p.read(self.p.CSS)
         self.assertIn("#navidrome-card:not([data-hl-reset]) { width: 2400px !important; max-width: 100% !important; flex: 0 0 auto !important; grid-column: 1 / -1 !important; }", css)
         self.assertNotIn("grid-column", [l for l in css.split("\n") if "#tailscale-card:not" in l][0], "a narrower card stays in its column")
         self.assertNotIn("grid-column", [l for l in css.split("\n") if 'data-hl-group="Files & Photos"' in l][0], "only cards get it")
 
     def test_a_group_with_a_card_of_its_own_width_is_saved_as_a_row_that_wraps(self):
-        self.size({"card:tailscale-card": {"w": 440}, "flow:Network & DNS": {"w": 3}})
+        self.seed({"card:tailscale-card": {"w": 440, "h": None}, "flow:Network & DNS": {"w": 3, "h": None}})
         self.assertEqual(self.saved()["flow:Network & DNS"], {"w": 3, "h": None})
         line = [l for l in self.p.read(self.p.CSS).split("\n") if "flow:Network & DNS|3|" in l][0]
         base = 'html body #inner_wrapper [data-hl-group="Network & DNS"] .services-list'
         box = 'html body #inner_wrapper#inner_wrapper [data-hl-group="Network & DNS"][data-hl-group="Network & DNS"][data-hl-group="Network & DNS"] .services-list'
-        self.assertTrue(line.startswith("@media (min-width: 701px) { " + box + " { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important;"), line)
+        self.assertTrue(line.startswith("@media (min-width: 1000px) { " + box + " { --hl-flow: 1; display: flex !important; flex-flow: row wrap !important;"), line)
         self.assertIn("@media (min-width: 768px) { " + base + " > li { flex-basis: calc((100% - 1 * 0.5rem) / 2) !important; } }", line)
         self.assertIn("@media (min-width: 1024px) { " + base + " > li { flex-basis: calc((100% - 2 * 0.5rem) / 3) !important; } }", line)
-        self.size({"flow:Files & Photos": {"w": 1}, "card:immich-card": {"w": 300}})
+        self.seed({"flow:Files & Photos": {"w": 1, "h": None}, "card:immich-card": {"w": 300, "h": None}})
         line = [l for l in self.p.read(self.p.CSS).split("\n") if "flow:Files & Photos|1|" in l][0]
         self.assertIn("{ flex-basis: 100% !important; }", line, "one column stays one whole row")
 
     def test_the_row_that_wraps_goes_when_no_card_of_the_group_has_a_width_any_more(self):
-        self.size({"card:tailscale-card": {"w": 440, "h": 80}, "card:adguard-card": {"w": 300}, "flow:Network & DNS": {"w": 2}})
-        self.size({"card:tailscale-card": {"w": None}})
+        self.seed({"card:tailscale-card": {"w": 440, "h": 80}, "card:adguard-card": {"w": 300, "h": None}, "flow:Network & DNS": {"w": 2, "h": None}})
+        self.size({"card:tailscale-card": None})
         self.assertIn("flow:Network & DNS", self.saved(), "another card still has a width")
         self.size({"card:adguard-card": None})
         self.assertNotIn("flow:Network & DNS", self.saved())
-        self.assertEqual(list(self.saved()), ["card:tailscale-card"], "the height of one card is kept")
 
-    def test_a_row_that_wraps_is_refused_for_anything_but_a_group_and_a_number_of_columns(self):
-        self.size({"card:tailscale-card": {"w": 440}})
-        for bad in ({"flow:Network & DNS": {"w": 0}}, {"flow:Network & DNS": {"w": 9}}, {"flow:Network & DNS": {"w": True}}, {"flow:Network & DNS": {"w": 2, "h": 40}},
-                    {"flow:Network & DNS": {"h": 40}}, {"flow:Network & DNS": 3}, {"flow:Nothing": {"w": 2}}, {'flow:a"b': {"w": 2}}, {"flow:": {"w": 2}}):
+    def test_a_row_that_wraps_is_refused_for_anything(self):
+        for bad in ({"flow:Network & DNS": {"w": 0}}, {"flow:Network & DNS": {"w": 2}}, {"flow:Network & DNS": {"w": True}}, {"flow:Network & DNS": {"h": 40}},
+                    {"flow:Network & DNS": 3}, {"flow:Nothing": {"w": 2}}, {'flow:a"b': {"w": 2}}, {"flow:": {"w": 2}}):
             self.refused_size(bad)
 
     def test_a_second_save_changes_only_what_it_sends(self):
-        self.size({"card:tailscale-card": {"w": 440, "h": 120}, "top:datetime": {"w": 180}})
-        self.size({"card:tailscale-card": {"h": 160}, "top:weather": {"w": 200}})
-        self.assertEqual(self.saved(), {"card:tailscale-card": {"w": 440, "h": 160}, "top:datetime": {"w": 180, "h": None}, "top:weather": {"w": 200, "h": None}})
+        self.size({"group:Files & Photos": {"w": 40, "u": "%", "h": 120}, "top:datetime": {"w": 180}})
+        self.size({"group:Files & Photos": {"h": 160}, "top:weather": {"w": 200}})
+        self.assertEqual(self.saved(), {"group:Files & Photos": {"w": 40, "h": 160, "u": "%"}, "top:datetime": {"w": 180, "h": None}, "top:weather": {"w": 200, "h": None}})
 
     def test_none_takes_a_size_away_and_the_block_goes_when_nothing_is_left(self):
-        self.size({"card:tailscale-card": {"w": 440}, "top:datetime": {"w": 180}})
-        self.size({"card:tailscale-card": None})
+        self.size({"group:Files & Photos": {"h": 140}, "top:datetime": {"w": 180}})
+        self.size({"group:Files & Photos": None})
         self.assertEqual(list(self.saved()), ["top:datetime"])
         self.size({"top:datetime": None})
         self.assertNotIn("homelab sizes", self.p.read(self.p.CSS))
 
     def test_a_save_without_sizes_leaves_the_saved_sizes_and_the_css_alone(self):
-        self.size({"card:tailscale-card": {"w": 440}})
+        self.size({"group:Files & Photos": {"h": 140}})
         before = self.p.read(self.p.CSS)
         self.arrange(*self.ALL)
         self.assertEqual(self.p.read(self.p.CSS), before)
 
     def test_the_same_sizes_again_write_nothing(self):
-        self.size({"card:tailscale-card": {"w": 440}})
+        self.size({"group:Files & Photos": {"h": 140}})
         css = self.p.read(self.p.CSS)
-        self.size({"card:tailscale-card": {"w": 440}})
+        self.size({"group:Files & Photos": {"h": 140}})
         self.assertEqual(self.p.read(self.p.CSS), css)
 
     def test_the_rest_of_the_css_file_is_not_touched(self):
         with open(self.p.CSS, "w") as f:
             f.write("/* mine */\nbody { color: red; }\n")
-        self.size({"card:tailscale-card": {"w": 440}})
+        self.size({"group:Files & Photos": {"h": 140}})
         self.assertTrue(self.p.read(self.p.CSS).startswith("/* mine */\nbody { color: red; }\n"))
-        self.size({"card:tailscale-card": None})
+        self.size({"group:Files & Photos": None})
         self.assertEqual(self.p.read(self.p.CSS), "/* mine */\nbody { color: red; }\n")
 
     def test_the_groups_per_row_block_and_the_sizes_block_live_side_by_side(self):
         with open(self.p.CSS, "w") as f:
             f.write(self.p.rows_put("", {"Links": 3}))
-        self.size({"card:tailscale-card": {"w": 440}})
+        self.size({"group:Files & Photos": {"h": 140}})
         self.assertEqual(self.p.rows_get(self.p.read(self.p.CSS)), {"Links": 3})
-        self.size({"card:tailscale-card": None})
+        self.size({"group:Files & Photos": None})
         self.assertEqual(self.p.rows_get(self.p.read(self.p.CSS)), {"Links": 3})
 
     def test_one_undo_takes_the_move_and_the_sizes_back_together(self):
         before = (self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS), self.p.read(self.p.CSS))
-        self.p.api_arrange({"tab": "Home", "groups": [g("Network & DNS", "Speedtest", "Tailscale", "AdGuard Home"), g("Files & Photos", "Immich", "Nextcloud"), g("Media & Entertainment", "Navidrome", "Jellyfin")], "sizes": {"card:speedtest-card": {"h": 100}}})
+        self.p.api_arrange({"tab": "Home", "groups": [g("Network & DNS", "Speedtest", "Tailscale", "AdGuard Home"), g("Files & Photos", "Immich", "Nextcloud"), g("Media & Entertainment", "Navidrome", "Jellyfin")], "sizes": {"group:Network & DNS": {"h": 300}}})
         self.assertNotEqual(self.p.read(self.p.CSS), before[2])
         self.assertEqual(self.p.undo(), "Dashboard arranged")
         self.assertEqual((self.p.read(self.p.SERVICES), self.p.read(self.p.SETTINGS), self.p.read(self.p.CSS)), before)
 
     def test_sizes_that_are_out_of_range_or_not_whole_numbers_are_refused(self):
-        for bad in ({"w": 60}, {"w": 2500}, {"h": 20}, {"h": 2020}, {"w": 440.0}, {"w": "440"}, {"w": True}, {"w": -20}):
-            self.refused_size({"card:tailscale-card": bad})
+        for bad in ({"w": 60}, {"w": 2500}, {"w": 440.0}, {"w": "440"}, {"w": True}, {"w": -20}):
+            self.refused_size({"top:datetime": bad})
+        for bad in ({"h": 20}, {"h": 2020}, {"h": 140.0}, {"h": "140"}):
+            self.refused_size({"group:Files & Photos": bad})
 
     def test_unknown_keys_and_keys_that_could_break_the_css_are_refused(self):
         for key in ("card:ghost-card", "card:tailscale-card}", "card:", "group:Nowhere", 'group:Files & Photos"]{}', "group:a|b", "top:", "top:CPU", "top:a b", "top:cpu{}", "page:x", "tailscale-card", 7):
@@ -474,12 +642,12 @@ class Sizes(unittest.TestCase):
 
     def test_a_refresh_of_the_installer_keeps_the_sizes_block(self):
         inst = helpers.installer()
-        self.size({"card:tailscale-card": {"w": 440}})
+        self.size({"top:datetime": {"w": 180}})
         live = self.p.read(self.p.CSS)
         with open(os.path.join(helpers.ROOT, "homepage-config", "custom.css"), encoding="utf-8") as f:
             shipped = f.read()
         merged = inst.css_tabs_block(shipped + "\n\n" + live, shipped)
-        self.assertEqual(self.p.sizes_get(merged), {"card:tailscale-card": {"w": 440, "h": None}})
+        self.assertEqual(self.p.sizes_get(merged), {"top:datetime": {"w": 180, "h": None}})
 
 
 if __name__ == "__main__":
@@ -549,8 +717,9 @@ class Styles(unittest.TestCase):
             with self.assertRaises(self.p.Fail, msg=key):
                 self.style({key: {"w": 200}})
 
-    def test_the_charts_take_a_place_and_a_size(self):
-        self.style({"graph:temp": {"w": 400, "h": 260, "o": 2}, "graph:plays": {"o": 1}}, tab="Stats")
+    def test_the_old_places_and_sizes_of_the_charts_are_still_written(self):
+        # Saved by the classic editor before it was removed (edit-mode-74); the grid editor arranges the charts now.
+        self.p.write_atomic(self.p.CSS, self.p.sizes_put(self.css(), {"graph:temp": {"w": 400, "h": 260, "o": 2}, "graph:plays": {"w": None, "h": None, "o": 1}}))
         self.assertEqual(self.p.sizes_get(self.css()), {"graph:temp": {"w": 400, "h": 260, "o": 2}, "graph:plays": {"w": None, "h": None, "o": 1}})
         css = self.css()
         self.assertIn('#hl-graphs [data-hl-graph="temp"]:not([data-hl-reset]) { width: 400px !important; max-width: 100% !important; flex: 0 0 auto !important; min-height: 260px !important; order: 2 !important; }', css)
@@ -637,7 +806,9 @@ class StylesFollowTheirItems(unittest.TestCase):
         self.assertEqual(self.css(), before)
 
     def test_renaming_a_group_of_cards_carries_its_size_and_color_over(self):
-        self.p.api_arrange({"tab": "Home", "groups": [], "sizes": {"group:Files & Photos": {"w": 600}, "flow:Files & Photos": {"w": 2}, "card:immich-card": {"w": 300}}})
+        # The card and its row as the classic editor saved them before it was removed (edit-mode-74), and a group width saved now.
+        self.p.write_atomic(self.p.CSS, self.p.sizes_put(self.p.read(self.p.CSS), {"flow:Files & Photos": {"w": 2, "h": None}, "card:immich-card": {"w": 300, "h": None}}))
+        self.p.api_arrange({"tab": "Home", "groups": [], "sizes": {"group:Files & Photos": {"w": 600}}})
         time.sleep(0.01)
         self.p.api_colors({"colors": {"group:Files & Photos": "#3a7bd5"}})
         time.sleep(0.01)
