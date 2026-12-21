@@ -505,12 +505,12 @@ class EditMode(unittest.TestCase):
             return f.read()
 
     def saved_sizes(self):
-        """The sizes block of custom.css as {key: {"w": px (per cent for a group, with "u": "%") or None, "h": px or None}}, read from the marks at the end of each rule."""
+        """The sizes block of custom.css as {key: {"w": px (columns of the tab for a group of cards, with "u": "c"; per cent for a group of links, with "u": "%") or None, "h": px or None}}, read from the marks at the end of each rule."""
         out = {}
-        for key, w, h, o in re.findall(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*%?)\|(\d*)(?:\|(\d*))? \*/", self.saved_css()):
-            out[key] = {"w": int(w.rstrip("%")) if w else None, "h": int(h) if h else None}
-            if w.endswith("%"):
-                out[key]["u"] = "%"
+        for key, w, h, o in re.findall(r"/\* ((?:card|group|top|flow|link|bgroup|graph|lflow):[^|*]+)\|(\d*[%c]?)\|(\d*)(?:\|(\d*))? \*/", self.saved_css()):
+            out[key] = {"w": int(w.rstrip("%c")) if w.rstrip("%c") else None, "h": int(h) if h else None}
+            if w[-1:] in ("%", "c"):
+                out[key]["u"] = w[-1]
             if o:
                 out[key]["o"] = int(o)
         return out
@@ -640,7 +640,8 @@ class EditMode(unittest.TestCase):
         a = self.boxes_of_groups(page)
         self.assertEqual(a["Network & DNS"][1], a["Files & Photos"][1], "side by side at first")
         room = self.row_room(page, ".services-group[data-hl-group='Network & DNS']")
-        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e", -80, 0)
+        # A group snaps to whole columns of its tab (edit-mode-77): 120 px is two columns at this width (80 px was 1.4 and became one).
+        self.pull(page, ".services-group[data-hl-group='Network & DNS'] > .hl-rz-e", -120, 0)
         b = self.boxes_of_groups(page)
         self.assertLess(b["Network & DNS"][2], a["Network & DNS"][2] - 60)
         # The others keep their width (a kept width is saved as a whole share of the row, so it can be up to 1 % off).
@@ -657,7 +658,7 @@ class EditMode(unittest.TestCase):
         page.wait_for_event("load", timeout=20000)
         saved = self.saved_sizes()
         for g in ("Network & DNS", "Files & Photos", "Media & Entertainment"):
-            self.assertEqual(saved["group:" + g].get("u"), "%", g)
+            self.assertEqual(saved["group:" + g].get("u"), "c", g)
 
     def test_edit_mode_keeps_the_groups_where_the_wide_page_has_them(self):
         for width in (1600, 2000):
@@ -832,16 +833,16 @@ class EditMode(unittest.TestCase):
         self.assertIn("group:Network & DNS", saved)
         self.assertIn("top:datetime", saved)
         # The other groups keep their widths, so they are saved with the group that was pulled.
-        self.assertEqual([k for k in saved if k not in ("group:Network & DNS", "top:datetime") and not (k.startswith("group:") and saved[k].get("u") == "%")], [])
+        self.assertEqual([k for k in saved if k not in ("group:Network & DNS", "top:datetime") and not (k.startswith("group:") and saved[k].get("u") == "c")], [], "the groups of cards are saved in columns of the tab (edit-mode-77)")
         self.assertEqual(saved["top:datetime"]["h"], None, "the top bar is resized in width only")
-        self.assertEqual(saved["group:Network & DNS"].get("u"), "%")
-        self.assertLess(saved["group:Network & DNS"]["w"], group["w"] * 100 / self.row_room(page, ".services-group[data-hl-group='Network & DNS']") + 1)
+        self.assertEqual(saved["group:Network & DNS"].get("u"), "c")
+        self.assertLess(saved["group:Network & DNS"]["w"] * 100 / 24, group["w"] * 100 / self.row_room(page, ".services-group[data-hl-group='Network & DNS']") + 1)
         fresh = self.open()
         fresh.wait_for_selector(".services-group[data-hl-group]", state="attached")
         fresh.add_style_tag(content=self.saved_css())
         self.assertEqual(self.rect(fresh, ".information-widget-datetime")["w"], saved["top:datetime"]["w"])
         name = ".services-group[data-hl-group='Network & DNS']"
-        self.assertLess(abs(self.rect(fresh, name)["w"] - saved["group:Network & DNS"]["w"] * self.row_room(fresh, name) / 100), 1.5)
+        self.assertLess(abs(self.rect(fresh, name)["w"] - saved["group:Network & DNS"]["w"] * self.row_room(fresh, name) / 24), 1.5)
 
     def test_cancelling_after_a_resize_saves_nothing(self):
         # On a link (see the test of the double click).

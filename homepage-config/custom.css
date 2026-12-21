@@ -1478,6 +1478,10 @@ html.hl-jf-side #hl-jf-slot { display: block; flex: 1 1 auto; min-height: 340px;
   html.hl-jf-side #inner_wrapper .services-group:has(#navidrome-card) .services-list > li { flex: none; order: 0; margin: 0 !important; min-width: 0; align-self: stretch; display: flex; flex-direction: column; }
   html.hl-jf-side #inner_wrapper #navidrome-card .service-card, html.hl-jf-side #inner_wrapper #jellyfin-card .service-card { flex: 1 1 auto; height: auto !important; margin: 0 !important; box-sizing: border-box; }
 }
+/* From 1000 px the two cards of the closed player keep 8 px between them, the space between the cards of a saved grid, so their edges sit on the column lines of the tab (edit-mode-77). */
+@media (min-width: 1000px) {
+  html.hl-jf-side #inner_wrapper .services-group:has(#navidrome-card) .services-list { column-gap: 8px; }
+}
 @media (min-width: 1500px) {
   /* Navidrome and Jellyfin side by side on top, the other groups in rows below them. */
   html.hl-jf-side #inner_wrapper #layout-groups:not(.hl-free):has(#navidrome-card) { grid-template-columns: repeat(2, minmax(0, 1fr)); }

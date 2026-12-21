@@ -218,6 +218,7 @@
   }
   function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0 || gridChanged(); }
   function refresh() {
+    if (typeof gridSpans === "function") gridSpans();
     dirty = mode && !settling && (cardsChanged() || linksChanged() || lkChanged());
     draw();
     westSync();
@@ -584,7 +585,7 @@
   }
   function clearSize(n) {
     var f = firstBox(n);
-    ["width", "max-width", "flex", "min-height", "grid-column"].forEach(function (p) { n.style.removeProperty(p); });
+    ["width", "max-width", "flex", "min-height", "grid-column", "--hl-span"].forEach(function (p) { n.style.removeProperty(p); });
     if (f) { f.style.removeProperty("min-height"); f.style.removeProperty("box-sizing"); }
     rowTops();
   }
@@ -648,12 +649,23 @@
   // The height shown is that of the outer box, the one the handles sit on, so the number matches what is seen even where the item has padding of its own.
   function visibleH(n) { return Math.round(cssBox(n).height); }
   // A group, or a group of links, is saved as a share of its row, so it looks the same at every width of the window. The groups of links have a gap of 18 px between them that is not part of the share.
-  var SHARE_GAP = 18, SHARE_MIN = 5;
+  // A group of cards is saved in columns of its tab instead (edit-mode-77): the tab has one set of 24 column lines across the row of groups, a group covers a whole number of them, and the grid of its cards uses the same columns (--hl-span, see gridSpan), so cards of different groups that sit on one column line line up. SHARE_COLS must match the panel.
+  var SHARE_GAP = 18, SHARE_MIN = 5, SHARE_COLS = 24, SHARE_COL_MIN = 2;
+  function shareUnit(n) { return kindOf(n) === "group" ? SHARE_COLS : 100; }
   function rowRoom(n) {
     var p = n.parentNode, cs = window.getComputedStyle(p), room = cssBox(p).width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     return Math.max(100, room - (kindOf(n) === "bgroup" ? SHARE_GAP : 0));
   }
-  function shareOf(n, w) { return Math.min(100, Math.max(SHARE_MIN, Math.round(w * 100 / rowRoom(n)))); }
+  function shareOf(n, w) { var u = shareUnit(n); return Math.min(u, Math.max(u === SHARE_COLS ? SHARE_COL_MIN : SHARE_MIN, Math.round(w * u / rowRoom(n)))); }
+  // The width a share gives, in CSS pixels, and the columns a group of cards then covers (read by its grid).
+  function shareWidth(n, share) { return share * rowRoom(n) / shareUnit(n); }
+  // A group of cards gets the same width as its saved rule (a share of the row in columns, not a number of pixels), so Edit mode and the saved page put it on the same column lines.
+  function showShare(n, share) {
+    showSize(n, shareWidth(n, share), 0);
+    if (kindOf(n) !== "group") return;
+    n.style.setProperty("width", "calc((100%) * " + share + " / " + SHARE_COLS + ")", "important");
+    n.style.setProperty("--hl-span", String(share));
+  }
   function shareKind(n) { var k = kindOf(n); return k === "group" || k === "bgroup"; }
   // When the groups flow in rows that wrap (on the normal page already, or once a group is resized in Edit mode), a group without a width of its own stretches to fill its row. So that the groups stay where the normal page has them, and only the group that is pulled changes, every group keeps the width it has on the normal page, measured in the layout the normal page has (normalFree). Such a width is not a change until a group is resized; then all of them are saved with it, so the page looks the same after Save.
   // On a page whose groups sit in the two-column layout, the widths are only kept when a group is resized (force), because a width of its own takes a group out of that layout (edit-mode-74).
@@ -684,9 +696,9 @@
     });
     function put(round) {
       todo.forEach(function (t) {
-        var share = Math.max(SHARE_MIN, Math.min(100, round(t.w * 100 / t.room + (round === Math.floor ? 0.01 : 0))));
-        showSize(t.g, share * t.room / 100, 0);
-        sized[t.key] = { w: share * t.room / 100 };
+        var u = shareUnit(t.g), share = Math.max(u === SHARE_COLS ? SHARE_COL_MIN : SHARE_MIN, Math.min(u, round(t.w * u / t.room + (round === Math.floor ? 0.01 : 0))));
+        showShare(t.g, share);
+        sized[t.key] = { w: share * t.room / u };
       });
     }
     var tops = todo.map(function (t) { return Math.round(cssBox(t.g).top); });
@@ -698,7 +710,9 @@
   function shareFix(n) {
     var cur = sized[n.getAttribute("data-hl-size")];
     if (!shareKind(n) || !cur || typeof cur.w !== "number") return;
-    showSize(n, Math.round(shareOf(n, cur.w) * rowRoom(n) / 100), 0);
+    // A group of cards takes its width in columns exactly (not rounded to the pixel), so it starts and ends on the column lines of its tab.
+    if (kindOf(n) === "group") showShare(n, shareOf(n, cur.w));
+    else showSize(n, Math.round(shareOf(n, cur.w) * rowRoom(n) / 100), 0);
   }
   function sizesOut() {
     var out = {};
@@ -706,7 +720,7 @@
       var v = sized[key], el = null;
       if (v && typeof v === "object" && typeof v.w === "number" && (key.indexOf("group:") === 0 || key.indexOf("bgroup:") === 0)) {
         Array.prototype.some.call(document.querySelectorAll("[data-hl-size]"), function (n) { if (n.getAttribute("data-hl-size") === key) { el = n; return true; } return false; });
-        if (el) { v = { w: shareOf(el, v.w), u: "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
+        if (el) { v = { w: shareOf(el, v.w), u: kindOf(el) === "group" ? "c" : "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
       }
       out[key] = inLimits(key, v);
     });
@@ -718,7 +732,7 @@
     var out = {}, link = key.indexOf("link:") === 0;
     Object.keys(v).forEach(function (d) {
       var x = v[d];
-      if (typeof x === "number" && d === "w" && v.u !== "%") x = Math.min(MAXW, Math.max(MINW, Math.round(x)));
+      if (typeof x === "number" && d === "w" && v.u !== "%" && v.u !== "c") x = Math.min(MAXW, Math.max(MINW, Math.round(x)));
       else if (typeof x === "number" && d === "h") x = Math.min(MAXH, Math.max(link ? LINK_BOX_MIN : MINH, Math.round(x)));
       out[d] = x;
     });
@@ -831,9 +845,9 @@
     if (d.nb && d.nbn !== undefined) {
       // The two groups keep the share of the row they had together, so the saved shares add up to the same row and the right edge stays.
       var both = shareOf(d.nb, d.nbw) + shareOf(d.el, d.sw), mine = sized[d.el.getAttribute("data-hl-size")];
-      var nbw = mine && typeof mine.w === "number" ? Math.max(SHARE_MIN, both - shareOf(d.el, mine.w)) * rowRoom(d.nb) / 100 : d.nbn;
-      showSize(d.nb, Math.round(nbw), 0);
-      noteSize(d.nb, Math.round(nbw), undefined, d.nbw, 0, nbw);
+      var nbs = mine && typeof mine.w === "number" ? Math.max(SHARE_COL_MIN, both - shareOf(d.el, mine.w)) : null, nbw = nbs !== null ? shareWidth(d.nb, nbs) : d.nbn;
+      if (nbs !== null) showShare(d.nb, nbs); else showSize(d.nb, Math.round(nbw), 0);
+      noteSize(d.nb, nbs !== null ? nbw : Math.round(nbw), undefined, d.nbw, 0, nbw);
       delete snapped[d.nb.getAttribute("data-hl-size")];
     }
     noteFlow(d.el);
@@ -972,6 +986,8 @@
     if (!useW && !useH) return;
     if (west) dx = -dx;
     if (north) dy = -dy;
+    // A group of cards is as wide as a whole number of columns of its tab, so an arrow key on its side makes it one column wider or narrower (a step of 20 px was less than half a column and always rounded back).
+    if (useW && k === "group") dx = (dx > 0 ? 1 : -1) * rowRoom(n) / SHARE_COLS;
     var flowed = useW && flowOn(n);
     var w = useW ? Math.min(MAXW, Math.max(fl[0], whole(r.width) + dx)) : undefined;
     var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n))), whole(r.height) + dy)) : undefined;
@@ -992,8 +1008,8 @@
     if (nb && put) {
       // As with the pointer: the group on the left gives up the room, and the two keep their share of the row together.
       var both = shareOf(nb, nbw) + shareOf(n, sw), mine = sized[n.getAttribute("data-hl-size")];
-      var nw2 = Math.round(Math.max(SHARE_MIN, both - shareOf(n, mine && typeof mine.w === "number" ? mine.w : w)) * rowRoom(nb) / 100);
-      showSize(nb, nw2, 0);
+      var nbs2 = Math.max(SHARE_COL_MIN, both - shareOf(n, mine && typeof mine.w === "number" ? mine.w : w)), nw2 = shareWidth(nb, nbs2);
+      showShare(nb, nbs2);
       noteSize(nb, nw2, undefined, nbw, 0, nw2);
       delete snapped[nb.getAttribute("data-hl-size")];
     }

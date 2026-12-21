@@ -2443,6 +2443,7 @@
   }
   function cardsChanged() { return JSON.stringify(read()) !== start || Object.keys(sized).length > 0 || gridChanged(); }
   function refresh() {
+    if (typeof gridSpans === "function") gridSpans();
     dirty = mode && !settling && (cardsChanged() || linksChanged() || lkChanged());
     draw();
     westSync();
@@ -2809,7 +2810,7 @@
   }
   function clearSize(n) {
     var f = firstBox(n);
-    ["width", "max-width", "flex", "min-height", "grid-column"].forEach(function (p) { n.style.removeProperty(p); });
+    ["width", "max-width", "flex", "min-height", "grid-column", "--hl-span"].forEach(function (p) { n.style.removeProperty(p); });
     if (f) { f.style.removeProperty("min-height"); f.style.removeProperty("box-sizing"); }
     rowTops();
   }
@@ -2873,12 +2874,23 @@
   // The height shown is that of the outer box, the one the handles sit on, so the number matches what is seen even where the item has padding of its own.
   function visibleH(n) { return Math.round(cssBox(n).height); }
   // A group, or a group of links, is saved as a share of its row, so it looks the same at every width of the window. The groups of links have a gap of 18 px between them that is not part of the share.
-  var SHARE_GAP = 18, SHARE_MIN = 5;
+  // A group of cards is saved in columns of its tab instead (edit-mode-77): the tab has one set of 24 column lines across the row of groups, a group covers a whole number of them, and the grid of its cards uses the same columns (--hl-span, see gridSpan), so cards of different groups that sit on one column line line up. SHARE_COLS must match the panel.
+  var SHARE_GAP = 18, SHARE_MIN = 5, SHARE_COLS = 24, SHARE_COL_MIN = 2;
+  function shareUnit(n) { return kindOf(n) === "group" ? SHARE_COLS : 100; }
   function rowRoom(n) {
     var p = n.parentNode, cs = window.getComputedStyle(p), room = cssBox(p).width - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
     return Math.max(100, room - (kindOf(n) === "bgroup" ? SHARE_GAP : 0));
   }
-  function shareOf(n, w) { return Math.min(100, Math.max(SHARE_MIN, Math.round(w * 100 / rowRoom(n)))); }
+  function shareOf(n, w) { var u = shareUnit(n); return Math.min(u, Math.max(u === SHARE_COLS ? SHARE_COL_MIN : SHARE_MIN, Math.round(w * u / rowRoom(n)))); }
+  // The width a share gives, in CSS pixels, and the columns a group of cards then covers (read by its grid).
+  function shareWidth(n, share) { return share * rowRoom(n) / shareUnit(n); }
+  // A group of cards gets the same width as its saved rule (a share of the row in columns, not a number of pixels), so Edit mode and the saved page put it on the same column lines.
+  function showShare(n, share) {
+    showSize(n, shareWidth(n, share), 0);
+    if (kindOf(n) !== "group") return;
+    n.style.setProperty("width", "calc((100%) * " + share + " / " + SHARE_COLS + ")", "important");
+    n.style.setProperty("--hl-span", String(share));
+  }
   function shareKind(n) { var k = kindOf(n); return k === "group" || k === "bgroup"; }
   // When the groups flow in rows that wrap (on the normal page already, or once a group is resized in Edit mode), a group without a width of its own stretches to fill its row. So that the groups stay where the normal page has them, and only the group that is pulled changes, every group keeps the width it has on the normal page, measured in the layout the normal page has (normalFree). Such a width is not a change until a group is resized; then all of them are saved with it, so the page looks the same after Save.
   // On a page whose groups sit in the two-column layout, the widths are only kept when a group is resized (force), because a width of its own takes a group out of that layout (edit-mode-74).
@@ -2909,9 +2921,9 @@
     });
     function put(round) {
       todo.forEach(function (t) {
-        var share = Math.max(SHARE_MIN, Math.min(100, round(t.w * 100 / t.room + (round === Math.floor ? 0.01 : 0))));
-        showSize(t.g, share * t.room / 100, 0);
-        sized[t.key] = { w: share * t.room / 100 };
+        var u = shareUnit(t.g), share = Math.max(u === SHARE_COLS ? SHARE_COL_MIN : SHARE_MIN, Math.min(u, round(t.w * u / t.room + (round === Math.floor ? 0.01 : 0))));
+        showShare(t.g, share);
+        sized[t.key] = { w: share * t.room / u };
       });
     }
     var tops = todo.map(function (t) { return Math.round(cssBox(t.g).top); });
@@ -2923,7 +2935,9 @@
   function shareFix(n) {
     var cur = sized[n.getAttribute("data-hl-size")];
     if (!shareKind(n) || !cur || typeof cur.w !== "number") return;
-    showSize(n, Math.round(shareOf(n, cur.w) * rowRoom(n) / 100), 0);
+    // A group of cards takes its width in columns exactly (not rounded to the pixel), so it starts and ends on the column lines of its tab.
+    if (kindOf(n) === "group") showShare(n, shareOf(n, cur.w));
+    else showSize(n, Math.round(shareOf(n, cur.w) * rowRoom(n) / 100), 0);
   }
   function sizesOut() {
     var out = {};
@@ -2931,7 +2945,7 @@
       var v = sized[key], el = null;
       if (v && typeof v === "object" && typeof v.w === "number" && (key.indexOf("group:") === 0 || key.indexOf("bgroup:") === 0)) {
         Array.prototype.some.call(document.querySelectorAll("[data-hl-size]"), function (n) { if (n.getAttribute("data-hl-size") === key) { el = n; return true; } return false; });
-        if (el) { v = { w: shareOf(el, v.w), u: "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
+        if (el) { v = { w: shareOf(el, v.w), u: kindOf(el) === "group" ? "c" : "%" }; if (sized[key].h !== undefined) v.h = sized[key].h; }
       }
       out[key] = inLimits(key, v);
     });
@@ -2943,7 +2957,7 @@
     var out = {}, link = key.indexOf("link:") === 0;
     Object.keys(v).forEach(function (d) {
       var x = v[d];
-      if (typeof x === "number" && d === "w" && v.u !== "%") x = Math.min(MAXW, Math.max(MINW, Math.round(x)));
+      if (typeof x === "number" && d === "w" && v.u !== "%" && v.u !== "c") x = Math.min(MAXW, Math.max(MINW, Math.round(x)));
       else if (typeof x === "number" && d === "h") x = Math.min(MAXH, Math.max(link ? LINK_BOX_MIN : MINH, Math.round(x)));
       out[d] = x;
     });
@@ -3056,9 +3070,9 @@
     if (d.nb && d.nbn !== undefined) {
       // The two groups keep the share of the row they had together, so the saved shares add up to the same row and the right edge stays.
       var both = shareOf(d.nb, d.nbw) + shareOf(d.el, d.sw), mine = sized[d.el.getAttribute("data-hl-size")];
-      var nbw = mine && typeof mine.w === "number" ? Math.max(SHARE_MIN, both - shareOf(d.el, mine.w)) * rowRoom(d.nb) / 100 : d.nbn;
-      showSize(d.nb, Math.round(nbw), 0);
-      noteSize(d.nb, Math.round(nbw), undefined, d.nbw, 0, nbw);
+      var nbs = mine && typeof mine.w === "number" ? Math.max(SHARE_COL_MIN, both - shareOf(d.el, mine.w)) : null, nbw = nbs !== null ? shareWidth(d.nb, nbs) : d.nbn;
+      if (nbs !== null) showShare(d.nb, nbs); else showSize(d.nb, Math.round(nbw), 0);
+      noteSize(d.nb, nbs !== null ? nbw : Math.round(nbw), undefined, d.nbw, 0, nbw);
       delete snapped[d.nb.getAttribute("data-hl-size")];
     }
     noteFlow(d.el);
@@ -3197,6 +3211,8 @@
     if (!useW && !useH) return;
     if (west) dx = -dx;
     if (north) dy = -dy;
+    // A group of cards is as wide as a whole number of columns of its tab, so an arrow key on its side makes it one column wider or narrower (a step of 20 px was less than half a column and always rounded back).
+    if (useW && k === "group") dx = (dx > 0 ? 1 : -1) * rowRoom(n) / SHARE_COLS;
     var flowed = useW && flowOn(n);
     var w = useW ? Math.min(MAXW, Math.max(fl[0], whole(r.width) + dx)) : undefined;
     var h = useH ? Math.min(MAXH, Math.max(Math.max(fl[1], Math.ceil(naturalHeight(n))), whole(r.height) + dy)) : undefined;
@@ -3217,8 +3233,8 @@
     if (nb && put) {
       // As with the pointer: the group on the left gives up the room, and the two keep their share of the row together.
       var both = shareOf(nb, nbw) + shareOf(n, sw), mine = sized[n.getAttribute("data-hl-size")];
-      var nw2 = Math.round(Math.max(SHARE_MIN, both - shareOf(n, mine && typeof mine.w === "number" ? mine.w : w)) * rowRoom(nb) / 100);
-      showSize(nb, nw2, 0);
+      var nbs2 = Math.max(SHARE_COL_MIN, both - shareOf(n, mine && typeof mine.w === "number" ? mine.w : w)), nw2 = shareWidth(nb, nbs2);
+      showShare(nb, nbs2);
       noteSize(nb, nw2, undefined, nbw, 0, nw2);
       delete snapped[nb.getAttribute("data-hl-size")];
     }
@@ -5241,7 +5257,8 @@
     if (a) b.style.right = (parseFloat(window.getComputedStyle(a).right) + a.offsetWidth + 8) + "px";
   }
   // ---- Grid editor: the cards of every group, and the row of charts on the Stats tab, laid out by GridStack ----
-  // GridStack is loaded from the control panel while Edit mode is open, and is never part of the normal page. What it shows is saved by the panel as plain CSS Grid rules (24 columns, rows of 5 pixels), so the saved layout needs no script.
+  // GridStack is loaded from the control panel while Edit mode is open, and is never part of the normal page. What it shows is saved by the panel as plain CSS Grid rules (rows of 5 pixels), so the saved layout needs no script.
+  // Columns (edit-mode-77): a tab has one set of 24 column lines across its row of groups. A group with a width of its own covers a whole number of them (--hl-span, written by the panel), and its cards are laid out on those same columns, so a card of one group on a column line lines up with a card of another group on that line. A group without a width (and the row of charts) has all 24. L.cols is the number of columns of a list.
   var GRID = { cols: 24, row: 5, gap: 4, min: 80 }, GRID_CHARTS = "@charts", GRID_CHART_IDS = ["docker-cpu", "docker-mem", "temp", "plays"];
   var GRID_ICONS = {
     lock: "M18 8h-1V6c0-2.76-2.24-5-5-5S7 3.24 7 6v2H6c-1.1 0-2 .9-2 2v10c0 1.1.9 2 2 2h12c1.1 0 2-.9 2-2V10c0-1.1-.9-2-2-2zm-6 9c-1.1 0-2-.9-2-2s.9-2 2-2 2 .9 2 2-.9 2-2 2zm3.1-9H8.9V6c0-1.71 1.39-3.1 3.1-3.1 1.71 0 3.1 1.39 3.1 3.1v2z",
@@ -5256,6 +5273,31 @@
   function gridTab() { return gridCandidates().length > 0; }
   function gridActive() { return gridLists.length > 0; }
   function gridWide() { return !window.matchMedia(NARROW).matches; }
+  // The columns of its tab a group covers: its width in columns, or all of them.
+  function gridSpan(g) {
+    var v = g ? parseInt(window.getComputedStyle(g).getPropertyValue("--hl-span"), 10) : NaN;
+    return v >= 1 && v <= GRID.cols ? v : GRID.cols;
+  }
+  // The columns of a list: those of its saved layout, or those its group covers.
+  function gridColsOf(ul) {
+    var cs = window.getComputedStyle(ul);
+    if (cs.getPropertyValue("--hl-grid").trim() === "1" && cs.display === "grid") {
+      var n = cs.gridTemplateColumns.trim().split(/\s+/).length;
+      if (n >= 1 && n <= GRID.cols) return n;
+    }
+    return gridSpan(ul.closest(".services-group"));
+  }
+  // The cards of a layout of `have` columns on `want` columns: every edge goes to the nearest column line, so cards that touch still touch and none overlap. Must match grid_scale of the panel.
+  function gridScale(items, have, want) {
+    return items.map(function (it) {
+      var x = Math.min(want - 1, Math.round(it.x * want / have)), r = Math.min(want, Math.max(x + 1, Math.round((it.x + it.w) * want / have)));
+      var o = {};
+      Object.keys(it).forEach(function (k) { o[k] = it[k]; });
+      o.x = x;
+      o.w = r - x;
+      return o;
+    });
+  }
 
   // The charts of the Stats tab that can be arranged: the four that are drawn, once there is data for them.
   function gridChartCards() {
@@ -5275,10 +5317,10 @@
       if (!n || !gi || gi.locked || !ul || !cards.length || ul.querySelectorAll(":scope > li").length !== cards.length) return;
       if (!cards.every(function (c) { return c.id && /^[A-Za-z0-9_-]+$/.test(c.id) && !locked[c.getAttribute("data-name")]; })) return;
       if (gridPlayerShut() && cards.some(function (c) { return c.id === GRID_PLAYER; })) return;
-      out.push({ name: n, ul: ul, cards: cards });
+      out.push({ name: n, ul: ul, cards: cards, cols: gridColsOf(ul) });
     });
     var charts = gridChartCards();
-    if (charts.length) out.push({ name: GRID_CHARTS, charts: true, box: document.getElementById("hl-graphs"), cards: charts });
+    if (charts.length) out.push({ name: GRID_CHARTS, charts: true, box: document.getElementById("hl-graphs"), cards: charts, cols: GRID.cols });
     return out;
   }
 
@@ -5314,7 +5356,7 @@
   // Boxes are read in CSS pixels (cssBox), the unit of the rows: on a page zoomed to fit the screen (0.9 or 1.1) the zoomed boxes had given every card about 10 % fewer or more rows (edit-mode-74).
   function gridMeasure(L) {
     var g = GRID, base = L.box || L.ul, r = cssBox(base), saved = window.getComputedStyle(base).getPropertyValue("--hl-grid").trim() === "1";
-    var cw = (saved ? r.width : r.width + 2 * g.gap) / g.cols, ox = saved ? r.left + g.gap : r.left, oy = saved && L.charts ? r.top + g.gap : r.top;
+    var cw = (saved ? r.width : r.width + 2 * g.gap) / L.cols, ox = saved ? r.left + g.gap : r.left, oy = saved && L.charts ? r.top + g.gap : r.top;
     L.saved = saved;
     // A chart is measured where it is, before it is put into an item of its own; the lock of a chart is on the chart, the lock of a card on its list item.
     var pairs = L.pairs || L.cards.map(function (li) { return { el: li, card: li.firstElementChild }; });
@@ -5328,12 +5370,12 @@
       var li = p.el, card = p.card, b = cssBox(card || li);
       var minW = Math.max(1, Math.ceil((g.min + 2 * g.gap) / cw)), minH = Math.max(1, Math.ceil(((card ? gridNatural(card) : b.height) + 2 * g.gap) / g.row));
       var it = { el: li, minW: minW, minH: minH, lock: window.getComputedStyle(L.charts ? card : li).getPropertyValue("--hl-lock").trim() === "1" };
-      if (!b.width || !b.height) { it.w = Math.min(g.cols, 12); it.h = minH; it.auto = true; return it; }
+      if (!b.width || !b.height) { it.w = Math.min(L.cols, Math.ceil(L.cols / 2)); it.h = minH; it.auto = true; return it; }
       // A card of a saved layout is put where its saved rule puts it (grid-column and grid-row, in whole columns and rows). Measured in pixels, a card on a zoomed page could come out half a row off and be shown one row lower than saved (Continue Watching at 1920 px, run 31).
-      var at = L.saved && !L.charts ? gridSavedPlace(li) : null;
+      var at = L.saved && !L.charts ? gridSavedPlace(li, L.cols) : null;
       if (at) { it.x = at[0]; it.w = Math.max(minW, at[1]); it.y = at[2]; it.h = Math.max(minH, at[3]); return it; }
-      it.w = Math.min(g.cols, Math.max(minW, Math.round((b.width + 2 * g.gap) / cw)));
-      it.x = Math.min(g.cols - it.w, Math.max(0, Math.round((b.left - ox) / cw)));
+      it.w = Math.min(L.cols, Math.max(minW, Math.round((b.width + 2 * g.gap) / cw)));
+      it.x = Math.min(L.cols - it.w, Math.max(0, Math.round((b.left - ox) / cw)));
       it.y = Math.max(0, Math.round((b.top - oy) / g.row));
       it.h = Math.max(minH, Math.round((b.height + 2 * g.gap) / g.row));
       return it;
@@ -5341,10 +5383,10 @@
   }
 
   // The place a saved rule gives a card: [x, w, y, h] from "grid-column: x+1 / span w; grid-row: y+1 / span h", or null when the card has no such rule.
-  function gridSavedPlace(li) {
+  function gridSavedPlace(li, cols) {
     var cs = window.getComputedStyle(li), num = function (v) { return /^\d+$/.test(v) ? parseInt(v, 10) : NaN; }, span = function (v) { var m = /^span (\d+)$/.exec(v); return m ? parseInt(m[1], 10) : NaN; };
     var c0 = num(cs.gridColumnStart), w = span(cs.gridColumnEnd), r0 = num(cs.gridRowStart), h = span(cs.gridRowEnd);
-    if (!(c0 >= 1 && w >= 1 && r0 >= 1 && h >= 1) || c0 - 1 + w > GRID.cols) return null;
+    if (!(c0 >= 1 && w >= 1 && r0 >= 1 && h >= 1) || c0 - 1 + w > cols) return null;
     return [c0 - 1, w, r0 - 1, h];
   }
 
@@ -5440,7 +5482,7 @@
     });
     if (!L.charts) { panel.style.setProperty("overflow", "clip", "important"); gridSameButton(L); }
     L.gs = window.GridStack.init({
-      column: g.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
+      column: L.cols, cellHeight: g.row, margin: g.gap, float: true, animate: true,
       handle: ".hl-cgrip", draggable: { handle: ".hl-cgrip", appendTo: "body", scroll: false }, resizable: { handles: "n,ne,e,se,s,sw,w,nw" }, alwaysShowResizeHandle: true, acceptWidgets: false
     }, L.ul);
     L.gs.on("dragstart resizestart", function (e, el) {
@@ -5577,7 +5619,7 @@
     rows.forEach(function (row) {
       var k = row.items.length, x = 0;
       row.items.sort(function (a, b) { return a.x - b.x; }).forEach(function (n, i) {
-        var w = Math.floor(GRID.cols / k) + (i < GRID.cols % k ? 1 : 0);
+        var w = Math.floor(L.cols / k) + (i < L.cols % k ? 1 : 0);
         L.gs.update(n.el, { x: x, y: y, w: w, h: h });
         L.touched[gridKey(n.el)] = true;
         x += w;
@@ -5592,7 +5634,7 @@
   function gridFitSoon(L, lis, was) {
     window.setTimeout(function () {
       if (gridLists.indexOf(L) < 0) return;
-      var g = GRID, z = parseFloat(window.getComputedStyle(document.documentElement).zoom) || 1, cw = L.ul.getBoundingClientRect().width / z / g.cols, changed = false;
+      var g = GRID, z = parseFloat(window.getComputedStyle(document.documentElement).zoom) || 1, cw = L.ul.getBoundingClientRect().width / z / L.cols, changed = false;
       lis.forEach(function (li) {
         var card = li && li.firstElementChild, n = li && li.gridstackNode;
         if (!card || !n || n.locked) return;
@@ -5602,8 +5644,8 @@
         var frameW = card.offsetWidth - card.clientWidth, frameH = card.offsetHeight - card.clientHeight;
         var left = !!was && n.x !== was.x && n.x + n.w === was.x + was.w, up = !!was && n.y !== was.y && n.y + n.h === was.y + was.h;
         // past the edge of the group it grows on the other side as well
-        var w = Math.min(g.cols, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
-        var x = left ? Math.max(0, n.x + n.w - w) : Math.min(n.x, g.cols - w), y0 = n.y, h0 = n.h;
+        var w = Math.min(L.cols, Math.max(n.w, Math.ceil((card.scrollWidth + frameW + 2 * g.gap) / cw - 0.05)));
+        var x = left ? Math.max(0, n.x + n.w - w) : Math.min(n.x, L.cols - w), y0 = n.y, h0 = n.h;
         // The width is given back first, so the height is measured with the text at that width (at the narrow width it wraps more and asks for more height than it needs). GridStack animates the width, so the animation is off while it is measured.
         var tr = li.style.getPropertyValue("transition"), trp = li.style.getPropertyPriority("transition"), wide = w !== n.w;
         if (wide) { li.style.setProperty("transition", "none", "important"); L.gs.update(li, { x: x, w: w }); changed = true; }
@@ -5688,8 +5730,30 @@
     out.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
     return out;
   }
-  function gridBase() { gridLists.forEach(function (L) { L.start = JSON.stringify(gridLayout(L)); }); }
-  function gridDiffers(L) { return JSON.stringify(gridLayout(L)) !== L.start; }
+  function gridBase() { gridLists.forEach(function (L) { L.start = JSON.stringify(gridLayout(L)); L.startCols = L.cols; }); }
+  function gridDiffers(L) { return L.cols !== L.startCols || JSON.stringify(gridLayout(L)) !== L.start; }
+  // A group that was made wider or narrower in Edit mode covers another number of columns of its tab: its cards are put on them (gridScale), so they keep their place in the group, as the panel does with a layout it has not been sent. The starting point (for Reset of a card) goes with them. A list without a saved layout shows the layout of Homepage after Save, so for it this is no change.
+  function gridSpans() {
+    if (!gridActive() || rz) return;
+    gridLists.forEach(function (L) {
+      if (L.charts || !L.gs) return;
+      var want = gridSpan(L.ul.closest(".services-group"));
+      if (want === L.cols) return;
+      var have = L.cols, at = {};
+      gridScale(gridLayout(L), have, want).forEach(function (it) { at[it.id] = it; });
+      L.cols = want;
+      L.start = JSON.stringify(gridScale(JSON.parse(L.start), have, want));
+      if (!L.saved && !L.wiped && L.startCols === have) L.startCols = want;
+      if (L.gs.engine) L.gs.engine._layouts = undefined;
+      L.gs.column(want, function (column, old, nodes, rest) {
+        rest.forEach(function (n) { var it = at[gridKey(n.el)]; if (it) { n.x = it.x; n.w = it.w; } nodes.push(n); });
+        rest.length = 0;
+      });
+      gridNodes(L).forEach(function (li) { var it = at[gridKey(li)], n = li.gridstackNode; if (it && n && (n.x !== it.x || n.w !== it.w)) L.gs.update(li, { x: it.x, w: it.w }); });
+      gridDlKeep(L);
+      gridHeightFollow(L.gs);
+    });
+  }
   // A list whose saved layout was taken away with Reset grid (wiped) is a change even when no card was moved after it.
   function gridChanged() { return gridLists.some(function (L) { return L.wiped || gridDiffers(L); }); }
 
@@ -5741,8 +5805,8 @@
     var L = gridLists.filter(function (x) { return x.ul === li.parentNode; })[0], n = li.gridstackNode;
     if (!L) return true;
     if (n.locked) { say("This card is locked. Unlock it to move it.", true); return true; }
-    if (e.shiftKey) { L.gs.update(li, { w: Math.min(GRID.cols - n.x, Math.max(n.minW || 1, n.w + step[0])), h: Math.max(n.minH || 1, n.h + step[1]) }); gridFitSoon(L, [li]); }
-    else L.gs.update(li, { x: Math.min(GRID.cols - n.w, Math.max(0, n.x + step[0])), y: Math.max(0, n.y + step[1]) });
+    if (e.shiftKey) { L.gs.update(li, { w: Math.min(L.cols - n.x, Math.max(n.minW || 1, n.w + step[0])), h: Math.max(n.minH || 1, n.h + step[1]) }); gridFitSoon(L, [li]); }
+    else L.gs.update(li, { x: Math.min(L.cols - n.w, Math.max(0, n.x + step[0])), y: Math.max(0, n.y + step[1]) });
     L.touched[gridKey(li)] = true;
     gp.focus();
     say("Now at column " + (li.gridstackNode.x + 1) + ", row " + (li.gridstackNode.y + 1) + ", " + li.gridstackNode.w + " columns wide.");
@@ -5754,8 +5818,10 @@
     var out = {};
     gridLists.forEach(function (L) {
       // After Reset grid the saved layout is removed (null); a card moved or resized after it is saved as a new layout.
-      if (L.wiped) out[L.name] = gridDiffers(L) ? gridLayout(L) : null;
-      else if (gridDiffers(L)) out[L.name] = gridLayout(L);
+      // A layout is sent with the number of columns it is laid out on (the row of charts always has 24).
+      var lay = L.charts ? gridLayout(L) : { cols: L.cols, items: gridLayout(L) };
+      if (L.wiped) out[L.name] = gridDiffers(L) ? lay : null;
+      else if (gridDiffers(L)) out[L.name] = lay;
     });
     return out;
   }
